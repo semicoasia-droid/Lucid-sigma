@@ -27,3 +27,8 @@ watch_scores.json
 .claude/
 *.pyc
 static/logo_master.png
+
+# 앱 서명키 (절대 올리지 말 것)
+앱_서명키_보관(깃허브_업로드_금지)/
+*.keystore
+*.aab
