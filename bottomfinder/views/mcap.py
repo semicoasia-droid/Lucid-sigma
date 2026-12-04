@@ -19,6 +19,8 @@
 """
 from __future__ import annotations
 
+import json
+import os
 import re
 import threading
 import time
@@ -28,6 +30,7 @@ from datetime import datetime, timedelta
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+import requests
 import streamlit as st
 import yfinance as yf
 
@@ -298,6 +301,149 @@ def _sector_meta(market: str, tickers: tuple) -> dict[str, str]:
 
 # --- 가격 이력 · 환율 · 바닥 점수 ------------------------------------------------
 
+# --- 쿠키·crumb 가 필요 없는 야후 spark 묶음 시세 (클라우드 서버에서도 열리는 경로) -------------------
+
+_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36",
+       "Accept": "application/json, text/plain, */*", "Referer": "https://finance.yahoo.com/"}
+
+
+def _spark_chunk(symbols: list[str], rng: str) -> dict:
+    js = None
+    for host in ("query1", "query2"):
+        try:
+            r = requests.get(f"https://{host}.finance.yahoo.com/v7/finance/spark", headers=_UA, timeout=12,
+                             params={"symbols": ",".join(symbols), "range": rng, "interval": "1d"})
+            if r.status_code == 200:
+                js = r.json()
+                break
+        except Exception:
+            continue
+    out = {}
+    for res in ((js or {}).get("spark") or {}).get("result") or []:
+        try:
+            resp = res["response"][0]
+            m = resp.get("meta") or {}
+            off = int(m.get("gmtoffset") or 0)
+            ts = resp.get("timestamp") or []
+            cl = ((resp.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+            c = pd.Series(cl, index=pd.to_datetime([t + off for t in ts], unit="s"), dtype=float).dropna()
+            c.index = c.index.normalize()
+            c = c[~c.index.duplicated(keep="last")]
+            px = m.get("regularMarketPrice")
+            prev = None
+            if len(c):
+                rmt = pd.to_datetime(int(m.get("regularMarketTime") or 0) + off, unit="s").normalize()
+                prev = float(c.iloc[-2]) if c.index[-1] == rmt and len(c) > 1 else float(c.iloc[-1])
+            out[res["symbol"]] = {"close": c, "price": px, "prev": prev, "hi52": m.get("fiftyTwoWeekHigh"),
+                                  "lo52": m.get("fiftyTwoWeekLow"), "volume": m.get("regularMarketVolume"),
+                                  "name": m.get("longName") or m.get("shortName")}
+        except Exception:
+            continue
+    return out
+
+
+def _spark(symbols: list[str], rng: str = "1y") -> dict:
+    """{티커: {close(일봉 종가 Series), price, prev, hi52, lo52, volume, name}} — 20개씩 나눠 동시에."""
+    chunks = [symbols[i:i + 20] for i in range(0, len(symbols), 20)]
+    out: dict = {}
+    if not chunks:
+        return out
+    with ThreadPoolExecutor(max_workers=min(8, len(chunks))) as ex:
+        for part in ex.map(lambda c: _spark_chunk(c, rng), chunks):
+            out.update(part)
+    return out
+
+
+SNAP_DIR = DS.ROOT / "data"
+SNAP_EVERY = 6 * 3600
+_snap_saved: dict[str, float] = {}
+
+
+def _snap_path(market: str):
+    return SNAP_DIR / f"mcap_snapshot_{market}.json"
+
+
+def _save_snapshot(market: str, df: pd.DataFrame):
+    """정상으로 받은 TOP 100(티커·이름·시총·가격·섹터)을 저장 — 야후 순위 서버가 막힌 환경의 대체 목록."""
+    if time.time() - _snap_saved.get(market, 0) < SNAP_EVERY:
+        return
+    _snap_saved[market] = time.time()
+    try:
+        p = _snap_path(market)
+        if p.exists() and time.time() - p.stat().st_mtime < SNAP_EVERY:
+            return
+        rows = [{"ticker": r["ticker"], "name": r["name"], "mcap": r["mcap"], "price": r["price"], "sector": r["sector"],
+                 "exchange": r.get("exchange")} for r in df.to_dict("records") if r.get("mcap") and r.get("price")]
+        SNAP_DIR.mkdir(exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"time": datetime.now().isoformat(timespec="seconds"), "market": market, "rows": rows},
+                                  ensure_ascii=False), encoding="utf-8")
+        tmp.replace(p)
+    except Exception:
+        pass
+
+
+def _file_candidates(market: str) -> dict[str, dict]:
+    """저장된 파일의 후보 종목 {티커: {name, mcap, price, sector}} — 시총 스냅샷이 성장주 모멘텀 결과보다 우선."""
+    srcs = []
+    for path, kind in ((DS.ROOT / f"momentum_{market}.json", "mo"), (_snap_path(market), "snap")):
+        try:
+            d = json.loads(path.read_text(encoding="utf-8"))
+            srcs.append((kind == "snap", str(d.get("time") or ""), d.get("rows") or []))
+        except Exception:
+            continue
+    srcs.sort(key=lambda x: (x[0], x[1]))   # 뒤에 오는 것이 덮어씀
+    out: dict[str, dict] = {}
+    for _, _, rows in srcs:
+        for r in rows:
+            t, mc, px = r.get("ticker"), _num(r.get("mcap")), _num(r.get("price"))
+            if not t or not mc or not px:
+                continue
+            sec = r.get("sector")
+            out[t] = {"name": r.get("name") or t, "mcap": mc, "price": px,
+                      "sector": SECTORS_KO.get(sec, sec) if sec else None, "exchange": r.get("exchange")}
+    return out
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def _fallback_list(market: str, n: int = 100) -> pd.DataFrame:
+    """야후 스크리너가 막혔을 때: 저장된 시총 목록 + spark 실시간 시세. 시총 = 파일 시총 × (현재가 / 파일 가격) 근사."""
+    cand = _file_candidates(market)
+    if not cand:
+        return pd.DataFrame()
+    seen, pick = set(), []
+    for t, r in sorted(cand.items(), key=lambda kv: -kv[1]["mcap"]):
+        if r["name"] in seen:              # GOOGL/GOOG 같은 중복 클래스는 첫 번째만
+            continue
+        seen.add(r["name"])
+        pick.append((t, r))
+        if len(pick) >= int(n * 1.6):
+            break
+    sp = _spark([t for t, _ in pick], "1y")
+    rows, now = [], time.time()
+    for t, r in pick:
+        q = sp.get(t) or {}
+        px = q.get("price")
+        ratio = px / r["price"] if px and r["price"] else 1.0
+        prev = q.get("prev")
+        rows.append({"ticker": t, "name": r["name"] or q.get("name"), "price": px or r["price"],
+                     "chg": (px / prev - 1) * 100 if px and prev else None, "mcap": r["mcap"] * ratio,
+                     "value": (px * q["volume"]) if px and q.get("volume") else None,
+                     "hi52": q.get("hi52"), "lo52": q.get("lo52"), "fpe": None, "exchange": r.get("exchange"),
+                     "logo": None, "sector0": r.get("sector")})
+        c = q.get("close")
+        if c is not None and len(c) >= 5:   # 1주·1개월·추이 계산용 이력으로 보관 (따로 내려받지 않게)
+            with _hist_lock:
+                _hist[t] = (now, pd.DataFrame({"Close": c, "High": c, "Low": c}))
+    df = pd.DataFrame(rows).sort_values("mcap", ascending=False).head(n).reset_index(drop=True)
+    df.attrs["live_n"] = int(sum(1 for t in df["ticker"] if t in sp))
+    return df
+
+
+_yh_down: dict[str, tuple[float, str]] = {}   # 시장 → (막힌 것을 확인한 시각, 오류) — 60초 동안은 곧장 대체 경로로
+YH_RETRY = 60
+
+
 _hist_lock = threading.Lock()
 _hist: dict[str, tuple[float, object]] = {}   # 티커 → (시각, 1년 일봉 | None)
 HIST_TTL = 1800
@@ -330,6 +476,12 @@ def _history(tickers: tuple) -> dict[str, pd.DataFrame]:
     miss = [t for t in tickers if t not in have]
     if miss:
         got = _download_hist(miss)
+        rest = [t for t in miss if t not in got and not t.endswith("-USD")]
+        if rest and len(got) < len(miss) * 0.5:   # 묶음 다운로드가 막혔으면 crumb 없는 spark 로
+            for t, q in _spark(rest, "1y").items():
+                c = q.get("close")
+                if c is not None and len(c) >= 5:
+                    got[t] = pd.DataFrame({"Close": c, "High": c, "Low": c})
         ok = len(got) >= len(miss) * 0.5      # 절반 이상 받았을 때만 '없음'도 보관 (요청 제한일 땐 다음에 다시)
         with _hist_lock:
             for t in miss:
@@ -352,6 +504,11 @@ def _fx() -> dict[str, float]:
                 out[c] = float(s.iloc[-1])
     except Exception:
         pass
+    if all(out[c] == FX_FALLBACK[c] for c in pairs):   # 다운로드가 막혔으면 spark 로
+        sp = _spark(list(pairs.values()), "5d")
+        for c, p in pairs.items():
+            if (sp.get(p) or {}).get("price"):
+                out[c] = float(sp[p]["price"])
     return out
 
 
@@ -431,10 +588,26 @@ _last_good: dict[str, tuple[float, pd.DataFrame]] = {}   # 시장 → (시각, �
 
 def dataset(market: str, kr_sub: str = "통합") -> tuple[pd.DataFrame, str | None]:
     """시장 하나의 TOP 100 표. 반환 (표, 오류 메시지)."""
-    err = None
+    err, fallback = None, None
     try:
         if market in YH:
-            df = _yahoo_list(market)
+            try:
+                if os.environ.get("LS_FORCE_MCAP_FALLBACK") == "1":
+                    raise RuntimeError("forced fallback (LS_FORCE_MCAP_FALLBACK=1)")
+                down = _yh_down.get(market)
+                if down and time.time() - down[0] < YH_RETRY:
+                    raise RuntimeError(down[1])
+                df = _yahoo_list(market)
+                if df is None or len(df) < 50:
+                    raise RuntimeError(f"too few rows ({0 if df is None else len(df)})")
+                _yh_down.pop(market, None)
+            except Exception as e1:  # noqa: BLE001  1단계 실패 → 저장 목록 + spark 시세
+                if market not in _yh_down or time.time() - _yh_down[market][0] >= YH_RETRY:
+                    _yh_down[market] = (time.time(), f"{type(e1).__name__}: {e1}"[:200])
+                df = _fallback_list(market)
+                if not len(df):
+                    raise RuntimeError(_yh_down[market][1])
+                fallback = {"live_n": df.attrs.get("live_n", 0)}
         elif market == "kr":
             df = _kr_list()
         else:
@@ -479,11 +652,16 @@ def dataset(market: str, kr_sub: str = "통합") -> tuple[pd.DataFrame, str | No
         except Exception:
             return {}
 
+    def _meta_fb():   # 대체 경로: 야후 섹터 스크리너도 막혀 있으므로 보관된 섹터 + 파일의 섹터만
+        return _meta_get(list(tickers))[0]
+
     with ThreadPoolExecutor(max_workers=2) as ex:
-        f_meta, f_hist = ex.submit(_meta), ex.submit(_hist)
+        f_meta, f_hist = ex.submit(_meta_fb if fallback else _meta), ex.submit(_hist)
         meta, hist = f_meta.result(), f_hist.result()
 
-    df["sector"] = df["ticker"].map(lambda t: meta.get(t) or "기타")
+    s0 = list(df["sector0"]) if "sector0" in df else [None] * len(df)
+    df["sector"] = [meta.get(t) if meta.get(t) and meta.get(t) != "기타" else (s or "기타")
+                    for t, s in zip(df["ticker"], s0)]
     if market == "kr" and "etf" in df:
         df.loc[df["etf"].fillna(False).astype(bool), "sector"] = "ETF·기타"
     df = _enrich(df, hist, crypto=market == "crypto")
@@ -498,6 +676,9 @@ def dataset(market: str, kr_sub: str = "통합") -> tuple[pd.DataFrame, str | No
     if "stable" not in df:
         df["stable"] = False
     df.attrs["stale"] = stale
+    df.attrs["fallback"] = fallback
+    if market in YH and not fallback and not stale:
+        _save_snapshot(market, df)
     return df, None
 
 
@@ -847,6 +1028,9 @@ def render(live_quotes=None):  # noqa: ARG001  (app.py 호환용 인자)
         src = {"us": "야후", "jp": "야후", "cn": "야후", "hk": "야후", "kr": "네이버 증권 · 업종", "crypto": "CoinGecko"}[market]
         st.markdown(f"<div class='mc-live'>{live} · {src} · {nsec}개 {'분류' if market == 'crypto' else '섹터'}</div>",
                     unsafe_allow_html=True)
+        if df.attrs.get("fallback"):
+            st.caption(f"ℹ️ 야후 순위 서버 접속이 막혀 저장된 시가총액 목록 + 실시간 시세로 표시 · 시총은 근사값 "
+                       f"(실시간 시세 {df.attrs['fallback'].get('live_n', 0)}/{len(df)}종목)")
         if df.attrs.get("stale"):
             st.info(f"지금은 새 순위를 받지 못해 {datetime.fromtimestamp(df.attrs['stale']):%H:%M} 에 받은 목록을 보여 줍니다. "
                     "잠시 후 자동으로 다시 시도합니다.")

@@ -2199,3 +2199,115 @@ def default_pick_market() -> str:
     if us_session() in ("reg", "pre"):
         return "us"
     return "crypto"
+
+
+# ===========================================================================
+# 10. 🔔 감시 종목 알림 — 진입 트리거 / T1 / T2 / STOP 교차를 한 번씩만
+# ===========================================================================
+
+PRICE_OVERRIDE: dict[str, float] = {}      # 테스트용: {티커: 가짜 현재가} — 비어 있으면 실제 시세
+WATCH_LEVELS = (("entry", "진입 트리거 도달"), ("t1", "1차 목표(T1) 도달"), ("t2", "2차 목표(T2) 도달"), ("stop", "손절선(STOP) 이탈"))
+WATCH_LABEL = dict(WATCH_LEVELS)
+
+
+def watch_prices(tickers: list[str], timeout: float = 3.0) -> dict[str, dict]:
+    """감시 종목 현재가 (quote 2초 캐시 재사용, 병렬). {티커: {"price", "asof", "source", "delay"}}"""
+    out: dict[str, dict] = {}
+    tickers = list(dict.fromkeys(t for t in tickers if t))
+    if tickers:
+        r, _ = gather({t: (quote, t) for t in tickers}, timeout)
+        for t in tickers:
+            q = r.get(t) or {}
+            if q.get("price") is not None:
+                out[t] = {"price": float(q["price"]), "asof": q.get("asof"), "source": q.get("source"), "delay": q.get("delay"),
+                          "chg_pct": q.get("chg_pct")}
+    for t, p in PRICE_OVERRIDE.items():
+        if t in tickers:
+            out[t] = {"price": float(p), "asof": datetime.now(UTC), "source": "테스트 주입", "delay": "", "chg_pct": None}
+    return out
+
+
+def crossed(item: dict, level: str, price: float) -> bool:
+    v = item.get(level)
+    if v is None or price is None:
+        return False
+    long = item.get("side", "long") == "long"
+    if level == "stop":
+        return price <= v if long else price >= v
+    return price >= v if long else price <= v
+
+
+def new_watch(p: dict) -> dict:
+    """추천 1건 → 감시 항목. 등록 시점에 이미 넘은 레벨은 '이미 지남' 으로 표시해 알림을 보내지 않는다."""
+    item = {k: p.get(k) for k in ("ticker", "name", "market", "setup", "entry", "stop", "t1", "t2", "side")}
+    item["side"] = item.get("side") or "long"
+    item["created"] = now_kst().strftime("%Y-%m-%d %H:%M:%S")
+    item["fired"] = []
+    price = p.get("price")
+    if price is not None:
+        for lv, _ in WATCH_LEVELS:
+            if crossed(item, lv, float(price)):
+                item["fired"].append({"level": lv, "price": float(price), "at": item["created"], "silent": True})
+    return item
+
+
+def check_watch(items: list[dict], prices: dict[str, dict]) -> tuple[list[dict], list[dict]]:
+    """레벨을 처음 넘은 순간만 이벤트. 반환 (갱신된 items, 새 이벤트 [{ticker,name,level,label,price,target,text,tag,...}])."""
+    events = []
+    now = now_kst().strftime("%Y-%m-%d %H:%M:%S")
+    for it in items:
+        q = prices.get(it.get("ticker"))
+        if not q:
+            continue
+        p = q["price"]
+        done = {f.get("level") for f in it.get("fired") or []}
+        for lv, label in WATCH_LEVELS:
+            if lv in done or not crossed(it, lv, p):
+                continue
+            it.setdefault("fired", []).append({"level": lv, "price": p, "at": now})
+            mk = it.get("market", "")
+            side = "" if it.get("side", "long") == "long" else " (숏)"
+            tgt = it.get(lv)
+            text = (f"🔔 {it.get('name') or it['ticker']}{side} — {label}\n현재 {_fmt(p, mk)} · 기준 {_fmt(tgt, mk)} · {it.get('setup', '')}")
+            if lv == "t1":
+                text += "\n→ 절반 익절, 남은 물량 손절을 본전으로"
+            elif lv == "stop":
+                text += "\n→ 계획대로 손절 정리"
+            elif lv == "entry":
+                text += "\n→ 봉 마감 조건 확인 후 진입"
+            events.append({"ticker": it["ticker"], "name": it.get("name"), "market": mk, "level": lv, "label": label,
+                           "price": p, "target": tgt, "text": text, "tag": f"dt-{it['ticker']}-{lv}", "at": now})
+    return items, events
+
+
+def watch_state(item: dict, price: float | None) -> str:
+    """감시 항목의 현재 단계 (표시용)."""
+    done = {f.get("level") for f in item.get("fired") or []}
+    if "stop" in done:
+        return "⛔ 손절선 이탈"
+    if "t2" in done:
+        return "🏁 2차 목표 도달"
+    if "t1" in done:
+        return "✅ 1차 목표 도달 — 본전 손절"
+    if "entry" in done:
+        return "🟢 진입 구간"
+    return "🟡 트리거 대기"
+
+
+def restatus(p: dict, price: float | None) -> dict:
+    """빠른 갱신(5초)용: 전체 재계산 없이 현재가만으로 상태 갱신 (봉 마감 확인은 다음 전체 스캔에서)."""
+    if price is None or "entry" not in p:
+        return p
+    q = dict(p)
+    q["price"] = price
+    long = p.get("side", "long") == "long"
+    a = p.get("atr5") or abs(p["entry"]) * 0.004
+    beyond = (price - p["entry"]) if long else (p["entry"] - price)
+    if (price <= p["stop"]) if long else (price >= p["stop"]):
+        q["status"], q["cond"] = "void", "손절선 이탈 — 이 계획은 무효"
+    elif p["status"] == "wait" and 0 <= beyond <= 0.5 * a:
+        q["status"] = "go"
+        q["cond"] = "트리거 가격 도달 (현재가 기준) — 봉 마감 조건 확인 후 진입 · " + p["cond"]
+    elif p["status"] in ("go", "wait") and beyond > 0.5 * a:
+        q["status"] = "run"
+    return q

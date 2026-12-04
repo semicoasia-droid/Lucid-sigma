@@ -23,6 +23,7 @@ from .. import common as C
 from .. import daytrade_data as DT
 from .. import search as SR
 from .. import ui as UI
+from .. import userstore as US
 from .. import watchlist as W
 
 UP, DOWN = "#EF5350", "#5B9CFF"
@@ -1268,14 +1269,211 @@ def _size_calc(p: dict):
                     f"{' — 계좌보다 커서 실제로는 계좌 한도까지만' if lim else ''}. 1차 목표에서 절반 매도.</div>", unsafe_allow_html=True)
 
 
-def picks_body(market: str, paused: bool, every: int | None):
-    first = f"dt_pk_loaded_{market}" not in st.session_state
-    if first:
-        with st.spinner("후보 종목의 오늘 분봉을 모아 셋업을 계산하는 중… (처음 1회 3~8초)"):
-            r = DT.day_picks(market)
-        st.session_state[f"dt_pk_loaded_{market}"] = True
+# ---------------------------------------------------------------------------
+# 🔔 감시 종목 알림 (사용자별 userstore "dt_watch")
+# ---------------------------------------------------------------------------
+
+def _watch_load() -> list[dict]:
+    try:
+        v = US.get("dt_watch", []) or []
+        return [x for x in v if isinstance(x, dict) and x.get("ticker")]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _watch_save(items: list[dict]) -> bool:
+    try:
+        return bool(US.put("dt_watch", items))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _is_watched(ticker: str) -> bool:
+    return any(x.get("ticker") == ticker for x in _watch_load())
+
+
+def _watch_cb(p: dict, key: str):
+    on = bool(st.session_state.get(key))
+    items = [x for x in _watch_load() if x.get("ticker") != p["ticker"]]
+    if on:
+        items.insert(0, DT.new_watch(p))
+        st.toast(f"🔔 {p.get('name') or p['ticker']} 감시 시작 — ENTRY {px(p['entry'], _cur(p['market']))} · "
+                 f"T1 {px(p['t1'], _cur(p['market']))} · T2 {px(p['t2'], _cur(p['market']))} · STOP {px(p['stop'], _cur(p['market']))}")
     else:
-        r = DT.day_picks(market)
+        st.toast(f"{p.get('name') or p['ticker']} 감시 해제")
+    if not _watch_save(items[:30]):
+        st.toast("감시 목록 저장 실패")
+
+
+def watch_toggle(p: dict, key: str, label: str = "🔔 감시"):
+    if "entry" not in p:
+        return
+    st.session_state[key] = _is_watched(p["ticker"])
+    st.toggle(label, key=key, on_change=_watch_cb, args=(p, key), help="ENTRY·T1·T2 도달, STOP 이탈 시 앱 알림 (+텔레그램 연결 시 텔레그램)")
+
+
+def _remove_watch(ticker: str):
+    _watch_save([x for x in _watch_load() if x.get("ticker") != ticker])
+
+
+_NOTIFY_JS = """<script>
+(function () {
+  const ev = __EV__;
+  function topWin() {               // 접근 가능한 가장 위 같은 출처 창
+    let w = window;
+    try { while (w.parent && w.parent !== w) { void w.parent.document; w = w.parent; } } catch (e) {}
+    return w;
+  }
+  const tw = topWin();
+  ev.forEach((e, i) => {
+    try { window.top.postMessage({type: "ls-notify", title: e.title, body: e.body, tag: e.tag}, "*"); } catch (x) {}
+    try {
+      const N = tw.Notification;
+      if (N && N.permission === "granted") new N(e.title, {body: e.body, tag: e.tag});
+    } catch (x) {}
+  });
+  try {
+    const AC = tw.AudioContext || tw.webkitAudioContext || window.AudioContext;
+    const ac = new AC(); const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "sine"; o.frequency.value = __HZ__; g.gain.value = 0.08; o.connect(g); g.connect(ac.destination);
+    o.start(); setTimeout(() => { o.frequency.value = __HZ__ * 1.25; }, 160); setTimeout(() => { o.stop(); ac.close(); }, 380);
+  } catch (x) {}
+  try { (tw.navigator || navigator).vibrate && (tw.navigator || navigator).vibrate([200, 100, 200]); } catch (x) {}
+})();
+</script><!-- __NONCE__ -->"""
+
+_PERM_HTML = """<div style="font-family:'Pretendard Variable',Pretendard,-apple-system,'Segoe UI',sans-serif">
+<button id="b" style="width:100%;height:36px;border-radius:9px;border:1px solid #2962FF;background:#1E2A4A;color:#fff;font-weight:800;
+font-size:13px;cursor:pointer">🔔 알림 켜기</button><div id="m" style="font-size:11px;color:#8B90A0;margin-top:3px"></div></div>
+<script>
+const b = document.getElementById("b"), m = document.getElementById("m");
+function topWin() { let w = window; try { while (w.parent && w.parent !== w) { void w.parent.document; w = w.parent; } } catch (e) {} return w; }
+const N = topWin().Notification;
+if (N && N.permission === "granted") m.textContent = "브라우저 알림 허용됨";
+b.onclick = async () => {
+  try { window.top.postMessage({type: "ls-notify-permission"}, "*"); } catch (e) {}
+  try { if (N) { const r = await N.requestPermission(); m.textContent = r === "granted" ? "브라우저 알림 허용됨" : "브라우저 알림: " + r; } } catch (e) { m.textContent = "앱(설치형)에서는 앱이 권한을 요청합니다"; }
+};
+</script>"""
+
+
+def _notify_html(events: list[dict]) -> str:
+    import json as _json
+    import uuid as _uuid
+    ev = [{"title": f"단타 알림 · {e.get('name') or e['ticker']}", "body": e["text"].split("\n", 1)[-1].replace("\n", " · ")
+           if "\n" in e["text"] else e["text"], "tag": e["tag"]} for e in events]
+    for e, src in zip(ev, events):
+        e["title"] = f"🔔 {src.get('name') or src['ticker']} — {src['label']}"
+    hz = 440 if any(e["level"] == "stop" for e in events) else 880
+    return (_NOTIFY_JS.replace("__EV__", _json.dumps(ev, ensure_ascii=False)).replace("__HZ__", str(hz))
+            .replace("__NONCE__", _uuid.uuid4().hex))
+
+
+def _telegram(events: list[dict]):
+    try:
+        chat = US.setting("telegram_chat_id")
+    except Exception:  # noqa: BLE001
+        chat = None
+    if not chat or not events:
+        return
+    text = "\n\n".join(e["text"] for e in events)
+
+    def run():
+        try:
+            from .. import alerts as AL
+            AL.send_telegram(chat, text)
+        except Exception:  # noqa: BLE001
+            pass
+    import threading as _th
+    _th.Thread(target=run, daemon=True).start()
+
+
+def deliver(events: list[dict]):
+    """앱 알림: 토스트 + (래퍼 앱 postMessage / 브라우저 Notification / 소리 / 진동) + 텔레그램. 이벤트마다 한 번만 호출된다."""
+    if not events:
+        return
+    for e in events:
+        st.toast(e["text"].replace("\n", " · "), icon="🔔" if e["level"] != "stop" else "⛔")
+    import streamlit.components.v1 as components
+    components.html(_notify_html(events), height=0)
+    _telegram(events)
+    log = st.session_state.setdefault("dt_alert_log", [])
+    log[:0] = events
+    del log[20:]
+
+
+def watch_body(paused: bool, every: int | None):
+    items = _watch_load()
+    head = st.columns([3, 1.1])
+    head[0].markdown(f"<div class='dt-sec' style='margin-top:4px'>🔔 내 감시 종목 <span class='src'>{len(items)}개 · "
+                     f"{'일시정지' if paused else f'{every}초마다 현재가 확인'} · 레벨마다 한 번만 알림</span></div>", unsafe_allow_html=True)
+    with head[1]:
+        import streamlit.components.v1 as components
+        components.html(_PERM_HTML, height=58)
+    if not items:
+        st.markdown("<div class='dt-note'>추천 카드나 계획 패널의 <b>🔔 감시</b> 를 켜면 진입 트리거 · 1차/2차 목표 도달 · 손절선 이탈 때 알려 드립니다. "
+                    "알림은 앱/사이트가 열려 있는 동안 동작합니다(휴대폰은 백그라운드에서 앱이 멈출 수 있음) — 닫혀 있을 때도 받으려면 "
+                    "<b>알림 센터</b>에서 텔레그램을 연결하세요.</div>", unsafe_allow_html=True)
+        return
+    prices = DT.watch_prices([x["ticker"] for x in items], 3.0)
+    items, events = DT.check_watch(items, prices)
+    if events:
+        _watch_save(items)
+        deliver(events)
+    rows = []
+    for x in items:
+        mk = x.get("market", "")
+        cur = _cur(mk)
+        p = (prices.get(x["ticker"]) or {}).get("price")
+
+        def dist(lv):
+            v = x.get(lv)
+            return f"{(v / p - 1) * 100:+.2f}%" if (p and v) else "-"
+        fired = {f.get("level") for f in x.get("fired") or []}
+        lv_html = " · ".join(
+            f"<span style='color:{PLAN_COLORS[lv]}{';text-decoration:line-through;opacity:.6' if lv in fired else ''}'>"
+            f"{lab} {px(x.get(lv), cur)} ({dist(lv)})</span>"
+            for lv, lab in (("entry", "ENTRY"), ("t1", "T1"), ("t2", "T2"), ("stop", "STOP")))
+        rows.append((x, f"<div class='pk-card'><div class='pk-top'><span class='nm'>{esc(x.get('name') or x['ticker'])}</span>"
+                        f"<span class='tk'>{esc(x['ticker'])} · {esc(x.get('setup', ''))}{' · 숏' if x.get('side') == 'short' else ''}</span>"
+                        f"<span class='sc' style='color:{TEXT}'>{px(p, cur) if p else '시세 대기'}</span></div>"
+                        f"<div class='pk-setup'>{esc(DT.watch_state(x, p))}</div><div class='pk-why' style='font-size:12px'>{lv_html}</div></div>"))
+    cols = st.columns(2 if len(rows) > 1 else 1)
+    for i, (x, h) in enumerate(rows):
+        with cols[i % len(cols)]:
+            st.markdown(h, unsafe_allow_html=True)
+            if st.button("감시 해제", key=f"dt_wrm_{x['ticker']}", width="stretch"):
+                _remove_watch(x["ticker"])
+                st.rerun(scope="fragment")
+    log = st.session_state.get("dt_alert_log") or []
+    if log:
+        with st.expander(f"최근 알림 {len(log)}건"):
+            for e in log:
+                st.markdown(f"- `{e['at'][11:]}` {esc(e['text']).replace(chr(10), ' · ')}")
+    st.caption("알림은 이 화면이 열려 있는 동안 동작합니다 (휴대폰은 백그라운드에서 멈출 수 있음). 앱을 닫아도 받으려면 알림 센터에서 텔레그램을 연결하세요.")
+
+
+def picks_body(market: str, paused: bool, every: int | None):
+    # 전체 스캔(후보 22개 분봉 재평가)은 20초 이상 간격, 그 사이 빠른 갱신(5초)은 현재가로 상태만 갱신
+    ck = f"dt_pk_res_{market}"
+    cache = st.session_state.get(ck)
+    full_every = max(20, int(every or 20))
+    fast = False
+    if cache is None or (datetime.now(timezone.utc) - cache["t"]).total_seconds() >= full_every - 0.5:
+        if cache is None:
+            with st.spinner("후보 종목의 오늘 분봉을 모아 셋업을 계산하는 중… (처음 1회 3~8초)"):
+                r = DT.day_picks(market)
+        else:
+            r = DT.day_picks(market)
+        if r:
+            st.session_state[ck] = {"t": datetime.now(timezone.utc), "r": r}
+    else:
+        r, fast = cache["r"], True
+    if r and fast:
+        top = (r.get("picks") or [])[:8]
+        pr = DT.watch_prices([p["ticker"] for p in top], 2.5)
+        upd = [DT.restatus(p, (pr.get(p["ticker"]) or {}).get("price")) for p in top]
+        r = {**r, "picks": upd + (r.get("picks") or [])[8:]}
     if not r:
         st.warning("추천 계산에 실패했습니다 — 잠시 후 자동으로 다시 시도합니다.")
         return
@@ -1283,7 +1481,9 @@ def picks_body(market: str, paused: bool, every: int | None):
     picks = r.get("picks") or []
     st.markdown(f"<div style='display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px'>{live_badge(paused, every)}"
                 f"<span style='font-size:11.5px;color:{MUTED}'>{esc(r.get('source', ''))} → 후보 {r.get('n_scanned', 0)}개 중 "
-                f"{r.get('n_eval', 0)}개 분봉 분석 · {r.get('ms', 0) / 1000:.1f}초</span></div>", unsafe_allow_html=True)
+                f"{r.get('n_eval', 0)}개 분봉 분석 · {r.get('ms', 0) / 1000:.1f}초"
+                f"{' · 전체 재스캔 ' + str(full_every) + '초마다, 그 사이 현재가로 상태만 갱신' if (every or 99) < 20 else ''}</span></div>",
+                unsafe_allow_html=True)
     if win.get("text"):
         st.markdown(f"<div class='pk-banner warn'>⏸ {esc(win['text'])}</div>", unsafe_allow_html=True)
     if r.get("delayed"):
@@ -1314,10 +1514,13 @@ def picks_body(market: str, paused: bool, every: int | None):
                         f"<br><span style='font-size:11px'>제외 사유: {esc(reason) or '-'}</span></div>", unsafe_allow_html=True)
         for i, p in enumerate(picks[:8]):
             st.markdown(pick_card(p, i + 1, p["ticker"] == sel), unsafe_allow_html=True)
-            if st.button("📈 차트 · 매매 계획 보기" if p["ticker"] != sel else "✔ 선택됨 — 오른쪽(모바일은 아래) 계획 참고",
+            b1, b2 = st.columns([2.3, 1])
+            if b1.button("📈 차트 · 매매 계획 보기" if p["ticker"] != sel else "✔ 선택됨 — 오른쪽(모바일은 아래) 계획 참고",
                          key=f"dt_pkbtn_{market}_{i}", width="stretch", disabled=p["ticker"] == sel):
                 st.session_state[sel_key] = p["ticker"]
                 st.rerun(scope="fragment")
+            with b2:
+                watch_toggle(p, f"dt_w_{market}_{i}")
         void = r.get("void") or []
         if void or len(picks) > 8:
             with st.expander(f"그 외 후보 · 조건 미달 {len(void)}개"):
@@ -1336,6 +1539,7 @@ def picks_body(market: str, paused: bool, every: int | None):
             ok_plan = p and "entry" in p
             _pick_chart(p if ok_plan else None, sel, market)
             if ok_plan:
+                watch_toggle(p, f"dt_wp_{market}", label="🔔 이 계획 감시 (ENTRY·T1·T2·STOP 알림)")
                 st.markdown(plan_box(p), unsafe_allow_html=True)
                 _size_calc(p)
             else:
@@ -1404,10 +1608,20 @@ def render_picks():
     dm = DT.default_pick_market()
     market = c1.segmented_control("시장", list(PICK_MARKETS), default=dm, key="dt_pk_mkt", format_func=lambda k: PICK_MARKETS[k],
                                   label_visibility="collapsed") or dm
-    every = c2.segmented_control("갱신", [15, 20, 30, 60], default=20, key="dt_pk_every", format_func=lambda x: f"{x}초마다",
+    every = c2.segmented_control("갱신", [5, 20, 30, 60], default=20, key="dt_pk_every", format_func=lambda x: f"{x}초마다",
                                  label_visibility="collapsed") or 20
-    paused = c3.toggle("⏸ 일시정지", key="dt_pk_pause")
+    paused = c3.toggle("⏸ 일시정지", key="dt_pk_pause", help="추천 화면 갱신만 멈춥니다. 감시 종목 알림은 계속 확인합니다.")
     run = None if paused else int(every)
+    run_w = int(every)                                  # 알림 확인은 일시정지와 무관하게 계속
+
+    @st.fragment(run_every=run_w)
+    def _watch():
+        try:
+            watch_body(False, run_w)
+        except Exception as e:  # noqa: BLE001
+            st.warning(f"감시 알림 오류: {e}")
+
+    _watch()
 
     @st.fragment(run_every=run)
     def _picks():

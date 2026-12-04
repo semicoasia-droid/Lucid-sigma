@@ -36,6 +36,13 @@
     border-radius:10px;padding:10px;font-size:14px;font-weight:700;cursor:pointer}
   .row .pri{background:linear-gradient(90deg,#2962FF,#00C2A8);border:0;color:#fff}
   #apk{display:none}
+  #bellBtn{position:fixed;right:12px;bottom:calc(124px + env(safe-area-inset-bottom));z-index:10;display:none;border:0;border-radius:999px;padding:10px 14px;
+    font-size:14px;font-weight:800;color:#0E1117;background:#FFD54F;box-shadow:0 6px 20px rgba(0,0,0,.4);cursor:pointer}
+  #bellBtn.pulse{animation:pulse 1s ease-in-out 4}
+  @keyframes pulse{50%{transform:scale(1.12)}}
+  #toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);z-index:30;display:none;max-width:92vw;
+    background:#131722;border:1px solid #FFD54F;color:#F2F4F8;border-radius:12px;padding:10px 14px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+  #toast b{color:#FFD54F}
 </style>
 </head>
 <body>
@@ -50,6 +57,8 @@
         src="https://lucid-sigma.streamlit.app/?embed=true&embed_options=dark_theme"></iframe>
 
 <button id="installBtn" type="button">⬇ 앱 설치</button>
+<button id="bellBtn" type="button">🔔 알림 켜기</button>
+<div id="toast" role="status"></div>
 
 <div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <div class="box">
@@ -110,6 +119,37 @@
   };
   // APK 파일을 올려 두었으면 'APK 받기' 버튼을 보여 줌
   if (isAndroid) fetch('lucid-sigma.apk', {method: 'HEAD'}).then(r => { if (r.ok) document.getElementById('apk').style.display = 'block'; }).catch(() => {});
+  // ---- 단타 감시 알림: 사이트(iframe)가 보내는 메시지를 휴대폰·PC 시스템 알림으로 ----
+  const SITE = 'https://lucid-sigma.streamlit.app';
+  const bell = document.getElementById('bellBtn'), toast = document.getElementById('toast');
+  const canNotify = 'Notification' in window;
+  const refreshBell = () => { bell.style.display = canNotify && Notification.permission !== 'granted' ? 'block' : 'none'; };
+  refreshBell();
+  bell.onclick = async () => {
+    if (!canNotify) { alert('이 브라우저는 알림을 지원하지 않습니다. 아이폰은 홈 화면에 추가한 앱에서만 알림이 됩니다.'); return; }
+    const r = await Notification.requestPermission(); refreshBell();
+    if (r === 'granted') show({title: '🔔 알림이 켜졌습니다', body: '감시 중인 단타 종목이 진입·T1·T2·STOP 에 닿으면 알려 드려요.', tag: 'ls-test'});
+    else alert('알림이 차단되어 있습니다. 브라우저(또는 휴대폰 설정 → 앱 → Lucid-sigma → 알림)에서 허용해 주세요.');
+  };
+  function inPage(m) { toast.innerHTML = '<b>' + (m.title || '') + '</b><br>' + (m.body || ''); toast.style.display = 'block';
+    clearTimeout(window.__tt); window.__tt = setTimeout(() => toast.style.display = 'none', 8000);
+    try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} }
+  async function show(m) {
+    inPage(m);
+    if (!canNotify || Notification.permission !== 'granted') { bell.classList.add('pulse'); return; }
+    const opt = {body: m.body || '', tag: m.tag || ('ls-' + Date.now()), icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', renotify: true,
+                 vibrate: [200, 100, 200], data: {url: location.href}};
+    try { const reg = await navigator.serviceWorker.ready; await reg.showNotification(m.title || 'Lucid-sigma', opt); }
+    catch (e) { try { new Notification(m.title || 'Lucid-sigma', opt); } catch (e2) {} }
+  }
+  window.addEventListener('message', e => {
+    if (!e.data || typeof e.data !== 'object') return;
+    if (!(e.origin === SITE || e.origin.endsWith('.streamlit.app') || e.origin.endsWith('.streamlitapp.com'))) return;
+    if (e.data.type === 'ls-notify') show({title: String(e.data.title || '').slice(0, 120), body: String(e.data.body || '').slice(0, 300), tag: String(e.data.tag || '')});
+    else if (e.data.type === 'ls-notify-permission') { bell.style.display = 'block'; bell.classList.add('pulse');
+      inPage({title: '🔔 알림을 켜려면', body: '오른쪽 아래 노란색 "🔔 알림 켜기" 버튼을 눌러 주세요.'}); }
+  });
+
   // ?install 로 들어오면 안내를 바로 열기
   if (location.search.includes('install') && !standalone) sheet.style.display = 'flex';
 </script>
