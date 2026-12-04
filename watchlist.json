@@ -1,0 +1,170 @@
+[
+ {
+  "ticker": "NVDA",
+  "name": "엔비디아",
+  "added": "2026-12-03 08:36",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "AVGO",
+  "name": "Broadcom Inc.",
+  "added": "2026-12-03 08:38",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "TSLA",
+  "name": "Tesla, Inc.",
+  "added": "2026-12-03 08:51",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "AAPL",
+  "name": "Apple Inc.",
+  "added": "2026-12-03 08:51",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "MSFT",
+  "name": "Microsoft Corporation",
+  "added": "2026-12-03 08:51",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "GOOGL",
+  "name": "Alphabet Inc.",
+  "added": "2026-12-03 08:51",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "AMZN",
+  "name": "Amazon.com, Inc.",
+  "added": "2026-12-03 08:51",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "TSM",
+  "name": "Taiwan Semiconductor Manufacturing Company Limited",
+  "added": "2026-12-03 08:51",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "SPCX",
+  "name": "Space Exploration Technologies Corp.",
+  "added": "2026-12-03 08:51",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "META",
+  "name": "Meta Platforms, Inc.",
+  "added": "2026-12-03 08:51",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "ANT",
+  "name": "Anthropic, PBC",
+  "added": "2026-12-03 08:51",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "SKHY",
+  "name": "SK hynix Inc.",
+  "added": "2026-12-03 08:51",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "MU",
+  "name": "Micron Technology, Inc.",
+  "added": "2026-12-03 08:51",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "AMD",
+  "name": "Advanced Micro Devices, Inc.",
+  "added": "2026-12-03 08:51",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "XOM",
+  "name": "ExxonMobil Holdings Corporation",
+  "added": "2026-12-03 08:51",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "ASML",
+  "name": "ASML Holding N.V.",
+  "added": "2026-12-03 08:51",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "PLTR",
+  "name": "Palantir Technologies Inc.",
+  "added": "2026-12-03 08:51",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "005930.KS",
+  "name": "Samsung Electronics Co., Ltd.",
+  "added": "2026-12-03 08:52",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "BTC-USD",
+  "name": "Bitcoin 비트코인",
+  "added": "2026-12-03 08:53",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "ETH-USD",
+  "name": "Ethereum 이더리움",
+  "added": "2026-12-03 08:53",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "ETHU",
+  "name": "2x Ether ETF",
+  "added": "2026-12-03 08:53",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "BITU",
+  "name": "Proshares Ultra Bitcoin ETF",
+  "added": "2026-12-03 08:53",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "SMH",
+  "name": "VanEck Semiconductor ETF",
+  "added": "2026-12-03 08:54",
+  "alert_below": null,
+  "alert_above": null
+ },
+ {
+  "ticker": "SOXL",
+  "name": "Direxion Daily Semiconductor Bull 3X Shares",
+  "added": "2026-12-03 08:54",
+  "alert_below": null,
+  "alert_above": null
+ }
+]

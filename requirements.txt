@@ -1,0 +1,12 @@
+# 파이썬 3.11 ~ 3.13 어디서든 설치되도록 '최소 버전'만 지정 (이 PC 검증 버전: streamlit 1.68 · pandas 3.1 · yfinance 1.8)
+streamlit>=1.68
+yfinance>=1.8
+pandas>=3.0
+numpy>=1.26
+plotly>=6.0
+requests>=2.31
+beautifulsoup4>=4.12
+lxml>=5.0
+openpyxl>=3.1
+tzdata
+anthropic>=0.40
