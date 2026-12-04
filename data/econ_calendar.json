@@ -1,0 +1,1506 @@
+{
+ "updated": "2026-12-03",
+ "description": "주요 경제 일정 연간 고정 목록. est=true 는 공식 일정이 아니라 규칙으로 추정한 날짜.",
+ "sources": {
+  "fomc": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+  "cpi": "https://www.bls.gov/schedule/news_release/cpi.htm",
+  "nfp": "https://www.bls.gov/schedule/news_release/empsit.htm",
+  "gdp_pce": "https://www.bea.gov/news/schedule",
+  "bok": "https://www.bok.or.kr/eng/main/contents.do?menuNo=400020",
+  "boj": "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm"
+ },
+ "events": [
+  {
+   "date": "2026-01-09",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-01-13",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-01-15",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul"
+  },
+  {
+   "date": "2026-01-22",
+   "title": "미국 GDP 3분기 수정치(2025)",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-01-22",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "10:00",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-01-23",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2026-01-22~01-23 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2026-01-28",
+   "title": "FOMC 금리 결정",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2026-01-27~01-28"
+  },
+  {
+   "date": "2026-02-11",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-02-13",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-02-18",
+   "title": "FOMC 의사록 공개",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-02-20",
+   "title": "미국 GDP 속보치 4분기(2025)",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-02-20",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-02-26",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul"
+  },
+  {
+   "date": "2026-03-06",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-03-11",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-03-13",
+   "title": "미국 GDP 잠정치 4분기(2025)",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-03-13",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-03-18",
+   "title": "FOMC 금리 결정 (점도표)",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2026-03-17~03-18"
+  },
+  {
+   "date": "2026-03-19",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2026-03-18~03-19 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2026-04-03",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-04-08",
+   "title": "FOMC 의사록 공개",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-04-09",
+   "title": "미국 GDP 확정치 4분기(2025)",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-04-09",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-04-10",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-04-10",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul"
+  },
+  {
+   "date": "2026-04-28",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2026-04-27~04-28 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2026-04-29",
+   "title": "FOMC 금리 결정",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2026-04-28~04-29"
+  },
+  {
+   "date": "2026-04-30",
+   "title": "미국 GDP 속보치 1분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-04-30",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-05-08",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-05-12",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-05-20",
+   "title": "FOMC 의사록 공개",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-05-28",
+   "title": "미국 GDP 잠정치 1분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-05-28",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-05-28",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul"
+  },
+  {
+   "date": "2026-06-05",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-06-10",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-06-16",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2026-06-15~06-16 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2026-06-17",
+   "title": "FOMC 금리 결정 (점도표)",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2026-06-16~06-17"
+  },
+  {
+   "date": "2026-06-25",
+   "title": "미국 GDP 확정치 1분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-06-25",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-07-02",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-07-08",
+   "title": "FOMC 의사록 공개",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-07-14",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-07-16",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul"
+  },
+  {
+   "date": "2026-07-29",
+   "title": "FOMC 금리 결정",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2026-07-28~07-29"
+  },
+  {
+   "date": "2026-07-30",
+   "title": "미국 GDP 속보치 2분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-07-30",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-07-31",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2026-07-30~07-31 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2026-08-07",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-08-12",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-08-19",
+   "title": "FOMC 의사록 공개",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-08-26",
+   "title": "미국 GDP 잠정치 2분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-08-26",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-08-27",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul"
+  },
+  {
+   "date": "2026-09-04",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-09-11",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-09-16",
+   "title": "FOMC 금리 결정 (점도표)",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2026-09-15~09-16"
+  },
+  {
+   "date": "2026-09-18",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2026-09-17~09-18 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2026-09-30",
+   "title": "미국 GDP 확정치 2분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-09-30",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-10-02",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-10-07",
+   "title": "FOMC 의사록 공개",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-10-14",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-10-22",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul"
+  },
+  {
+   "date": "2026-10-28",
+   "title": "FOMC 금리 결정",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2026-10-27~10-28"
+  },
+  {
+   "date": "2026-10-29",
+   "title": "미국 GDP 속보치 3분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-10-29",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-10-30",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2026-10-29~10-30 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2026-11-06",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-11-10",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-11-18",
+   "title": "FOMC 의사록 공개",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-11-25",
+   "title": "미국 GDP 잠정치 3분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-11-25",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-11-26",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul"
+  },
+  {
+   "date": "2026-12-04",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-12-09",
+   "title": "FOMC 금리 결정 (점도표)",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2026-12-08~12-09"
+  },
+  {
+   "date": "2026-12-10",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-12-18",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2026-12-17~12-18 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2026-12-23",
+   "title": "미국 GDP 확정치 3분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-12-23",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-12-30",
+   "title": "FOMC 의사록 공개 (12월 회의)",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "est": true,
+   "note": "회의 3주 뒤 수요일 규칙으로 추정"
+  },
+  {
+   "date": "2027-01-08",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-01-13",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-01-21",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul",
+   "est": true,
+   "note": "2027 일정 미공시 — 연 8회(1·2·4·5·7·8·10·11월 목요일) 관행으로 추정"
+  },
+  {
+   "date": "2027-01-22",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2027-01-21~01-22 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2027-01-27",
+   "title": "FOMC 금리 결정",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2027-01-26~01-27 · 연준 공시 잠정 일정"
+  },
+  {
+   "date": "2027-01-28",
+   "title": "미국 GDP 속보치 4분기(2026)",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-01-28",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-02-05",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-02-11",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-02-17",
+   "title": "FOMC 의사록 공개",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "est": true,
+   "note": "회의 3주 뒤 수요일 규칙으로 추정"
+  },
+  {
+   "date": "2027-02-25",
+   "title": "미국 GDP 잠정치 4분기(2026)",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-02-25",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-02-25",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul",
+   "est": true,
+   "note": "2027 일정 미공시 — 연 8회(1·2·4·5·7·8·10·11월 목요일) 관행으로 추정"
+  },
+  {
+   "date": "2027-03-05",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-03-10",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-03-17",
+   "title": "FOMC 금리 결정",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2027-03-16~03-17 · 연준 공시 잠정 일정"
+  },
+  {
+   "date": "2027-03-18",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2027-03-17~03-18 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2027-03-31",
+   "title": "미국 GDP 확정치 4분기(2026)",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-03-31",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-04-02",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-04-07",
+   "title": "FOMC 의사록 공개",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "est": true,
+   "note": "회의 3주 뒤 수요일 규칙으로 추정"
+  },
+  {
+   "date": "2027-04-13",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-04-15",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul",
+   "est": true,
+   "note": "2027 일정 미공시 — 연 8회(1·2·4·5·7·8·10·11월 목요일) 관행으로 추정"
+  },
+  {
+   "date": "2027-04-28",
+   "title": "FOMC 금리 결정",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2027-04-27~04-28 · 연준 공시 잠정 일정"
+  },
+  {
+   "date": "2027-04-28",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2027-04-27~04-28 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2027-04-29",
+   "title": "미국 GDP 속보치 1분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-04-29",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-05-07",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-05-12",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-05-19",
+   "title": "FOMC 의사록 공개",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "est": true,
+   "note": "회의 3주 뒤 수요일 규칙으로 추정"
+  },
+  {
+   "date": "2027-05-27",
+   "title": "미국 GDP 잠정치 1분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-05-27",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-05-27",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul",
+   "est": true,
+   "note": "2027 일정 미공시 — 연 8회(1·2·4·5·7·8·10·11월 목요일) 관행으로 추정"
+  },
+  {
+   "date": "2027-06-04",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-06-09",
+   "title": "FOMC 금리 결정",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2027-06-08~06-09 · 연준 공시 잠정 일정"
+  },
+  {
+   "date": "2027-06-10",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-06-11",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2027-06-10~06-11 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2027-06-25",
+   "title": "미국 GDP 확정치 1분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-06-25",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-06-30",
+   "title": "FOMC 의사록 공개",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "est": true,
+   "note": "회의 3주 뒤 수요일 규칙으로 추정"
+  },
+  {
+   "date": "2027-07-02",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-07-14",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-07-15",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul",
+   "est": true,
+   "note": "2027 일정 미공시 — 연 8회(1·2·4·5·7·8·10·11월 목요일) 관행으로 추정"
+  },
+  {
+   "date": "2027-07-22",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2027-07-21~07-22 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2027-07-28",
+   "title": "FOMC 금리 결정",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2027-07-27~07-28 · 연준 공시 잠정 일정"
+  },
+  {
+   "date": "2027-07-29",
+   "title": "미국 GDP 속보치 2분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-07-29",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-08-06",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-08-11",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-08-18",
+   "title": "FOMC 의사록 공개",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "est": true,
+   "note": "회의 3주 뒤 수요일 규칙으로 추정"
+  },
+  {
+   "date": "2027-08-25",
+   "title": "미국 GDP 잠정치 2분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-08-25",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-08-26",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul",
+   "est": true,
+   "note": "2027 일정 미공시 — 연 8회(1·2·4·5·7·8·10·11월 목요일) 관행으로 추정"
+  },
+  {
+   "date": "2027-09-03",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-09-14",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-09-15",
+   "title": "FOMC 금리 결정",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2027-09-14~09-15 · 연준 공시 잠정 일정"
+  },
+  {
+   "date": "2027-09-22",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2027-09-21~09-22 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2027-09-30",
+   "title": "미국 GDP 확정치 2분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-09-30",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-10-06",
+   "title": "FOMC 의사록 공개",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "est": true,
+   "note": "회의 3주 뒤 수요일 규칙으로 추정"
+  },
+  {
+   "date": "2027-10-08",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-10-14",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-10-21",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul",
+   "est": true,
+   "note": "2027 일정 미공시 — 연 8회(1·2·4·5·7·8·10·11월 목요일) 관행으로 추정"
+  },
+  {
+   "date": "2027-10-27",
+   "title": "FOMC 금리 결정",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2027-10-26~10-27 · 연준 공시 잠정 일정"
+  },
+  {
+   "date": "2027-10-28",
+   "title": "미국 GDP 속보치 3분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-10-28",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-10-29",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2027-10-28~10-29 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2027-11-05",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-11-10",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-11-17",
+   "title": "FOMC 금리 결정",
+   "kind": "fomc",
+   "country": "US",
+   "importance": "상",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "note": "회의 2027-11-16~11-17 · 연준 공시 잠정 일정"
+  },
+  {
+   "date": "2027-11-17",
+   "title": "FOMC 의사록 공개",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "est": true,
+   "note": "회의 3주 뒤 수요일 규칙으로 추정"
+  },
+  {
+   "date": "2027-11-24",
+   "title": "미국 GDP 잠정치 3분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-11-24",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-11-25",
+   "title": "한국은행 기준금리 결정",
+   "kind": "bok",
+   "country": "KR",
+   "importance": "상",
+   "time": "09:00",
+   "tz": "Asia/Seoul",
+   "est": true,
+   "note": "2027 일정 미공시 — 연 8회(1·2·4·5·7·8·10·11월 목요일) 관행으로 추정"
+  },
+  {
+   "date": "2027-12-03",
+   "title": "미국 고용보고서(비농업 고용)",
+   "kind": "nfp",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-12-08",
+   "title": "FOMC 의사록 공개",
+   "kind": "fomc_minutes",
+   "country": "US",
+   "importance": "하",
+   "time": "14:00",
+   "tz": "America/New_York",
+   "est": true,
+   "note": "회의 3주 뒤 수요일 규칙으로 추정"
+  },
+  {
+   "date": "2027-12-10",
+   "title": "미국 소비자물가(CPI)",
+   "kind": "cpi",
+   "country": "US",
+   "importance": "상",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-12-17",
+   "title": "일본은행 금융정책 결정",
+   "kind": "boj",
+   "country": "JP",
+   "importance": "중",
+   "note": "회의 2027-12-16~12-17 · 발표 시각은 회의 종료 후(보통 정오 무렵)"
+  },
+  {
+   "date": "2027-12-22",
+   "title": "미국 GDP 확정치 3분기",
+   "kind": "gdp",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-12-22",
+   "title": "미국 개인소비지출 물가(PCE)",
+   "kind": "pce",
+   "country": "US",
+   "importance": "중",
+   "time": "08:30",
+   "tz": "America/New_York"
+  }
+ ]
+}

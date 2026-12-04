@@ -1,0 +1,163 @@
+"""🔔 알림 센터 — 알림 규칙 만들기 · 알림 기록 · 텔레그램/서버 알림 설정."""
+from __future__ import annotations
+
+import pandas as pd
+import streamlit as st
+
+from .. import alerts as A
+from .. import portfolio as P
+from .. import userstore as US
+from .. import watchlist as W
+
+
+def _targets() -> dict[str, str]:
+    t = {"*": "⭐ 관심종목 전체"}
+    for d in W.load():
+        t[d["ticker"]] = f"{d.get('name') or d['ticker']} ({d['ticker']})"
+    return t
+
+
+def _builder(rules: list[dict]):
+    st.markdown("#### ➕ 새 규칙")
+    tg = _targets()
+    c1, c2 = st.columns([1, 2])
+    preset = c1.selectbox("빠른 시작", ["직접 만들기"] + [p["name"] for p in A.PRESETS], key="ar_preset")
+    tick = c2.multiselect("대상 종목", list(tg), default=["*"], format_func=lambda k: tg.get(k, k), key="ar_tick",
+                          accept_new_options=True, help="목록에 없는 티커도 입력할 수 있습니다 (예: AAPL, 005930.KS)")
+    base = next((p for p in A.PRESETS if p["name"] == preset), None)
+    key = f"ar_conds_{preset}"
+    if key not in st.session_state:
+        st.session_state[key] = pd.DataFrame([{"항목": A.FIELDS[c["f"]][0], "비교": A.OP_KO[c["op"]], "값": c["v"]} for c in base["conds"]]
+                                             if base else [{"항목": A.FIELDS["rsi"][0], "비교": "이하", "값": 30.0}])
+    name2f = {v[0]: k for k, v in A.FIELDS.items()}
+    ko2op = {v: k for k, v in A.OP_KO.items()}
+    ed = st.data_editor(st.session_state[key], num_rows="dynamic", hide_index=True, width="stretch", key=f"ar_ed_{preset}",
+                        column_config={"항목": st.column_config.SelectboxColumn(options=list(name2f), required=True, width="medium"),
+                                       "비교": st.column_config.SelectboxColumn(options=list(dict.fromkeys(A.OP_KO.values())), required=True),
+                                       "값": st.column_config.NumberColumn(help="숫자 항목만 (돌파·신호 항목은 비워 두세요)")})
+    st.caption("숫자 항목 → 이하/이상 · EMA 항목 → 위로 돌파/아래로 이탈/위에 있음/아래에 있음 · 신호·신고가 항목 → 발생")
+    c3, c4, c5 = st.columns([1, 1, 2])
+    logic = c3.segmented_control("조건 묶음", ["AND", "OR"], default=(base or {}).get("logic", "AND"), key="ar_logic",
+                                 format_func=lambda x: "모두 만족" if x == "AND" else "하나라도") or "AND"
+    cool = c4.selectbox("재알림 간격", [1, 4, 12, 24, 72, 168], index=3, format_func=lambda h: f"{h}시간" if h < 24 else f"{h // 24}일",
+                        key="ar_cool")
+    nm = c5.text_input("규칙 이름", value=preset if base else "", placeholder="예: 엔비디아 과매도", key="ar_name")
+    if st.button("💾 규칙 추가", type="primary"):
+        conds, bad = [], []
+        for _, r in ed.iterrows():
+            f, op = name2f.get(r["항목"]), ko2op.get(r["비교"])
+            if not f or not op:
+                continue
+            kind = A.FIELDS[f][1]
+            if op not in A.OPS[kind]:
+                bad.append(f"{r['항목']}: '{r['비교']}' 은(는) 쓸 수 없음 (가능: {', '.join(A.OP_KO[o] for o in A.OPS[kind])})")
+                continue
+            if kind == "num" and pd.isna(r["값"]):
+                bad.append(f"{r['항목']}: 값을 입력하세요")
+                continue
+            conds.append({"f": f, "op": op, "v": None if kind != "num" else float(r["값"])})
+        if bad:
+            st.error("\n".join(bad))
+        elif not conds or not tick:
+            st.error("조건과 대상 종목을 하나 이상 넣으세요.")
+        else:
+            rule = A.new_rule(nm or A.describe({"conds": conds, "logic": logic})[:30], tick, conds, logic, cool)
+            US.put("alert_rules", rules + [rule])
+            st.toast(f"규칙 '{rule['name']}' 추가")
+            st.rerun()
+
+
+def _rules_list(rules: list[dict]):
+    if not rules:
+        st.info("아직 규칙이 없습니다. 아래에서 만들어 보세요 — 예: '관심종목 전체 · RSI 30 이하'.")
+        return
+    tg = _targets()
+    ed = pd.DataFrame([{"켜기": r.get("enabled", True), "이름": r["name"], "대상": ", ".join(tg.get(t, t) for t in r.get("tickers", [])),
+                        "조건": A.describe(r), "재알림": f"{r.get('cooldown_h', 24):g}시간", "삭제": False} for r in rules])
+    new = st.data_editor(ed, hide_index=True, width="stretch", key="ar_list", disabled=["대상", "조건", "재알림"],
+                         column_config={"켜기": st.column_config.CheckboxColumn(width="small"), "삭제": st.column_config.CheckboxColumn(width="small")})
+    c1, c2 = st.columns([1, 3])
+    if c1.button("💾 변경 저장", key="ar_save"):
+        keep = []
+        for (_, r), rule in zip(new.iterrows(), rules):
+            if r["삭제"]:
+                continue
+            rule["enabled"], rule["name"] = bool(r["켜기"]), r["이름"]
+            keep.append(rule)
+        US.put("alert_rules", keep)
+        st.toast("저장했습니다")
+        st.rerun()
+    if c2.button("🔍 지금 조건 확인 (알림은 보내지 않음)", key="ar_check"):
+        with st.spinner("계산 중…"):
+            rows = []
+            wl = W.tickers()
+            h = P.holdings(P.load_tx())
+            pf = list(h[h["qty"] > 0]["ticker"]) if len(h) else []
+            cache: dict = {}
+            for r in rules:
+                tks = []
+                for t in r.get("tickers", []):
+                    tks += wl if t == "*" else pf if t == "@pf" else [t]
+                for t in dict.fromkeys(tks):
+                    if t not in cache:
+                        try:
+                            cache[t] = A.snapshot(t)
+                        except Exception:
+                            cache[t] = None
+                    s = cache[t]
+                    if not s:
+                        continue
+                    ok, why = A.evaluate(r, s)
+                    rows.append({"규칙": r["name"], "종목": t, "충족": "🔔 충족" if ok else "-", "근거": why, "현재가": s["price"],
+                                 "RSI": round(s["rsi"], 1), "바닥": None if s["bottom"] is None else round(s["bottom"])})
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+
+
+def _log():
+    log = US.get("alert_log", []) or []
+    if not log:
+        st.write("아직 울린 알림이 없습니다. (서버 알림·monitor.bat 이 보낸 알림이 여기에 쌓입니다)")
+        return
+    st.dataframe(pd.DataFrame(log).rename(columns={"time": "시각", "ticker": "종목", "kind": "종류", "msg": "내용", "price": "가격",
+                                                   "telegram": "텔레그램"}), hide_index=True, width="stretch", height=480)
+
+
+def _setup(is_local: bool):
+    st.markdown("#### 📱 텔레그램 연결")
+    chat = US.setting("telegram_chat_id", "") or ""
+    st.markdown("1. 텔레그램에서 내가 만든 알림 봇(@BotFather 로 생성)에게 아무 메시지나 한 번 보냅니다.\n"
+                "2. 텔레그램에서 **@userinfobot** 에게 말을 걸면 내 **chat_id**(숫자)를 알려 줍니다.\n3. 아래에 붙여넣고 저장 → 테스트.")
+    c1, c2, c3 = st.columns([2, 1, 1], vertical_alignment="bottom")
+    v = c1.text_input("내 텔레그램 chat_id", value=chat, placeholder="예: 123456789")
+    if c2.button("💾 저장", width="stretch", key="tg_save"):
+        US.set_setting("telegram_chat_id", v.strip())
+        st.toast("저장했습니다")
+    if c3.button("📨 테스트", width="stretch", key="tg_test"):
+        ok = A.send_telegram(v.strip() or None, "✅ Lucid-sigma 알림 테스트 — 연결되었습니다.")
+        (st.success if ok else st.error)("보냈습니다. 텔레그램을 확인하세요." if ok else
+                                         "실패 — chat_id 를 확인하고, 봇에게 먼저 메시지를 보냈는지 확인하세요. (봇 토큰이 설정되지 않았을 수도 있습니다)")
+    ea = st.toggle("관심종목 실적 발표 2일 전 알림", value=US.setting("earn_alerts", True))
+    if ea != US.setting("earn_alerts", True):
+        US.set_setting("earn_alerts", ea)
+    st.markdown("#### ☁️ PC 를 꺼도 오는 알림")
+    st.markdown("GitHub Actions(무료)가 **평일 장 시간 30분마다 · 주말 2시간마다** 규칙을 계산해 텔레그램으로 보냅니다. "
+                "한 번만 설정하면 됩니다 → `서버알림_설정방법.md`" +
+                ("\n\n내 PC 에서는 `monitor.bat` 을 켜 두면 5분마다 같은 규칙으로 알림을 보냅니다." if is_local else ""))
+
+
+def render(is_local: bool = True):
+    st.markdown("## 🔔 알림 센터")
+    rules = US.get("alert_rules", []) or []
+    chat = US.setting("telegram_chat_id")
+    st.markdown(f"<div class='small'>규칙 {len(rules)}개 · 텔레그램 "
+                f"{'<b style=\"color:#00E676\">연결됨</b>' if chat or (is_local and A.bot_token()) else '<b style=\"color:#FF9100\">미연결</b> — 설정 탭에서 chat_id 를 넣으세요'}"
+                f"</div>", unsafe_allow_html=True)
+    t1, t2, t3 = st.tabs(["⚙️ 알림 규칙", "📜 알림 기록", "📱 텔레그램 · 서버 알림"])
+    with t1:
+        _rules_list(rules)
+        st.divider()
+        _builder(rules)
+    with t2:
+        _log()
+    with t3:
+        _setup(is_local)

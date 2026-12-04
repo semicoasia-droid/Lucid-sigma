@@ -1,0 +1,1502 @@
+"""⚡ 단타 · 실시간 — 프로 단타 트레이더가 보는 장중 데이터를 한 화면에.
+
+탭 1 「🎯 지금 단타 추천」: daytrade_data.day_picks — 스캐너 후보의 오늘 분봉으로 ORB·VWAP·갭앤고·고가 돌파·레드투그린 셋업을
+판정해 진입/손절/1·2차 목표/손익비/점수/근거를 카드로, 선택 종목은 계획 선(ENTRY/STOP/T1/T2)이 그려진 차트 + 수량 계산기,
+아래에 스캐너 표(더블클릭 → 선택). 탭 2 「📊 실시간 데이터」: 아래 상세 화면.
+
+시세 · RVOL · 갭 · ATR 사용률 · 스프레드 / 핵심 가격대(전일·프리마켓·시가범위·VWAP 밴드·피벗) /
+장중 차트(VWAP±σ, OR 박스, 레벨 선) / 주문 흐름(호가 불균형·체결 테이프·CVD·펀딩·청산 | 한국 호가 10단계·체결강도·거래원 | 미국 업/다운틱 추정) /
+스캐너(미국·한국·코인, 자동 갱신) / 시장 내부 지표(선물·VIX·DXY·금리·코스피·외국인 선물).
+실시간 부분은 @st.fragment(run_every=N) 로 그 부분만 다시 그린다. 데이터는 daytrade_data (짧은 TTL 캐시 + 병렬 수집).
+"""
+from __future__ import annotations
+
+import html
+import math
+from datetime import datetime, timezone
+
+import numpy as np
+import pandas as pd
+import streamlit as st
+
+from .. import common as C
+from .. import daytrade_data as DT
+from .. import search as SR
+from .. import ui as UI
+from .. import watchlist as W
+
+UP, DOWN = "#EF5350", "#5B9CFF"
+BG, BG2, BORDER, TEXT, MUTED, ACCENT = "#131722", "#0E1117", "#23283A", "#D1D4DC", "#8B90A0", "#2962FF"
+GOOD, WARN = "#00E676", "#FFB74D"
+LIB = "https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
+
+CHIPS = {"SPY": "SPY", "QQQ": "QQQ", "NVDA": "NVDA", "TSLA": "TSLA", "삼성전자": "005930.KS", "SK하이닉스": "000660.KS",
+         "BTC": "BTC-USD", "ETH": "ETH-USD"}
+REFRESH = [2, 5, 10, 30]
+
+_CSS = f"""
+<style>
+.dt-head {{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin:0 0 4px 0;}}
+.dt-head h2 {{margin:0; font-size:26px; font-weight:800; letter-spacing:-.02em; color:#fff;}}
+.dt-head .s {{color:{MUTED}; font-size:13px;}}
+.dt-sec {{display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; font-size:13px; font-weight:800; color:{TEXT};
+          margin:16px 0 8px 0; letter-spacing:.02em;}}
+.dt-sec .src {{font-size:11.5px; color:{MUTED}; font-weight:500; letter-spacing:0;}}
+.dt-grid {{display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px;}}
+.dt-grid.g2 {{grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;}}
+.dt-grid.g3 {{grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px;}}
+.dt-card {{background:{BG}; border:1px solid {BORDER}; border-radius:12px; padding:10px 12px; min-width:0;}}
+.dt-card .l {{font-size:11.5px; color:{MUTED}; font-weight:700; display:flex; justify-content:space-between; gap:6px; white-space:nowrap;}}
+.dt-card .v {{font-size:20px; font-weight:800; line-height:1.2; margin:3px 0 1px 0; font-variant-numeric:tabular-nums;
+              white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}}
+.dt-card .sub {{font-size:11.5px; color:{MUTED}; line-height:1.45;}}
+.dt-card h5 {{margin:0 0 6px 0; font-size:13px; color:{TEXT}; font-weight:800; display:flex; justify-content:space-between; gap:8px;}}
+.dt-big {{background:{BG}; border:1px solid {BORDER}; border-radius:14px; padding:12px 16px; display:flex; flex-wrap:wrap;
+          align-items:flex-end; gap:4px 18px; margin-bottom:8px;}}
+.dt-big .nm {{font-size:15px; font-weight:800; color:#fff;}} .dt-big .tk {{font-size:12px; color:{MUTED};}}
+.dt-big .px {{font-size:34px; font-weight:800; line-height:1.05; font-variant-numeric:tabular-nums;}}
+.dt-big .ch {{font-size:16px; font-weight:800; font-variant-numeric:tabular-nums;}}
+.dt-big .ext {{font-size:12.5px; color:{MUTED};}}
+.dt-badge {{display:inline-block; font-size:10.5px; font-weight:800; padding:2px 7px; border-radius:6px; white-space:nowrap;
+           background:#1A1F2C; color:{MUTED}; border:1px solid {BORDER};}}
+.dt-badge.live {{color:{GOOD}; border-color:#1d4d33; background:#0f2119;}}
+.dt-badge.delay {{color:{WARN}; border-color:#5a4220; background:#211a10;}}
+.dt-badge.close {{color:#90CAF9; border-color:#24405e; background:#111b28;}}
+.dt-badge.est {{color:#CE93D8; border-color:#4a2f55; background:#1c1422;}}
+.dt-live {{display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:800; color:{GOOD};
+          font-variant-numeric:tabular-nums;}}
+.dt-live i {{width:8px; height:8px; border-radius:50%; background:{GOOD}; display:inline-block; animation:dtp 1.4s infinite;}}
+.dt-live.off {{color:{MUTED};}} .dt-live.off i {{background:{MUTED}; animation:none;}}
+@keyframes dtp {{0%{{box-shadow:0 0 0 0 rgba(0,230,118,.6)}} 70%{{box-shadow:0 0 0 7px rgba(0,230,118,0)}} 100%{{box-shadow:0 0 0 0 rgba(0,230,118,0)}}}}
+.dt-chips {{display:flex; flex-wrap:wrap; gap:6px; margin:2px 0 6px 0;}}
+.dt-chip {{font-size:12px; font-weight:800; padding:4px 9px; border-radius:8px; border:1px solid {BORDER}; background:{BG}; white-space:nowrap;}}
+.dt-lv {{width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums;}}
+.dt-lv td {{padding:4px 6px; border-bottom:1px solid #1A1E2A; white-space:nowrap;}}
+.dt-lv td.r {{text-align:right;}} .dt-lv tr.now td {{background:#1A2340; color:#fff; font-weight:800; border-top:1px solid {ACCENT};
+             border-bottom:1px solid {ACCENT};}}
+.dt-lv .k {{display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:6px; vertical-align:middle;}}
+.dt-book {{font-size:12px; font-variant-numeric:tabular-nums;}}
+.dt-book .row {{display:grid; grid-template-columns:1fr 92px 1fr; align-items:center; gap:6px; height:20px;}}
+.dt-book .bar {{height:14px; border-radius:3px;}}
+.dt-book .q {{font-size:11.5px; color:{TEXT}; overflow:hidden; white-space:nowrap;}}
+.dt-book .p {{text-align:center; font-weight:700;}}
+.dt-tape {{font-size:12px; font-variant-numeric:tabular-nums; max-height:300px; overflow-y:auto;}}
+.dt-tape .row {{display:grid; grid-template-columns:62px 1fr 1fr; gap:6px; padding:2px 0; border-bottom:1px dashed #1E2433;}}
+.dt-tape .row.big {{background:#1d1b10;}}
+.dt-gauge {{height:10px; border-radius:5px; background:linear-gradient(90deg, {DOWN}33, #2A2E39 50%, {UP}33); position:relative; margin:6px 0 2px 0;}}
+.dt-gauge i {{position:absolute; top:-3px; width:4px; height:16px; border-radius:2px; background:#fff;}}
+.dt-note {{font-size:12px; color:{MUTED}; padding:9px 12px; border:1px dashed {BORDER}; border-radius:10px; background:{BG2}; line-height:1.55;}}
+.dt-kv {{display:flex; justify-content:space-between; gap:8px; font-size:12.5px; padding:3px 0; border-bottom:1px dashed #1E2433;}}
+.dt-kv:last-child {{border-bottom:none;}} .dt-kv b {{font-variant-numeric:tabular-nums;}}
+.dt-disc {{font-size:11.5px; color:{MUTED}; margin-top:14px; line-height:1.6;}}
+@media (max-width:1100px) {{ .dt-grid.g3 {{grid-template-columns:repeat(2, minmax(0,1fr));}} }}
+@media (max-width:640px) {{
+  .dt-grid {{grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px;}}
+  .dt-grid.g2, .dt-grid.g3 {{grid-template-columns:1fr;}}
+  .dt-card .v {{font-size:17px;}}
+  .dt-big .px {{font-size:28px;}}
+  .dt-head h2 {{font-size:21px;}}
+  .dt-lv .hide-m {{display:none;}}
+}}
+</style>
+"""
+
+# ---------------------------------------------------------------------------
+# 형식 도우미
+# ---------------------------------------------------------------------------
+
+
+def _ok(x) -> bool:
+    return x is not None and not (isinstance(x, float) and (math.isnan(x) or math.isinf(x)))
+
+
+def esc(x) -> str:
+    return html.escape(str(x if x is not None else ""))
+
+
+def col(v) -> str:
+    return UP if _ok(v) and v > 0 else DOWN if _ok(v) and v < 0 else TEXT
+
+
+def pct(v, d: int = 2) -> str:
+    return "-" if not _ok(v) else f"{v:+.{d}f}%"
+
+
+def px(v, cur: str = "") -> str:
+    if not _ok(v):
+        return "-"
+    a = abs(v)
+    if cur == "KRW" or a >= 10000:
+        return f"{v:,.0f}"
+    if a >= 1:
+        return f"{v:,.2f}"
+    return f"{v:,.4f}" if a >= 0.01 else f"{v:,.8f}"
+
+
+def qty(v) -> str:
+    if not _ok(v):
+        return "-"
+    a = abs(v)
+    s = "-" if v < 0 else ""
+    if a >= 1e8:
+        return f"{s}{a / 1e8:,.2f}억"
+    if a >= 1e4:
+        return f"{s}{a / 1e4:,.1f}만"
+    if a >= 100:
+        return f"{s}{a:,.0f}"
+    if a == 0:
+        return "0"
+    return f"{s}{a:.4g}"
+
+
+def money(v, cur: str, sign: bool = False) -> str:
+    if not _ok(v):
+        return "-"
+    s = ("+" if v > 0 else "-" if v < 0 else "") if sign else ("-" if v < 0 else "")
+    a = abs(v)
+    if cur == "KRW":
+        if a >= 1e12:
+            return f"{s}{a / 1e12:,.2f}조"
+        if a >= 1e8:
+            return f"{s}{a / 1e8:,.0f}억"
+        return f"{s}{a / 1e4:,.0f}만"
+    if a >= 1e9:
+        return f"{s}${a / 1e9:,.2f}B"
+    if a >= 1e6:
+        return f"{s}${a / 1e6:,.1f}M"
+    if a >= 1e3:
+        return f"{s}${a / 1e3:,.0f}K"
+    return f"{s}${a:,.0f}"
+
+
+def badge(kind: str, text: str) -> str:
+    return f"<span class='dt-badge {kind}'>{esc(text)}</span>"
+
+
+def sec(title: str, src: str = "", kind: str = "", label: str = "", extra: str = ""):
+    b = badge(kind, label) if label else ""
+    st.markdown(f"<div class='dt-sec'>{esc(title)} {b}<span class='src'>{esc(src)}</span>{extra}</div>", unsafe_allow_html=True)
+
+
+def card(label: str, value: str, sub: str = "", color: str = TEXT, right: str = "") -> str:
+    return (f"<div class='dt-card'><div class='l'><span>{esc(label)}</span><span>{right}</span></div>"
+            f"<div class='v' style='color:{color}'>{value}</div><div class='sub'>{sub}</div></div>")
+
+
+def ago(sec_: float | None) -> str:
+    if sec_ is None or not _ok(sec_):
+        return ""
+    s = max(0, int(sec_))
+    return f"{s}초 전" if s < 90 else f"{s // 60}분 전" if s < 5400 else f"{s // 3600}시간 전"
+
+
+def spark_svg(vals, w: int = 160, h: int = 34, color: str | None = None, zero: bool = False, fill: bool = False) -> str:
+    v = [float(x) for x in (vals or []) if _ok(x)]
+    if len(v) < 2:
+        return ""
+    lo, hi = min(v), max(v)
+    if zero:
+        lo, hi = min(lo, 0), max(hi, 0)
+    r = (hi - lo) or 1.0
+    pts = [(i * w / (len(v) - 1), h - 2 - (x - lo) / r * (h - 4)) for i, x in enumerate(v)]
+    c = color or (UP if v[-1] >= v[0] else DOWN)
+    poly = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+    z = ""
+    if zero and lo < 0 < hi:
+        zy = h - 2 - (0 - lo) / r * (h - 4)
+        z = f"<line x1='0' x2='{w}' y1='{zy:.1f}' y2='{zy:.1f}' stroke='#3A4050' stroke-dasharray='3 3'/>"
+    f = (f"<polygon points='0,{h} {poly} {w},{h}' fill='{c}' opacity='.12'/>" if fill else "")
+    return (f"<svg width='100%' height='{h}' viewBox='0 0 {w} {h}' preserveAspectRatio='none'>{z}{f}"
+            f"<polyline fill='none' stroke='{c}' stroke-width='1.6' points='{poly}'/></svg>")
+
+
+def _wl() -> set:
+    try:
+        return {t.upper() for t in W.tickers()}
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def live_badge(paused: bool, every: int | None, tz_label: str = "KST") -> str:
+    now = DT.now_kst()
+    if paused or not every:
+        return f"<span class='dt-live off'><i></i>일시정지 · {now:%H:%M:%S} {tz_label}</span>"
+    return f"<span class='dt-live'><i></i>LIVE {now:%H:%M:%S} {tz_label} · {every}초마다</span>"
+
+
+def _set_sym(t: str):
+    st.session_state["dt_sym"] = t
+
+
+# ---------------------------------------------------------------------------
+# 차트 (Lightweight Charts 4.2.3, iframe 없이 페이지 안에서 — 갱신 때 깜빡임 없이 setData)
+# ---------------------------------------------------------------------------
+
+_CHART_CSS = """
+.dtc-root { position:relative; width:100%; border:1px solid #23283A; border-radius:12px; overflow:hidden; background:#131722; }
+.dtc-chart { position:absolute; inset:0; }
+.dtc-legend { position:absolute; left:8px; top:6px; z-index:5; font-size:12px; pointer-events:none; line-height:1.5; color:#D1D4DC;
+  font-family:'Pretendard Variable',Pretendard,-apple-system,'Segoe UI',sans-serif; text-shadow:0 0 3px #131722; font-variant-numeric:tabular-nums; }
+.dtc-legend b { color:#fff; } .dtc-legend .u { color:#EF5350; } .dtc-legend .d { color:#5B9CFF; } .dtc-legend .m { color:#8B90A0; }
+@media (max-width:640px) { .dtc-root { height:340px !important; } .dtc-legend { font-size:11px; } }
+"""
+
+_CHART_JS = r"""
+export default function (component) {
+  const { data, parentElement } = component;
+  let root = parentElement.querySelector('.dtc-root');
+  if (!root) {
+    root = document.createElement('div'); root.className = 'dtc-root';
+    root.innerHTML = '<div class="dtc-chart"></div><div class="dtc-legend"></div>';
+    parentElement.appendChild(root);
+  }
+  root.style.height = (data.height || 460) + 'px';
+  root.__d = data;
+  const go = () => { try { draw(root); } catch (e) { root.querySelector('.dtc-legend').textContent = '차트 오류: ' + e; } };
+  if (window.LightweightCharts) { go(); return; }
+  if (!window.__dtLwc) {
+    window.__dtLwc = new Promise((res, rej) => { const s = document.createElement('script'); s.src = data.lib; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  }
+  window.__dtLwc.then(go).catch(() => { root.querySelector('.dtc-legend').textContent = '차트 라이브러리를 불러오지 못했습니다 (인터넷 연결 확인)'; });
+}
+
+function fmtP(p, nd) { if (p == null || isNaN(p)) return '-'; return Number(p).toLocaleString('ko-KR', {minimumFractionDigits: nd, maximumFractionDigits: nd}); }
+function lab(t) { const d = new Date(t * 1000), z = n => String(n).padStart(2, '0');   // 시각은 이미 현지 기준으로 이동돼 있음
+  return `${z(d.getUTCMonth() + 1)}/${z(d.getUTCDate())} ${z(d.getUTCHours())}:${z(d.getUTCMinutes())}`; }
+function fmtV(v) { if (v == null) return '-'; if (v === 0) return '0'; const a = Math.abs(v); return a >= 1e8 ? (v / 1e8).toFixed(2) + '억' : a >= 1e4 ? (v / 1e4).toFixed(1) + '만' : v.toFixed(a >= 100 ? 0 : 3); }
+
+function draw(root) {
+  const D = root.__d, L = window.LightweightCharts;
+  const el = root.querySelector('.dtc-chart'), lg = root.querySelector('.dtc-legend');
+  let S = root.__s;
+  if (!S || S.key !== D.key) {
+    if (S) { try { S.chart.remove(); } catch (e) {} }
+    const chart = L.createChart(el, {
+      autoSize: true,
+      layout: { background: { type: 'solid', color: '#131722' }, textColor: '#9AA0B4', fontSize: 11,
+                fontFamily: "'Pretendard Variable',Pretendard,-apple-system,'Segoe UI',sans-serif" },
+      grid: { vertLines: { color: '#1A1E2A' }, horzLines: { color: '#1A1E2A' } },
+      rightPriceScale: { borderColor: '#23283A', scaleMargins: { top: 0.08, bottom: 0.22 } },
+      timeScale: { borderColor: '#23283A', timeVisible: true, secondsVisible: false, rightOffset: 6 },
+      crosshair: { mode: 0 },
+      localization: { locale: 'ko-KR', priceFormatter: p => fmtP(p, D.nd) },
+    });
+    const candle = chart.addCandlestickSeries({ upColor: '#EF5350', downColor: '#5B9CFF', borderUpColor: '#EF5350', borderDownColor: '#5B9CFF',
+      wickUpColor: '#EF5350', wickDownColor: '#5B9CFF', priceFormat: { type: 'price', precision: D.nd, minMove: D.mm } });
+    const vol = chart.addHistogramSeries({ priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
+    chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    const line = (c, w, s) => chart.addLineSeries({ color: c, lineWidth: w, lineStyle: s || 0, priceLineVisible: false, lastValueVisible: false,
+      crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: D.nd, minMove: D.mm } });
+    S = root.__s = { key: D.key, chart, candle, vol, lines: [], fitted: false,
+      vw: line('#FFB300', 2), u1: line('rgba(255,179,0,.55)', 1, 2), l1: line('rgba(255,179,0,.55)', 1, 2),
+      u2: line('rgba(255,179,0,.30)', 1, 1), l2: line('rgba(255,179,0,.30)', 1, 1),
+      orH: line('#26C6DA', 2), orL: line('#26C6DA', 2) };
+    chart.subscribeCrosshairMove(p => { S.hover = (p && p.time) ? p.time : null; legend(root); });
+  }
+  const t = D.t, n = t.length;
+  const dimU = 'rgba(239,83,80,.42)', dimD = 'rgba(91,156,255,.42)';
+  const cs = new Array(n), vs = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const up = D.c[i] >= D.o[i], ext = D.s[i] !== 0;
+    const c = ext ? (up ? dimU : dimD) : (up ? '#EF5350' : '#5B9CFF');
+    cs[i] = { time: t[i], open: D.o[i], high: D.h[i], low: D.l[i], close: D.c[i], color: c, borderColor: c, wickColor: c };
+    vs[i] = { time: t[i], value: D.v[i], color: up ? 'rgba(239,83,80,.38)' : 'rgba(91,156,255,.38)' };
+  }
+  S.candle.setData(cs); S.vol.setData(vs);
+  const ser = (k) => { const a = D[k] || []; const out = []; for (let i = 0; i < n; i++) if (a[i] != null) out.push({ time: t[i], value: a[i] }); return out; };
+  const bands = D.show.bands, vwOn = D.show.vwap;
+  S.vw.setData(vwOn ? ser('vw') : []);
+  S.u1.setData(vwOn && bands ? ser('u1') : []); S.l1.setData(vwOn && bands ? ser('l1') : []);
+  S.u2.setData(vwOn && bands ? ser('u2') : []); S.l2.setData(vwOn && bands ? ser('l2') : []);
+  if (D.or && D.show.or && n) {
+    const a = D.or.t0, b = Math.max(t[n - 1], D.or.t1);
+    S.orH.setData([{ time: a, value: D.or.h }, { time: b, value: D.or.h }]);
+    S.orL.setData([{ time: a, value: D.or.l }, { time: b, value: D.or.l }]);
+  } else { S.orH.setData([]); S.orL.setData([]); }
+  S.lines.forEach(pl => { try { S.candle.removePriceLine(pl); } catch (e) {} });
+  S.lines = (D.lines || []).map(x => S.candle.createPriceLine({ price: x.p, color: x.c, lineWidth: x.w || 1, lineStyle: x.s, axisLabelVisible: true, title: x.n }));
+  if (!S.fitted && n) {
+    S.fitted = true;
+    const from = Math.max(0, (D.from || 0) - 3);
+    S.chart.timeScale().setVisibleLogicalRange({ from: from, to: n + 4 });
+  }
+  legend(root);
+}
+
+function legend(root) {
+  const D = root.__d, S = root.__s, lg = root.querySelector('.dtc-legend');
+  if (!D || !D.t.length) { lg.innerHTML = '<span class="m">데이터 없음</span>'; return; }
+  let i = D.t.length - 1;
+  if (S && S.hover != null) { const j = D.t.indexOf(S.hover); if (j >= 0) i = j; }
+  const up = D.c[i] >= D.o[i], cl = up ? 'u' : 'd';
+  const vw = D.vw && D.vw[i] != null ? ` · <span style="color:#FFB300">VWAP ${fmtP(D.vw[i], D.nd)}</span>` : '';
+  const ses = D.s[i] === 1 ? ' <span class="m">프리</span>' : D.s[i] === 2 ? ' <span class="m">애프터</span>' : '';
+  lg.innerHTML = `<b>${D.title}</b> <span class="m">${D.tf}</span>${ses}<br>` +
+    `<span class="m">${lab(D.t[i])}</span> 시 <span class="${cl}">${fmtP(D.o[i], D.nd)}</span> 고 <span class="${cl}">${fmtP(D.h[i], D.nd)}</span> ` +
+    `저 <span class="${cl}">${fmtP(D.l[i], D.nd)}</span> 종 <span class="${cl}">${fmtP(D.c[i], D.nd)}</span> · 량 ${fmtV(D.v[i])}${vw}`;
+}
+"""
+
+_chart = st.components.v2.component("dt_chart", css=_CHART_CSS, js=_CHART_JS, isolate_styles=False)
+
+
+def _epoch(idx: pd.DatetimeIndex, shift_h: float = 0) -> list[int]:
+    i = pd.DatetimeIndex(idx)
+    return [int(x) for x in ((i - pd.Timestamp("1970-01-01")) // pd.Timedelta(seconds=1)) + int(shift_h * 3600)]
+
+
+def _arr(s, nd: int) -> list:
+    v = np.asarray(s, dtype=float)
+    return [None if not np.isfinite(x) else round(float(x), nd) for x in v]
+
+
+LINE_STYLE = {"prev": ("#B0BEC5", 2), "pm": ("#AB47BC", 2), "pivot": ("#78909C", 3), "cam": ("#8D6E63", 3), "hl": ("#E0E0E0", 1)}
+
+
+def chart_payload(b: dict, lv: dict, interval: str, show: set, title: str, market: str, height: int,
+                  extra_lines: list[dict] | None = None) -> dict:
+    df = b.get("df") if b else None
+    prev = b.get("prev") if b else None
+    parts = [p for p in (prev, df) if isinstance(p, pd.DataFrame) and len(p)]
+    if not parts:
+        return {}
+    full = pd.concat(parts)
+    full = full[~full.index.duplicated(keep="last")].sort_index()
+    if "prev" not in show and isinstance(df, pd.DataFrame) and len(df):
+        full = df
+    rs = DT.resample(full, interval)
+    if rs.empty:
+        return {}
+    shift = 9 if market == "crypto" else 0                       # 코인은 UTC → KST 로 표시
+    mag = float(rs["close"].abs().median() or 1)
+    nd = 0 if mag >= 1000 and market == "kr" else 0 if mag >= 10000 else 2 if mag >= 1 else 6
+    mm = 1 if nd == 0 else 10 ** -nd
+    t = _epoch(rs.index, shift)
+    sess = rs["session"].map({"reg": 0, "pre": 1, "post": 2}).fillna(0).astype(int).tolist() if "session" in rs else [0] * len(rs)
+    out = {"lib": LIB, "key": f"{title}|{interval}|{'p' if 'prev' in show else ''}", "height": height, "title": title, "tf": interval,
+           "t": t, "o": _arr(rs["open"], nd + 2), "h": _arr(rs["high"], nd + 2), "l": _arr(rs["low"], nd + 2),
+           "c": _arr(rs["close"], nd + 2), "v": _arr(rs["volume"], 0 if float(rs["volume"].median() or 0) >= 1000 else 4), "s": sess, "nd": nd, "mm": mm,
+           "show": {"vwap": "vwap" in show, "bands": "bands" in show, "or": "or" in show}}
+    sd = b.get("session_date")
+    out["from"] = int(np.searchsorted(rs.index.values, np.datetime64(pd.Timestamp(sd)))) if sd is not None else 0
+    vb = lv.get("vw_series")
+    if isinstance(vb, pd.DataFrame) and len(vb):
+        vr = vb.reindex(rs.index, method="ffill") if interval != "1m" else vb.reindex(rs.index)
+        reg_mask = rs.index >= vb.index[0]
+        for k, nm in (("vwap", "vw"), ("u1", "u1"), ("l1", "l1"), ("u2", "u2"), ("l2", "l2")):
+            vals = vr[k].where(reg_mask)
+            if "session" in rs:
+                vals = vals.where((rs["session"] == "reg") | (rs.index <= vb.index[-1]))
+            out[nm] = _arr(vals, nd + 2)
+    o = lv.get("or")
+    if o and o.get("start") is not None:
+        out["or"] = {"h": o["h"], "l": o["l"], "t0": _epoch(pd.DatetimeIndex([o["start"]]), shift)[0],
+                     "t1": _epoch(pd.DatetimeIndex([o["end"]]), shift)[0]}
+    lines = []
+    if "prev" in show and lv.get("prev"):
+        p = lv["prev"]
+        for nm, v in (("PDH", p["h"]), ("PDL", p["l"]), ("PDC", p["c"])):
+            lines.append({"p": v, "n": nm, "c": LINE_STYLE["prev"][0], "s": LINE_STYLE["prev"][1]})
+    if "pm" in show and lv.get("pm"):
+        lines += [{"p": lv["pm"]["h"], "n": "PMH", "c": LINE_STYLE["pm"][0], "s": 2}, {"p": lv["pm"]["l"], "n": "PML", "c": LINE_STYLE["pm"][0], "s": 2}]
+    if "pivot" in show and lv.get("pivot"):
+        for k, v in lv["pivot"]["classic"].items():
+            lines.append({"p": v, "n": k, "c": LINE_STYLE["pivot"][0], "s": 3})
+    if "cam" in show and lv.get("pivot"):
+        for k in ("R3", "R4", "S3", "S4"):
+            lines.append({"p": lv["pivot"]["camarilla"][k], "n": "C" + k, "c": LINE_STYLE["cam"][0], "s": 3})
+    out["lines"] = [x for x in lines + list(extra_lines or []) if _ok(x["p"])]
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 상단: 종목 선택
+# ---------------------------------------------------------------------------
+
+@st.fragment
+def _search():
+    qk, ck = "dt_search_q", "dt_search_clear"
+    q = st.session_state.get(qk, "")
+    try:
+        found = SR.search(q) if q else []
+    except Exception:  # noqa: BLE001
+        found = []
+    wl = _wl()
+    results = [{"symbol": x["symbol"], "name": x["name"], "type": x["type"], "exchange": x["exchange"],
+                "region": SR._REGION.get(x["flag"], ""), "starred": x["symbol"].upper() in wl} for x in found]
+    res = UI.search_box("dt_search", results, q, "단타 종목 검색 — NVDA, 삼성전자, 000660, BTC, ETHUSDT …",
+                        clear=st.session_state.get(ck, 0))
+    newq = getattr(res, "query", None)
+    if newq is not None and newq != q:
+        st.session_state[qk] = newq
+        st.rerun(scope="fragment")
+    star = getattr(res, "star", None)
+    if star:
+        sym = star.split("|")[0]
+        nm = next((r["name"] for r in results if r["symbol"] == sym), sym)
+        try:
+            on = W.toggle(sym, nm)
+            st.toast(f"⭐ {nm} 관심종목 등록" if on else f"{nm} 관심종목 해제")
+        except Exception as e:  # noqa: BLE001
+            st.toast(f"관심종목 저장 실패: {e}")
+    pick = getattr(res, "pick", None)
+    if pick:
+        st.session_state[qk] = ""
+        st.session_state[ck] = st.session_state.get(ck, 0) + 1
+        st.session_state["dt_sym"] = pick
+        st.rerun(scope="app")
+
+
+def _chip_cb():
+    v = st.session_state.get("dt_chip")
+    if v in CHIPS:
+        st.session_state["dt_sym"] = CHIPS[v]
+    st.session_state["dt_chip"] = None
+
+
+# ---------------------------------------------------------------------------
+# 1. 시세 헤더
+# ---------------------------------------------------------------------------
+
+def _delay_badge(q: dict, mk: str) -> str:
+    d = q.get("delay") or ""
+    if not d:
+        return ""
+    return badge("live" if d == "실시간" else "delay", d)
+
+
+def quote_header(info: dict, q: dict, lv: dict, rv: dict, b: dict, book: dict | None):
+    mk, cur = info["market"], q.get("currency") or info.get("currency") or ""
+    curd = "KRW" if mk == "kr" else ("USD" if cur in ("USD", "USDT") else cur)
+    ses = DT.session_of(mk)
+    name = q.get("name") or info.get("name") or info["ticker"]
+    price = q.get("price")
+    ext = q.get("ext") or {}
+    ext_html = ""
+    if ext.get("price") and (mk != "kr" or ses in ("pre", "post", "closed", "auction")):
+        lab = {"pre": "프리마켓" if mk == "us" else "NXT 프리", "post": "애프터마켓" if mk == "us" else "NXT 애프터"}.get(ext.get("session"), "시간외")
+        ext_html = (f"<span class='ext'>{lab} <b style='color:{col(ext.get('chg_pct'))}'>{px(ext['price'], curd)} "
+                    f"({pct(ext.get('chg_pct'))})</b>{' · ' + ext['asof'].strftime('%H:%M:%S') if ext.get('asof') else ''}</span>")
+    asof = q.get("asof")
+    fetched = q.get("fetched") or datetime.now(timezone.utc)
+    lag = (fetched - asof).total_seconds() if asof else None
+    if mk == "crypto":
+        state = "24시간 거래"
+    else:
+        state = DT.SESSION_KO.get(ses, ses)
+    live_ok = (q.get("delay") == "실시간") and (mk == "crypto" or ses == "reg")
+    tlabel = (f"체결 {asof.astimezone(DT.KST):%H:%M:%S} KST" if asof else "") + (f" · {ago(lag)}" if lag is not None and lag < 3600 * 6 else "")
+    st.markdown(
+        f"<div class='dt-big'><div><div class='nm'>{esc(name)} <span class='tk'>{esc(info['ticker'])} · {esc(C.MARKET_KO.get(mk, mk))}</span></div>"
+        f"<div class='px' style='color:{col(q.get('change'))}'>{px(price, curd)}</div></div>"
+        f"<div><div class='ch' style='color:{col(q.get('change'))}'>{('+' if (q.get('change') or 0) > 0 else '')}{px(q.get('change'), curd)} "
+        f"({pct(q.get('chg_pct'))})</div><div class='ext'>{esc(state)} {_delay_badge(q, mk)} "
+        f"{badge('live', 'LIVE') if live_ok else ''} <span>{esc(tlabel)}</span></div></div>{ext_html}"
+        f"<div class='ext' style='margin-left:auto'>출처: {esc(q.get('source', ''))}{' · ' + esc(q.get('window')) + ' 기준' if q.get('window') else ''}</div></div>",
+        unsafe_allow_html=True)
+
+    hod, lod = lv.get("hod"), lv.get("lod")
+    if mk == "crypto":
+        hod, lod = q.get("high"), q.get("low")
+    rng_pos = ((price - lod) / (hod - lod) * 100) if (_ok(price) and _ok(hod) and _ok(lod) and hod > lod) else None
+    cards = [card("고가 / 저가" + (" (24h)" if mk == "crypto" else " (당일)"), f"{px(hod, curd)}",
+                  f"저가 {px(lod, curd)}" + (f" · 범위 내 위치 {rng_pos:.0f}%" if rng_pos is not None else ""), UP)]
+    vol = q.get("volume")
+    val = q.get("value")
+    cards.append(card("거래량" + (" (24h)" if mk == "crypto" else ""), qty(vol), f"거래대금 {money(val, curd)}"))
+    r = rv.get("rvol") if rv else None
+    rc = "#FF1744" if _ok(r) and r >= 2 else WARN if _ok(r) and r >= 1.3 else TEXT if _ok(r) and r >= 0.8 else MUTED
+    cards.append(card("RVOL (같은 시각)", f"{r:.2f}×" if _ok(r) else "-",
+                      (f"오늘 {qty(rv.get('today'))} · 평소 {qty(rv.get('avg_same_time'))}<br>{rv.get('days')}일 평균 · "
+                       f"{'UTC 하루' if mk == 'crypto' else '정규장'} 기준") if rv else "분봉 이력 불러오는 중", rc))
+    g = lv.get("gap_pct")
+    pv = lv.get("prev") or {}
+    cards.append(card("갭 (시가 vs 전일 종가)", pct(g), f"전일 종가 {px(pv.get('c'), curd)}" if pv else "", col(g)))
+    a, used = lv.get("atr"), lv.get("atr_used")
+    uc = "#FF1744" if _ok(used) and used >= 100 else WARN if _ok(used) and used >= 70 else TEXT
+    cards.append(card("ATR(14) · 사용률", f"{used:.0f}%" if _ok(used) else "-",
+                      f"일봉 ATR {px(a, curd)}" + (f" ({a / price * 100:.1f}%)" if _ok(a) and _ok(price) else "") +
+                      ("<br>오늘 고저폭 ÷ ATR" if _ok(used) else ""), uc))
+    bid, ask, bsz, asz = q.get("bid"), q.get("ask"), q.get("bid_sz"), q.get("ask_sz")
+    if book and book.get("best_bid"):
+        bid, ask = book["best_bid"], book["best_ask"]
+        bsz, asz = (book["bids"][0][1] if book.get("bids") else None), (book["asks"][0][1] if book.get("asks") else None)
+    if _ok(bid) and _ok(ask):
+        spr = ask - bid
+        bp = spr / ((ask + bid) / 2) * 1e4
+        cards.append(card("스프레드 (매수1 / 매도1)", f"{px(spr, curd)}", f"{bp:.1f}bp · {px(bid, curd)} × {qty(bsz)} / {px(ask, curd)} × {qty(asz)}"))
+    else:
+        cards.append(card("스프레드 (호가)", "-", "미국 주식은 무료 실시간 호가(NBBO) 출처가 없어 표시하지 않습니다" if mk == "us" else "호가 없음"))
+    lagb = b.get("lag_s") if b else None
+    merged = "<br>현재가로 마지막 봉 실시간 갱신" if b and b.get("live_merged") else ""
+    cards.append(card("분봉 지연", ago(lagb) if lagb is not None else "-",
+                      (f"{esc(b.get('source', ''))}<br>출처 마지막 봉 {b['last_bar']:%H:%M}{merged}" if b and b.get("last_bar") is not None else ""),
+                      GOOD if _ok(lagb) and lagb < 90 else WARN))
+    st.markdown("<div class='dt-grid'>" + "".join(cards) + "</div>", unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------------------------
+# 2. 핵심 가격대
+# ---------------------------------------------------------------------------
+
+KIND_COLOR = {"hl": "#E0E0E0", "vwap": "#FFB300", "band": "#B38B2E", "or": "#26C6DA", "prev": "#B0BEC5", "pm": "#AB47BC",
+              "pivot": "#78909C", "cam": "#8D6E63"}
+
+
+def levels_section(info: dict, lv: dict, or_min: int):
+    mk = info["market"]
+    curd = "KRW" if mk == "kr" else "USD"
+    stt = lv.get("status") or {}
+    chips = []
+    if stt.get("vwap"):
+        s = stt.get("vwap_sigma")
+        chips.append((f"VWAP {'위' if stt['vwap'] == 'above' else '아래'}" + (f" ({s:+.1f}σ)" if _ok(s) else ""),
+                      UP if stt["vwap"] == "above" else DOWN))
+    o = stt.get("or")
+    if o:
+        chips.append(({"forming": f"OR{or_min} 형성 중", "break_up": f"OR{or_min} 상단 돌파", "break_down": f"OR{or_min} 하단 이탈",
+                       "inside": f"OR{or_min} 박스 안"}[o], {"break_up": UP, "break_down": DOWN}.get(o, WARN if o == "forming" else TEXT)))
+    p = stt.get("vs_pdh")
+    if p:
+        chips.append(({"above": "전일 고가 위", "below_pdl": "전일 저가 아래", "inside": "전일 범위 안"}[p],
+                      {"above": UP, "below_pdl": DOWN}.get(p, TEXT)))
+    if _ok(lv.get("atr_used")):
+        u = lv["atr_used"]
+        chips.append((f"ATR {u:.0f}% 사용", "#FF1744" if u >= 100 else WARN if u >= 70 else TEXT))
+    st.markdown("<div class='dt-chips'>" + "".join(f"<span class='dt-chip' style='color:{c}'>{esc(t)}</span>" for t, c in chips) +
+                "</div>", unsafe_allow_html=True)
+    price = lv.get("price")
+    rows = lv.get("levels") or []
+    if not rows:
+        st.markdown("<div class='dt-note'>가격대를 계산할 분봉/일봉이 아직 없습니다 (장 시작 전이거나 출처 응답 대기).</div>",
+                    unsafe_allow_html=True)
+        return
+    above = [r for r in rows if _ok(price) and r["price"] >= price]
+    below = [r for r in rows if not (_ok(price) and r["price"] >= price)]
+    above, below = above[-9:], below[:9]                         # 현재가에 가까운 위/아래 9개씩
+
+    def tr(r):
+        d = r["dist_pct"]
+        c = KIND_COLOR.get(r["kind"], TEXT)
+        return (f"<tr><td><span class='k' style='background:{c}'></span>{esc(r['name'])}</td><td class='r'>{px(r['price'], curd)}</td>"
+                f"<td class='r' style='color:{col(-d if _ok(d) else None)}'>{'-' if not _ok(d) else f'{-d:+.2f}%'}</td>"
+                f"<td class='r hide-m' style='color:{MUTED}'>{px(r['price'] - price, curd) if _ok(price) else '-'}</td></tr>")
+    body = "".join(tr(r) for r in above)
+    body += (f"<tr class='now'><td>▶ 현재가</td><td class='r'>{px(price, curd)}</td><td class='r'>—</td><td class='r hide-m'></td></tr>")
+    body += "".join(tr(r) for r in below)
+    left = (f"<div class='dt-card'><h5>가격대 사다리 <span style='color:{MUTED};font-weight:600;font-size:11.5px'>현재가까지 거리</span></h5>"
+            f"<table class='dt-lv'><tr style='color:{MUTED};font-size:11px'><td>레벨</td><td class='r'>가격</td><td class='r'>도달까지</td>"
+            f"<td class='r hide-m'>차이</td></tr>{body}</table></div>")
+    pv, pm, orr, vw, piv = lv.get("prev"), lv.get("pm"), lv.get("or"), lv.get("vwap"), lv.get("pivot")
+    kv = []
+    if pv:
+        kv += [("전일 고 / 저 / 종", f"{px(pv['h'], curd)} / {px(pv['l'], curd)} / {px(pv['c'], curd)}"), ("전일 날짜", str(pv["date"]))]
+    if pm:
+        kv.append(("프리마켓 고 / 저" if mk == "us" else "NXT 프리 고 / 저", f"{px(pm['h'], curd)} / {px(pm['l'], curd)}"))
+    elif mk == "us":
+        kv.append(("프리마켓 고 / 저", "Yahoo 프리마켓 봉 없음"))
+    if orr:
+        kv.append((f"시가범위 OR{orr['min']}", f"{px(orr['h'], curd)} / {px(orr['l'], curd)}" + ("" if orr["done"] else " (형성 중)")))
+    if vw:
+        kv += [("VWAP", px(vw["vwap"], curd)), ("±1σ", f"{px(vw['u1'], curd)} / {px(vw['l1'], curd)}"),
+               ("±2σ", f"{px(vw['u2'], curd)} / {px(vw['l2'], curd)}")]
+    if lv.get("hod") is not None:
+        kv.append(("당일 HOD / LOD", f"{px(lv['hod'], curd)} / {px(lv['lod'], curd)}"))
+    if piv:
+        c_ = piv["classic"]
+        kv += [("피벗 P", px(c_["P"], curd)), ("R1 / R2 / R3", f"{px(c_['R1'], curd)} / {px(c_['R2'], curd)} / {px(c_['R3'], curd)}"),
+               ("S1 / S2 / S3", f"{px(c_['S1'], curd)} / {px(c_['S2'], curd)} / {px(c_['S3'], curd)}")]
+        k_ = piv["camarilla"]
+        kv += [("카마릴라 R3 / R4", f"{px(k_['R3'], curd)} / {px(k_['R4'], curd)}"), ("카마릴라 S3 / S4", f"{px(k_['S3'], curd)} / {px(k_['S4'], curd)}")]
+    right = ("<div class='dt-card'><h5>레벨 요약</h5>" + "".join(f"<div class='dt-kv'><span>{esc(k)}</span><b>{esc(v)}</b></div>" for k, v in kv) +
+             f"<div class='sub' style='margin-top:6px'>VWAP 은 {'UTC 00:00(KST 09:00)' if mk == 'crypto' else '정규장 시작'}부터 누적, "
+             "σ 밴드는 거래량 가중 표준편차. 피벗은 전일 고·저·종 기준.</div></div>")
+    st.markdown(f"<div class='dt-grid g2'>{left}{right}</div>", unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------------------------
+# 4. 주문 흐름
+# ---------------------------------------------------------------------------
+
+def book_html(book: dict, cur: str, n: int = 10, title: str = "호가") -> str:
+    bids, asks = (book.get("bids") or [])[:n], (book.get("asks") or [])[:n]
+    if book.get("top_only") and _ok(book.get("best_bid")):
+        return (f"<div class='dt-card'><h5>{esc(title)} {badge('delay', '최우선 호가만')}</h5>"
+                f"<div class='dt-kv'><span>매도1</span><b style='color:{DOWN}'>{px(book['best_ask'], cur)}</b></div>"
+                f"<div class='dt-kv'><span>매수1</span><b style='color:{UP}'>{px(book['best_bid'], cur)}</b></div>"
+                f"<div class='dt-kv'><span>스프레드</span><b>{px(book['spread'], cur)} ({book.get('spread_bp', 0):.1f}bp)</b></div>"
+                f"<div class='sub' style='margin-top:6px;color:{MUTED};font-size:11px'>{esc(book.get('source', ''))}. "
+                "네이버 10단계 호가 API 가 현재 비로그인 요청에 잔량을 0 으로 돌려줘 잔량·불균형은 표시할 수 없습니다.</div></div>")
+    if not bids and not asks:
+        return ""
+    bucketed = bool(book.get("bkt_bids"))
+    if bucketed:                                                  # 코인: 5bp 단위로 묶은 사다리가 훨씬 읽기 쉽다
+        bids, asks = book["bkt_bids"], book["bkt_asks"]
+        title = f"{title} · {book.get('step_bp', 5):.0f}bp 묶음"
+    mx = max([q for _, q in bids + asks] or [1]) or 1
+    rows = []
+    for p_, q_ in reversed(asks):
+        w = q_ / mx * 100
+        rows.append(f"<div class='row'><div></div><div class='p' style='color:{DOWN}'>{px(p_, cur)}</div>"
+                    f"<div style='position:relative'><div class='bar' style='width:{w:.0f}%;background:{DOWN}55'></div>"
+                    f"<span class='q' style='position:absolute;left:4px;top:2px'>{qty(q_)}</span></div></div>")
+    for p_, q_ in bids:
+        w = q_ / mx * 100
+        rows.append(f"<div class='row'><div style='position:relative;display:flex;justify-content:flex-end'>"
+                    f"<div class='bar' style='width:{w:.0f}%;background:{UP}55'></div>"
+                    f"<span class='q' style='position:absolute;right:4px;top:2px'>{qty(q_)}</span></div>"
+                    f"<div class='p' style='color:{UP}'>{px(p_, cur)}</div><div></div></div>")
+    gauges = []
+    for pc in (0.1, 0.5, 1.0):
+        bd = book.get(f"band{pc}")
+        if bd and _ok(bd.get("imb")):
+            im = bd["imb"]
+            gauges.append(f"<div class='dt-kv'><span>±{pc:g}% 잔량 매수 / 매도{'' if bd.get('covered') else ' (일부 깊이)'}</span><b><span style='color:{UP}'>"
+                          f"{money(bd['bid_usd'], 'USD')}</span> / <span style='color:{DOWN}'>{money(bd['ask_usd'], 'USD')}</span> "
+                          f"<span style='color:{col(im)}'>({im * 100:+.0f}%)</span></b></div>"
+                          f"<div class='dt-gauge'><i style='left:calc({(im + 1) / 2 * 100:.0f}% - 2px)'></i></div>")
+    for k in ((5, 10, 20) if not bucketed else (10,)):
+        im = book.get(f"imb{k}")
+        if _ok(im) and len(bids) >= min(k, 5):
+            gauges.append(f"<div class='dt-kv'><span>상위 {k}호가 불균형</span><b style='color:{col(im)}'>{im * 100:+.0f}%</b></div>"
+                          f"<div class='dt-gauge'><i style='left:calc({(im + 1) / 2 * 100:.0f}% - 2px)'></i></div>")
+    tot = ""
+    if _ok(book.get("total_bid")) and _ok(book.get("total_ask")):
+        tb, ta = book["total_bid"], book["total_ask"]
+        tot = (f"<div class='dt-kv'><span>총잔량 매수 / 매도</span><b><span style='color:{UP}'>{qty(tb)}</span> / "
+               f"<span style='color:{DOWN}'>{qty(ta)}</span> ({tb / max(ta, 1):.2f}배)</b></div>")
+    spr = ""
+    if _ok(book.get("spread")):
+        spr = f"<div class='dt-kv'><span>스프레드</span><b>{px(book['spread'], cur)} ({book.get('spread_bp', 0):.1f}bp)</b></div>"
+    walls = ""
+    if book.get("bid_wall") and book.get("ask_wall"):
+        walls = (f"<div class='dt-kv'><span>매수벽 / 매도벽</span><b><span style='color:{UP}'>{px(book['bid_wall'][0], cur)}×{qty(book['bid_wall'][1])}</span>"
+                 f" / <span style='color:{DOWN}'>{px(book['ask_wall'][0], cur)}×{qty(book['ask_wall'][1])}</span></b></div>")
+    return (f"<div class='dt-card'><h5>{esc(title)} <span style='color:{MUTED};font-weight:600;font-size:11.5px'>{esc(book.get('source', ''))}</span></h5>"
+            f"<div class='dt-book'>{''.join(rows)}</div><div style='margin-top:8px'>{''.join(gauges)}{tot}{spr}{walls}</div></div>")
+
+
+def tape_html(tr: dict, cur: str, n: int = 22) -> str:
+    df = tr.get("df")
+    if not isinstance(df, pd.DataFrame) or df.empty:
+        return ""
+    big = tr.get("big_usd") or float("inf")
+    rows = []
+    for _, r in df.tail(n).iloc[::-1].iterrows():
+        c = UP if r["side"] == "buy" else DOWN
+        rows.append(f"<div class='row{' big' if r['usd'] >= big else ''}'><span style='color:{MUTED}'>{r['time']:%H:%M:%S}</span>"
+                    f"<span style='color:{c};text-align:right'>{px(r['price'], cur)}</span><span style='color:{c};text-align:right'>"
+                    f"{qty(r['qty'])} · {money(r['usd'], 'USD')}</span></div>")
+    s = []
+    for lab in ("1m", "5m"):
+        bu, se = tr.get(f"buy_{lab}") or 0, tr.get(f"sell_{lab}") or 0
+        tot = bu + se
+        if tot:
+            s.append(f"<div class='dt-kv'><span>최근 {lab[:-1]}분 매수 / 매도 주도</span><b><span style='color:{UP}'>{money(bu, 'USD')}</span> / "
+                     f"<span style='color:{DOWN}'>{money(se, 'USD')}</span> ({bu / tot * 100:.0f}%)</b></div>")
+    span = tr.get("span_s")
+    return (f"<div class='dt-card'><h5>체결 테이프 <span style='color:{MUTED};font-weight:600;font-size:11.5px'>{esc(tr.get('source', ''))} · "
+            f"최근 {len(df)}건{f' / {span:.0f}초' if _ok(span) else ''}</span></h5>{''.join(s)}"
+            f"<div class='dt-tape' style='margin-top:6px'>{''.join(rows)}</div>"
+            f"<div class='sub' style='margin-top:4px;color:{MUTED};font-size:11px'>빨강 = 매수 주도(테이커 매수) · 파랑 = 매도 주도 · 노란 배경 = 상위 2% 대량 체결</div></div>")
+
+
+def cvd_card(df: pd.DataFrame, title: str, exact: bool, unit_fmt) -> str:
+    tf = DT.tick_flow(df)
+    if tf.empty:
+        return ""
+    last30 = tf.tail(30)
+    d30 = last30["delta"].sum()
+    b30, s30 = last30["buy"].sum(), last30["sell"].sum()
+    tag = badge("live", "정확값 (테이커 매수량)") if exact else badge("est", "추정 (업틱/다운틱)")
+    return (f"<div class='dt-card'><h5>{esc(title)} {tag}</h5>"
+            f"<div class='dt-kv'><span>누적 델타 (CVD)</span><b style='color:{col(tf['cvd'].iloc[-1])}'>{unit_fmt(tf['cvd'].iloc[-1])}</b></div>"
+            f"{spark_svg(tf['cvd'].tolist()[-400:], 320, 54, zero=True, fill=True)}"
+            f"<div class='dt-kv'><span>최근 30봉 델타</span><b style='color:{col(d30)}'>{unit_fmt(d30)}</b></div>"
+            f"<div class='dt-kv'><span>최근 30봉 매수 / 매도</span><b><span style='color:{UP}'>{unit_fmt(b30)}</span> / "
+            f"<span style='color:{DOWN}'>{unit_fmt(s30)}</span>{f' ({b30 / (b30 + s30) * 100:.0f}%)' if (b30 + s30) else ''}</b></div></div>")
+
+
+def orderflow_crypto(info: dict, d: dict, age: dict):
+    coin = info["coin"]
+    book, tr, der, liq = d.get("book") or {}, d.get("trades") or {}, d.get("derivs") or {}, d.get("liq") or {}
+    b = d.get("bars") or {}
+    cards = []
+    if book:
+        cards.append(book_html(book, "USD", 12, f"{coin} 호가 depth"))
+    if tr:
+        cards.append(tape_html(tr, "USD"))
+    df = b.get("df")
+    if isinstance(df, pd.DataFrame) and len(df):
+        cards.append(cvd_card(df, "CVD · 오늘(UTC) 1분봉", "buy_vol" in df, lambda v: f"{v:+,.2f} {coin}"))
+    kv = []
+    if der:
+        fr = der.get("funding")
+        nf = der.get("next_funding")
+        left = (nf - datetime.now(timezone.utc)).total_seconds() if nf else None
+        kv += [("펀딩비 (8h, 현재 예상)", f"<span style='color:{col(fr)}'>{fr * 100:+.4f}%</span>" if _ok(fr) else "-"),
+               ("연환산", f"{fr * 3 * 365 * 100:+.1f}%" if _ok(fr) else "-"),
+               ("다음 펀딩", f"{nf.astimezone(DT.KST):%H:%M} KST ({int(left // 3600)}시간 {int(left % 3600 // 60)}분 후)" if left and left > 0 else "-"),
+               ("마크 / 인덱스", f"{px(der.get('mark'))} / {px(der.get('index'))}"),
+               ("베이시스", f"{der['basis_bp']:+.1f}bp" if _ok(der.get("basis_bp")) else "-"),
+               ("미결제약정", money(der.get("oi_usd"), "USD") + (f" ({der['oi']:,.0f} {coin})" if _ok(der.get("oi")) else ""))]
+    if liq:
+        h1, h24 = liq.get("h1") or {}, liq.get("h24") or {}
+        kv += [("청산 1시간 롱 / 숏", f"<span style='color:{DOWN}'>{money(h1.get('long'), 'USD')}</span> / <span style='color:{UP}'>{money(h1.get('short'), 'USD')}</span>"),
+               (f"청산 {liq.get('covered_h', 0):.0f}시간 롱 / 숏", f"<span style='color:{DOWN}'>{money(h24.get('long'), 'USD')}</span> / <span style='color:{UP}'>{money(h24.get('short'), 'USD')}</span>"),
+               ("청산 해석", esc(liq.get("level", "")))]
+    if kv:
+        cards.append(f"<div class='dt-card'><h5>선물 · 펀딩 · 청산 <span style='color:{MUTED};font-weight:600;font-size:11.5px'>"
+                     f"{esc(der.get('source', ''))}{' · OKX 청산' if liq else ''}</span></h5>" +
+                     "".join(f"<div class='dt-kv'><span>{esc(k)}</span><b>{v}</b></div>" for k, v in kv) + "</div>")
+    if not cards:
+        st.markdown("<div class='dt-note'>코인 주문 흐름 출처(바이낸스/OKX/바이빗/업비트) 응답이 없습니다. 잠시 후 자동으로 다시 시도합니다.</div>",
+                    unsafe_allow_html=True)
+        return
+    st.markdown("<div class='dt-grid g2'>" + "".join(cards) + "</div>", unsafe_allow_html=True)
+
+
+def orderflow_kr(info: dict, d: dict, age: dict):
+    book, ticks, brk, mflow = d.get("book") or {}, d.get("ticks") or {}, d.get("broker") or {}, d.get("mflow")
+    cards = []
+    if book:
+        cards.append(book_html(book, "KRW", 10, "호가"))
+    if ticks:
+        df = ticks["df"]
+        s, s30 = ticks.get("strength"), ticks.get("strength_30m")
+        rows = []
+        for _, r in df.tail(18).iloc[::-1].iterrows():
+            c = UP if r["side"] > 0 else DOWN if r["side"] < 0 else TEXT
+            rows.append(f"<div class='row'><span style='color:{MUTED}'>{r['time']:%H:%M}</span><span style='color:{c};text-align:right'>"
+                        f"{px(r['price'], 'KRW')}</span><span style='color:{c};text-align:right'>{qty(r['vol'])}주</span></div>")
+        sc = lambda v: UP if _ok(v) and v >= 100 else DOWN if _ok(v) else TEXT  # noqa: E731
+        cards.append(
+            f"<div class='dt-card'><h5>체결강도 · 분 단위 체결 {badge('est', '추정')}</h5>"
+            f"<div class='dt-kv'><span>체결강도 (정규장, 추정)</span><b style='color:{sc(s)}'>{f'{s:.1f}%' if _ok(s) else '-'}</b></div>"
+            f"<div class='dt-kv'><span>최근 30분 체결강도</span><b style='color:{sc(s30)}'>{f'{s30:.1f}%' if _ok(s30) else '-'}</b></div>"
+            f"<div class='dt-kv'><span>매수 / 매도 주도 (추정)</span><b><span style='color:{UP}'>{qty(ticks.get('buy'))}</span> / "
+            f"<span style='color:{DOWN}'>{qty(ticks.get('sell'))}</span></b></div>"
+            f"<div class='dt-tape' style='margin-top:6px'>{''.join(rows)}</div>"
+            f"<div class='sub' style='margin-top:4px;color:{MUTED};font-size:11px'>{esc(ticks.get('source', ''))}. 증권사 HTS 의 틱 단위 체결강도와 다를 수 있습니다.</div></div>")
+    b = d.get("bars") or {}
+    df = b.get("df")
+    if isinstance(df, pd.DataFrame) and len(df):
+        reg = df[df["session"] == "reg"]
+        if len(reg):
+            cards.append(cvd_card(reg, "업틱/다운틱 누적 델타 · 1분봉", False, lambda v: f"{qty(v)}주"))
+    if brk:
+        bl = brk.get("brokers") or []
+        top_b = sorted([x for x in bl if _ok(x.get("net"))], key=lambda x: -x["net"])[:4]
+        top_s = sorted([x for x in bl if _ok(x.get("net"))], key=lambda x: x["net"])[:4]
+        fn = brk.get("foreign_net")
+        cards.append(
+            f"<div class='dt-card'><h5>거래원 · 외국계 추정 <span style='color:{MUTED};font-weight:600;font-size:11.5px'>{esc(brk.get('date', ''))} · 잠정</span></h5>"
+            f"<div class='dt-kv'><span>외국계 순매수 (추정)</span><b style='color:{col(fn)}'>{qty(fn)}주</b></div>"
+            f"<div class='dt-kv'><span>외국계 매수 / 매도</span><b>{qty(brk.get('foreign_buy'))} / {qty(brk.get('foreign_sell'))}</b></div>" +
+            "".join(f"<div class='dt-kv'><span>순매수 {esc(x['name'])}</span><b style='color:{UP}'>{qty(x['net'])}</b></div>" for x in top_b) +
+            "".join(f"<div class='dt-kv'><span>순매도 {esc(x['name'])}</span><b style='color:{DOWN}'>{qty(x['net'])}</b></div>" for x in top_s) +
+            f"<div class='sub' style='margin-top:4px;color:{MUTED};font-size:11px'>{esc(brk.get('source', ''))}</div></div>")
+    if isinstance(mflow, pd.DataFrame) and len(mflow):
+        last = mflow.iloc[-1]
+        mk = "코스닥" if info["ticker"].endswith(".KQ") else "코스피"
+        cards.append(
+            f"<div class='dt-card'><h5>{mk} 투자자별 순매수 (분 단위) <span style='color:{MUTED};font-weight:600;font-size:11.5px'>"
+            f"{mflow.index[-1]:%m/%d %H:%M} · 거래소 잠정</span></h5>" +
+            "".join(f"<div class='dt-kv'><span>{k}</span><b style='color:{col(last[k])}'>{money(last[k], 'KRW', True)}</b></div>"
+                    f"{spark_svg(mflow[k].tolist()[-240:], 320, 26, zero=True)}" for k in ("외국인", "기관", "개인")) + "</div>")
+    if not cards:
+        st.markdown("<div class='dt-note'>호가·체결 데이터가 아직 없습니다 (장 시작 전 · 휴장 · 출처 응답 대기). 정규장 09:00–15:30 에 실시간으로 채워집니다.</div>",
+                    unsafe_allow_html=True)
+        return
+    st.markdown("<div class='dt-grid g2'>" + "".join(cards) + "</div>", unsafe_allow_html=True)
+
+
+def orderflow_us(info: dict, d: dict, age: dict):
+    b = d.get("bars") or {}
+    df = b.get("df")
+    st.markdown("<div class='dt-note'>미국 주식은 <b>무료 실시간 호가(L2)·체결 테이프 출처가 없습니다</b> (거래소 유료 피드 필요). "
+                "대신 1분봉의 <b>업틱/다운틱 규칙</b>으로 매수·매도 거래량을 <b>추정</b>합니다 — 직전 봉보다 오르면 매수, 내리면 매도로 분류한 근사치이며 "
+                "실제 체결 주체와 다를 수 있습니다.</div>", unsafe_allow_html=True)
+    cards = []
+    if isinstance(df, pd.DataFrame) and len(df):
+        reg = df[df["session"] == "reg"]
+        use = reg if len(reg) else df
+        cards.append(cvd_card(use, "업틱/다운틱 누적 델타 · " + ("정규장" if len(reg) else "프리/애프터"), False, lambda v: f"{qty(v)}주"))
+        tf = DT.tick_flow(use)
+        if len(tf) >= 5:
+            r5 = tf.resample("5min").sum().tail(36)
+            bars_ = "".join(
+                f"<div title='{i:%H:%M} 델타 {qty(v)}' style='flex:1;display:flex;flex-direction:column;justify-content:{'flex-end' if v >= 0 else 'flex-start'};"
+                f"height:60px'><div style='height:{min(100, abs(v) / (r5['delta'].abs().max() or 1) * 100) / 2:.0f}px;background:{UP if v >= 0 else DOWN};"
+                f"margin:{'0 1px 30px' if v >= 0 else '30px 1px 0'}'></div></div>" for i, v in r5["delta"].items())
+            cards.append(f"<div class='dt-card'><h5>5분 단위 델타 (추정) {badge('est', '추정')}</h5>"
+                         f"<div style='display:flex;align-items:stretch;height:60px;border-bottom:1px dashed #2A2E39'>{bars_}</div>"
+                         f"<div class='sub' style='margin-top:4px;color:{MUTED};font-size:11px'>최근 3시간 · 빨강 매수 우위 · 파랑 매도 우위</div></div>")
+    if cards:
+        st.markdown("<div class='dt-grid g2'>" + "".join(cards) + "</div>", unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------------------------
+# 실시간 본문 (fragment)
+# ---------------------------------------------------------------------------
+
+def live_body(sym: str, paused: bool, every: int):
+    info = DT.resolve(sym)
+    mk = info["market"]
+    d, age = DT.live_bundle(info["ticker"], timeout=4.0)
+    q = d.get("quote") or {}
+    b = DT.merge_live(d.get("bars") or {}, q, mk)
+    d["bars"] = b
+    or_min = int(st.session_state.get("dt_or", 15))
+    lv = DT.compute_levels(b, d.get("daily"), q, or_min, mk) if (b or q) else {}
+    reg = pd.DataFrame()
+    if isinstance(b.get("df"), pd.DataFrame) and len(b["df"]):
+        reg = b["df"][b["df"]["session"] == "reg"]
+    now_local = None
+    try:
+        now_local = pd.Timestamp.now(tz=b.get("tz") or "UTC").tz_localize(None)
+    except Exception:  # noqa: BLE001
+        pass
+    rv = DT.compute_rvol(reg, d.get("hist") or {}, mk, b.get("session_date"), now_local) if len(reg) else {}
+
+    slow = [k for k, a in age.items() if a > 0 and k != "liq"]
+    extra = (f" <span class='dt-badge delay'>지연 응답: {', '.join(slow)} (마지막 값 표시)</span>" if slow else "")
+    st.markdown(f"<div style='display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:4px 0 6px 0'>"
+                f"{live_badge(paused, every)}{extra}</div>", unsafe_allow_html=True)
+    if not q:
+        st.warning("시세를 불러오지 못했습니다 — 잠시 후 자동으로 다시 시도합니다.")
+    else:
+        try:
+            quote_header(info, q, lv, rv, b, d.get("book") if mk == "kr" else None)
+        except Exception as e:  # noqa: BLE001
+            st.caption(f"시세 헤더 오류: {e}")
+
+    # 2. 가격대
+    sec("🎯 핵심 가격대", "전일·프리마켓·시가범위·VWAP 밴드·피벗 — 분봉/일봉으로 직접 계산", "live" if b.get("delay") == "실시간" else "delay",
+        b.get("delay") or "")
+    try:
+        levels_section(info, lv, or_min)
+    except Exception as e:  # noqa: BLE001
+        st.caption(f"가격대 오류: {e}")
+
+    # 3. 차트
+    sec("📈 장중 차트", (b.get("source") or "") + (" · 시각은 KST" if mk == "crypto" else " · 시각은 거래소 현지"),
+        "live" if b.get("delay") == "실시간" else "delay", b.get("delay") or "")
+    c1, c2 = st.columns([1, 2.4])
+    interval = c1.segmented_control("봉", ["1m", "3m", "5m", "15m"], default="1m", key="dt_iv", label_visibility="collapsed") or "1m"
+    opts = {"vwap": "VWAP", "bands": "±σ 밴드", "or": "OR 박스", "prev": "전일 레벨", "pm": "프리마켓", "pivot": "피벗", "cam": "카마릴라"}
+    show = c2.pills("표시", list(opts), selection_mode="multi", default=["vwap", "bands", "or", "prev", "pm"], key="dt_show",
+                    format_func=lambda k: opts[k], label_visibility="collapsed")
+    show = set(show or [])
+    try:
+        payload = chart_payload(b, lv, interval, show, f"{q.get('name') or info['ticker']}", mk, 460)
+        if payload:
+            _chart(key="dt_chart", data=payload)
+        else:
+            st.markdown("<div class='dt-note'>표시할 분봉이 없습니다.</div>", unsafe_allow_html=True)
+    except Exception as e:  # noqa: BLE001
+        st.caption(f"차트 오류: {e}")
+
+    # 4. 주문 흐름
+    if mk == "crypto":
+        sec("🌊 주문 흐름", "바이낸스 공개 REST (실패 시 OKX·바이빗·업비트) · 청산 OKX", "live", "실시간")
+        fn = orderflow_crypto
+    elif mk == "kr":
+        sec("🌊 주문 흐름", "네이버 증권 — 호가 실시간, 체결은 분 단위(매수/매도 구분 추정), 거래원·투자자 잠정", "live", "실시간")
+        fn = orderflow_kr
+    elif mk == "us":
+        sec("🌊 주문 흐름 (추정)", "Yahoo 1분봉 기반 업/다운틱 추정 — 무료 L2·테이프 없음", "est", "추정")
+        fn = orderflow_us
+    else:
+        fn = None
+        sec("🌊 주문 흐름", "이 시장은 무료 실시간 주문 흐름 출처가 없습니다", "close", "없음")
+    if fn:
+        try:
+            fn(info, d, age)
+        except Exception as e:  # noqa: BLE001
+            st.caption(f"주문 흐름 오류: {e}")
+
+
+# ---------------------------------------------------------------------------
+# 5. 스캐너 (fragment)
+# ---------------------------------------------------------------------------
+
+def _table(key: str, cols: list[dict], rows: list[dict], names: dict, hint: str = "", max_h: int = 520):
+    # 추천 탭 안에서는 st.session_state["_dt_tbl_pick"] = 시장 → 더블클릭 = 그 종목 계획 보기
+    pick_mk = st.session_state.get("_dt_tbl_pick")
+    key = ("pk_" if pick_mk else "") + key
+    if not rows:
+        st.markdown("<div class='dt-note'>조건에 맞는 종목이 없거나 출처 응답 대기 중입니다.</div>", unsafe_allow_html=True)
+        return
+    wl = _wl()
+    for r in rows:
+        r["_star"] = str(r.get("_t", "")).upper() in wl
+    res = UI.stock_table(key, [{"k": "s", "l": "", "t": "star"}] + cols, rows, height=min(max_h, 60 + 36 * len(rows)),
+                         hint=hint or "행 더블클릭 = 이 화면의 종목으로 · ☆ = 관심종목 · 머리글 = 정렬")
+    if getattr(res, "star", None):
+        t = res.star.split("|")[0]
+        nm = names.get(t, t)
+        try:
+            on = W.toggle(t, nm)
+            st.toast(f"⭐ {nm} 관심종목 등록" if on else f"{nm} 관심종목 해제")
+        except Exception as e:  # noqa: BLE001
+            st.toast(f"관심종목 저장 실패: {e}")
+    if getattr(res, "open", None):
+        t = res.open.split("|")[0]
+        st.session_state["dt_sym"] = t
+        if pick_mk:
+            st.session_state[f"dt_pick_{pick_mk}"] = t
+            st.rerun(scope="fragment")
+        st.rerun(scope="app")
+
+
+US_KINDS = {"gainers": "상승률", "losers": "하락률", "actives": "거래 활발", "rvol": "거래량 급증(RVOL)", "gap": "갭", "hod": "당일 신고가",
+            "smallcap": "소형 모멘텀"}
+KR_KINDS = {"value": "거래대금", "up": "상승률", "down": "하락률", "surge": "거래량 급증"}
+CR_KINDS = {"up": "상승", "down": "하락", "value": "거래대금", "hod": "24h 고가 근처"}
+
+
+def scanners_body(default_mkt: str, paused: bool, every: int):
+    mkt_opts = {"us": "🇺🇸 미국", "kr": "🇰🇷 한국", "crypto": "₿ 코인"}
+    c1, c2, c3 = st.columns([1.3, 3, 1.4])
+    mkt = c1.segmented_control("시장", list(mkt_opts), default=default_mkt if default_mkt in mkt_opts else "us", key="dt_scan_mkt",
+                               format_func=lambda k: mkt_opts[k], label_visibility="collapsed") or "us"
+    kinds = {"us": US_KINDS, "kr": KR_KINDS, "crypto": CR_KINDS}[mkt]
+    kind = c2.pills("종류", list(kinds), default=list(kinds)[0], key=f"dt_scan_kind_{mkt}", format_func=lambda k: kinds[k],
+                    label_visibility="collapsed") or list(kinds)[0]
+    kr_mk = "KOSPI"
+    if mkt == "kr":
+        kr_mk = c3.segmented_control("시장구분", ["KOSPI", "KOSDAQ"], default="KOSPI", key="dt_scan_krmk", label_visibility="collapsed") or "KOSPI"
+    st.markdown(live_badge(paused, every), unsafe_allow_html=True)
+    try:
+        if mkt == "us":
+            _scan_us(kind)
+        elif mkt == "kr":
+            _scan_kr(kind, kr_mk)
+        else:
+            _scan_crypto(kind)
+    except Exception as e:  # noqa: BLE001
+        st.caption(f"스캐너 오류: {e}")
+
+
+def _scan_us(kind: str):
+    if kind == "hod":
+        (df,), _ = _g1({"h": (DT.us_hod_scan,)}, 9)
+        if df is None or df.empty:
+            _table("dt_scan_us_hod", [], [], {})
+            return
+        df = df[(df["hod_dist"] >= -0.25)].sort_values("chg", ascending=False).head(30)
+        sec("", "유동성 상위 약 130종목 중 현재가가 당일 고가의 0.25% 이내 · Yahoo spark", "delay", "준실시간")
+        rows = [{"_t": r.ticker, "tk": r.ticker, "name": r.name, "price": r.price, "chg": r.chg, "hod": r.hod_dist,
+                 "pos": r.range_pos, "spark": list(r.spark or [])[-40:]} for r in df.itertuples()]
+        _table("dt_scan_us_hod", [{"k": "tk", "l": "티커", "t": "tk"}, {"k": "name", "l": "종목", "t": "name"},
+                                  {"k": "price", "l": "현재가", "t": "price"}, {"k": "chg", "l": "등락", "t": "pct"},
+                                  {"k": "hod", "l": "고가대비", "t": "pct"}, {"k": "spark", "l": "오늘", "t": "spark"}],
+               rows, {r["_t"]: r["name"] for r in rows})
+        return
+    if kind in ("rvol", "gap"):
+        (a, g, lo), _ = _g1({"a": (DT.us_screener, "actives", 250), "g": (DT.us_screener, "gainers", 100),
+                             "l": (DT.us_screener, "losers", 100)}, 9)
+        parts = [x for x in (a, g, lo) if isinstance(x, pd.DataFrame) and len(x)]
+        if not parts:
+            _table("dt_scan_us_x", [], [], {})
+            return
+        df = pd.concat(parts).drop_duplicates("ticker")
+        df = df[(df["price"] >= 1) & (df["mcap"].fillna(0) >= 3e8)]
+        if kind == "rvol":
+            df = df[df["rvol"].notna() & (df["volume"] >= 3e5)].sort_values("rvol", ascending=False).head(30)
+        else:
+            pre = df["state"].isin(["PRE", "PREPRE"]).any()
+            df = df.assign(gapx=df["ext_chg"] if pre else df["gap"])
+            df = df[df["gapx"].abs() >= 2].reindex(df["gapx"].abs().sort_values(ascending=False).index).head(30) if "gapx" in df else df
+    else:
+        (df,), _ = _g1({"s": (DT.us_screener, kind, 100)}, 9)
+        if df is None or df.empty:
+            _table("dt_scan_us_x", [], [], {})
+            return
+        if kind == "smallcap":
+            df = df[df["mcap"].notna() & ~df["name"].astype(str).str.contains("Warrant|Right|Unit", case=False)]
+        df = df.head(30)
+    dl = df["delay_min"].dropna() if "delay_min" in df else pd.Series(dtype=float)
+    dtxt = f"Yahoo 사전정의 스크리너 · 거래소 지연 {int(dl.min())}~{int(dl.max())}분" if len(dl) else "Yahoo 사전정의 스크리너"
+    sec("", dtxt + " · RVOL = 오늘 거래량 ÷ (10일 평균 × 경과시간 비율) 단순 추정", "delay", f"약 {int(dl.max())}분 지연" if len(dl) and dl.max() > 0 else "준실시간")
+    rows = [{"_t": r.ticker, "tk": r.ticker, "name": r.name, "price": r.price, "chg": r.chg, "rvol": r.rvol,
+             "dv": (r.dollar_vol or 0) / 1e6, "gap": r.gap, "ext": r.ext_chg} for r in df.itertuples()]
+    _table(f"dt_scan_us_{kind}", [{"k": "tk", "l": "티커", "t": "tk"}, {"k": "name", "l": "종목", "t": "name"},
+                                  {"k": "price", "l": "현재가", "t": "price"}, {"k": "chg", "l": "등락", "t": "pct"},
+                                  {"k": "rvol", "l": "RVOL", "t": "num", "d": 2}, {"k": "dv", "l": "거래대금 $M", "t": "num", "d": 0},
+                                  {"k": "gap", "l": "갭", "t": "pct", "d": 1}, {"k": "ext", "l": "시간외", "t": "pct", "d": 1}],
+           rows, {r["_t"]: r["name"] for r in rows})
+
+
+def _scan_kr(kind: str, market: str):
+    (df,), _ = _g1({"k": (DT.kr_rank, kind, market, 40)}, 8)
+    ses = DT.kr_session()
+    sec("", f"네이버 증권 순위 (KRX) · {DT.SESSION_KO.get(ses, ses)}", "live" if ses == "reg" else "close",
+        "실시간" if ses == "reg" else "장중 아님")
+    if df is None or df.empty or df["chg"].isna().all():
+        st.markdown("<div class='dt-note'>장 시작 전이거나 순위가 아직 집계되지 않았습니다 (정규장 09:00–15:30).</div>", unsafe_allow_html=True)
+        if df is None or df.empty:
+            return
+    df = df[~df["etf"]] if "etf" in df else df
+    rows = [{"_t": r.ticker, "name": r.name, "tk": r.code, "price": r.price, "chg": r.chg, "val": (r.value or 0) / 1e8,
+             "vr": r.vol_rate} for r in df.head(30).itertuples()]
+    _table(f"dt_scan_kr_{kind}_{market}", [{"k": "name", "l": "종목", "t": "name"}, {"k": "tk", "l": "코드", "t": "tk"},
+                                            {"k": "price", "l": "현재가", "t": "price"}, {"k": "chg", "l": "등락", "t": "pct"},
+                                            {"k": "val", "l": "거래대금(억)", "t": "num", "d": 0},
+                                            {"k": "vr", "l": "거래량 증가율", "t": "pct", "d": 0}],
+           rows, {r["_t"]: r["name"] for r in rows})
+
+
+def _scan_crypto(kind: str):
+    (df,), _ = _g1({"c": (DT.crypto_scan,)}, 8)
+    if df is None or df.empty:
+        _table("dt_scan_cr", [], [], {})
+        return
+    src = df["source"].iloc[0] if "source" in df else ""
+    sec("", f"{src} 24시간 티커 · 주요 40종", "live", "실시간")
+    if kind == "up":
+        df = df.sort_values("chg", ascending=False)
+    elif kind == "down":
+        df = df.sort_values("chg")
+    elif kind == "value":
+        df = df.sort_values("value", ascending=False)
+    else:
+        df = df.sort_values("range_pos", ascending=False)
+    cur = "KRW" if "업비트" in str(src) else "USD"
+    rows = [{"_t": r.ticker, "name": r.name, "price": r.price, "chg": r.chg, "val": (r.value or 0) / (1e8 if cur == "KRW" else 1e6),
+             "pos": r.range_pos} for r in df.head(25).itertuples()]
+    _table(f"dt_scan_cr_{kind}", [{"k": "name", "l": "코인", "t": "name"}, {"k": "price", "l": "현재가", "t": "price"},
+                                  {"k": "chg", "l": "24h", "t": "pct"},
+                                  {"k": "val", "l": "거래대금(억원)" if cur == "KRW" else "거래대금 $M", "t": "num", "d": 0},
+                                  {"k": "pos", "l": "24h 범위 위치%", "t": "num", "d": 0}],
+           rows, {r["_t"]: r["name"] for r in rows})
+
+
+def _g1(jobs: dict, timeout: float):
+    d, age = DT.gather(jobs, timeout)
+    return tuple(d.get(k) for k in jobs), age
+
+
+# ---------------------------------------------------------------------------
+# 6. 시장 내부 지표 (fragment)
+# ---------------------------------------------------------------------------
+
+def internals_body(paused: bool, every: int):
+    d, age = DT.gather({"us": (DT.internals_us,), "kr": (DT.internals_kr,), "spy": (DT.vwap_state, "SPY"),
+                        "qqq": (DT.vwap_state, "QQQ")}, 5)
+    us, kr = d.get("us") or {}, d.get("kr") or {}
+    cards = []
+    order = ["ES=F", "NQ=F", "RTY=F", "^VIX", "^VIX9D", "DX-Y.NYB", "^TNX", "BTC-USD"]
+    for t in order:
+        x = us.get(t)
+        if not x:
+            continue
+        c = col(x["chg"])
+        tm = x.get("time")
+        sub = f"{esc(x.get('delay', ''))}" + (f" · {tm.astimezone(DT.KST):%H:%M} KST" if tm else "")
+        cards.append(f"<div class='dt-card'><div class='l'><span>{esc(x['name'])}</span><span style='color:{c}'>{pct(x['chg'])}</span></div>"
+                     f"<div class='v'>{px(x['price'])}</div>{spark_svg(x.get('spark'), 140, 22)}<div class='sub'>{sub}</div></div>")
+    vix, vix9 = (us.get("^VIX") or {}).get("price"), (us.get("^VIX9D") or {}).get("price")
+    if _ok(vix) and _ok(vix9):
+        ratio = vix9 / vix
+        cards.append(card("VIX9D / VIX", f"{ratio:.2f}", "1 초과 = 단기 공포 확대(역전)" if ratio > 1 else "1 미만 = 정상(콘탱고)",
+                          "#FF1744" if ratio > 1 else TEXT))
+    for nm, v in (("SPY", d.get("spy")), ("QQQ", d.get("qqq"))):
+        if v:
+            cards.append(card(f"{nm} vs VWAP", "위 ▲" if v["above"] else "아래 ▼",
+                              f"{px(v['price'])} / VWAP {px(v['vwap'])} ({v['dist_pct']:+.2f}%)<br>{v['asof']:%m/%d %H:%M} ET",
+                              UP if v["above"] else DOWN))
+    for code in ("KOSPI", "KOSDAQ", "FUT"):
+        x = kr.get(code)
+        if not x:
+            continue
+        stt = {"OPEN": "장중", "CLOSE": "마감", "PREOPEN": "개장 전"}.get(str(x.get("state")), str(x.get("state") or ""))
+        cards.append(f"<div class='dt-card'><div class='l'><span>{esc(x['name'])}</span><span style='color:{col(x.get('chg'))}'>{pct(x.get('chg'))}</span></div>"
+                     f"<div class='v'>{px(x.get('price'))}</div>{spark_svg(x.get('spark'), 140, 22)}<div class='sub'>네이버 실시간 · {esc(stt)}</div></div>")
+    ff = kr.get("fut_flow")
+    if ff:
+        cards.append(card("외국인 선물 순매수", money(ff["외국인"], "KRW", True), f"개인 {money(ff['개인'], 'KRW', True)} · 기관 {money(ff['기관'], 'KRW', True)}<br>"
+                          f"{ff['date'][4:6]}/{ff['date'][6:]} {ff['time']} · 잠정", col(ff["외국인"])))
+    kf = kr.get("kospi_flow")
+    if kf:
+        cards.append(card("코스피 외국인 현물", money(kf.get("외국인"), "KRW", True), f"기관 {money(kf.get('기관'), 'KRW', True)} · 개인 "
+                          f"{money(kf.get('개인'), 'KRW', True)}<br>{kf.get('date', '')[5:]} {kf.get('time', '')} · 잠정", col(kf.get("외국인"))))
+    st.markdown(live_badge(paused, every), unsafe_allow_html=True)
+    if cards:
+        st.markdown("<div class='dt-grid'>" + "".join(cards) + "</div>", unsafe_allow_html=True)
+    else:
+        st.markdown("<div class='dt-note'>시장 지표 출처 응답 대기 중…</div>", unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------------------------
+# 진입점
+# ---------------------------------------------------------------------------
+
+_PK_CSS = f"""
+<style>
+.pk-card {{background:{BG}; border:1px solid {BORDER}; border-radius:12px; padding:10px 12px 8px; margin-bottom:4px;}}
+.pk-card.sel {{border-color:{ACCENT}; box-shadow:0 0 0 1px {ACCENT} inset;}}
+.pk-top {{display:flex; align-items:center; gap:8px; flex-wrap:wrap;}}
+.pk-top .rk {{font-size:12px; font-weight:800; color:{MUTED}; min-width:18px;}}
+.pk-top .nm {{font-size:15px; font-weight:800; color:#fff;}} .pk-top .tk {{font-size:11.5px; color:{MUTED};}}
+.pk-top .sc {{margin-left:auto; font-size:13px; font-weight:800; padding:2px 8px; border-radius:7px; background:#1A1F2C;}}
+.pk-setup {{font-size:12.5px; font-weight:700; color:{TEXT}; margin:4px 0 4px 0; display:flex; gap:6px; flex-wrap:wrap; align-items:center;}}
+.pk-st {{font-size:11px; font-weight:800; padding:2px 7px; border-radius:6px; border:1px solid;}}
+.pk-st.go {{color:{GOOD}; border-color:#1d4d33; background:#0f2119;}} .pk-st.wait {{color:#FFD54F; border-color:#5a4c20; background:#211d10;}}
+.pk-st.run {{color:#64B5F6; border-color:#24405e; background:#111b28;}} .pk-st.void {{color:{MUTED}; border-color:{BORDER}; background:#1A1F2C;}}
+.pk-st.short {{color:#FF8A80; border-color:#5e2424; background:#281111;}}
+.pk-nums {{display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:4px; font-size:11.5px; font-variant-numeric:tabular-nums; margin:4px 0;}}
+.pk-nums div {{background:{BG2}; border-radius:6px; padding:3px 6px; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;}}
+.pk-nums span {{display:block; font-size:10px; color:{MUTED};}}
+.pk-cond {{font-size:12px; color:{TEXT}; line-height:1.45; margin:4px 0 2px 0;}}
+.pk-why {{font-size:11.5px; color:{MUTED}; line-height:1.5; margin:2px 0 0 0;}}
+.pk-plan {{background:{BG}; border:1px solid {BORDER}; border-radius:12px; padding:12px 14px; margin-top:8px;}}
+.pk-plan .row {{display:grid; grid-template-columns:96px 1fr; gap:8px; padding:5px 0; border-bottom:1px dashed #1E2433; font-size:13px;}}
+.pk-plan .row:last-child {{border-bottom:none;}} .pk-plan .k {{color:{MUTED}; font-weight:700;}}
+.pk-banner {{padding:10px 14px; border-radius:10px; font-size:13px; font-weight:700; margin:6px 0 8px 0; line-height:1.5;}}
+.pk-banner.warn {{background:#211a10; border:1px solid #5a4220; color:{WARN};}}
+.pk-banner.info {{background:#111b28; border:1px solid #24405e; color:#90CAF9;}}
+@media (max-width:640px) {{ .pk-nums {{grid-template-columns:repeat(3, minmax(0,1fr));}} .pk-plan .row {{grid-template-columns:78px 1fr;}} }}
+</style>
+"""
+
+PICK_MARKETS = {"kr": "🇰🇷 한국", "us": "🇺🇸 미국", "crypto": "₿ 코인"}
+PLAN_COLORS = {"entry": "#00E676", "stop": "#FF1744", "t1": "#FFB74D", "t2": "#FF9100"}
+
+
+def _status_badge(p: dict) -> str:
+    s = p.get("status", "void")
+    out = f"<span class='pk-st {s}'>{esc(DT.STATUS_KO.get(s, s))}</span>"
+    if p.get("side") == "short":
+        out += " <span class='pk-st short'>매도/숏 관점</span>"
+    return out
+
+
+def _grade_color(sc) -> str:
+    return "#FF1744" if sc >= 80 else GOOD if sc >= 65 else "#FFD54F" if sc >= 50 else MUTED
+
+
+def _cur(mk: str) -> str:
+    return "KRW" if mk == "kr" else "USD"
+
+
+def pick_card(p: dict, rank: int, selected: bool) -> str:
+    mk = p["market"]
+    cur = _cur(mk)
+    rp = p.get("risk_pct")
+    stop_pct = f"-{rp:.1f}%" if p.get("side") == "long" else f"+{rp:.1f}%"
+    rv = p.get("rvol")
+    nums = (f"<div><span>진입</span>{px(p['entry'], cur)}</div><div><span>손절 {stop_pct}</span>{px(p['stop'], cur)}</div>"
+            f"<div><span>1차(1R)</span>{px(p['t1'], cur)}</div><div><span>2차</span>{px(p['t2'], cur)}</div>"
+            f"<div><span>손익비</span>1 : {p['rr']:.1f}</div>")
+    why = " · ".join(esc(x) for x in (p.get("reasons") or [])[:3])
+    chg = p.get("chg")
+    return (f"<div class='pk-card{' sel' if selected else ''}'><div class='pk-top'><span class='rk'>{rank}</span>"
+            f"<span class='nm'>{esc(p['name'])}</span><span class='tk'>{esc(p['ticker'])} · {px(p['price'], cur)} "
+            f"<b style='color:{col(chg)}'>{pct(chg)}</b>{f' · RVOL {rv:.1f}×' if _ok(rv) else ''}</span>"
+            f"<span class='sc' style='color:{_grade_color(p['score'])}'>{p['grade']} {p['score']}</span></div>"
+            f"<div class='pk-setup'>{esc(p['setup'])} {_status_badge(p)}</div>"
+            f"<div class='pk-nums'>{nums}</div><div class='pk-cond'>▶ {esc(p['cond'])}</div>"
+            f"<div class='pk-why'>{why}</div></div>")
+
+
+def plan_box(p: dict) -> str:
+    mk = p["market"]
+    cur = _cur(mk)
+    long = p.get("side") == "long"
+    r = p.get("risk") or 0
+    rows = [
+        ("셋업", f"<b>{esc(p['setup'])}</b> {_status_badge(p)}"),
+        ("매수 시점" if long else "숏 진입 시점", esc(p["cond"])),
+        ("진입가", f"<b style='color:{PLAN_COLORS['entry']}'>{px(p['entry'], cur)}</b>"),
+        ("손절", f"<b style='color:{PLAN_COLORS['stop']}'>{px(p['stop'], cur)}</b> ({'-' if long else '+'}{p['risk_pct']:.2f}%, 1R = {px(r, cur)}) — "
+                f"{'이 가격 아래로 1분봉 마감하면 즉시 전량 정리' if long else '이 가격 위로 1분봉 마감하면 즉시 정리'}"),
+        ("매도 1차", f"<b style='color:{PLAN_COLORS['t1']}'>{px(p['t1'], cur)}</b> (1R) — 절반 익절, 남은 물량 손절을 진입가(본전)로 이동"),
+        ("매도 2차", f"<b style='color:{PLAN_COLORS['t2']}'>{px(p['t2'], cur)}</b> ({abs(p['t2'] - p['entry']) / r:.1f}R · 다음 저항/지지 또는 2R)" if r else "-"),
+        ("나머지", esc(p.get("trail", ""))),
+        ("시간 손절", esc(p.get("time_stop", ""))),
+        ("손익비 · 점수", f"1 : {p['rr']:.1f} · <b style='color:{_grade_color(p['score'])}'>{p['grade']} {p['score']}점</b>"),
+        ("근거", "<br>".join("• " + esc(x) for x in p.get("reasons") or [])),
+    ]
+    if p.get("fails"):
+        rows.append(("주의", "<span style='color:%s'>%s</span>" % (WARN, " · ".join(esc(x) for x in p["fails"]))))
+    if p.get("others"):
+        rows.append(("다른 셋업", " · ".join(f"{esc(o['setup'])} ({DT.STATUS_KO[o['status']][:1]} {o['score']})" for o in p["others"])))
+    return "<div class='pk-plan'>" + "".join(f"<div class='row'><span class='k'>{k}</span><span>{v}</span></div>" for k, v in rows) + "</div>"
+
+
+def _pick_chart(p: dict | None, ticker: str, mk: str):
+    info = DT.resolve(ticker)
+    r, _ = DT.gather({"b": (DT.bars, info["ticker"]), "d": (DT.daily, info["ticker"]), "q": (DT.quote, info["ticker"])}, 5)
+    q = r.get("q") or {}
+    b = DT.merge_live(r.get("b") or {}, q, info["market"])
+    lv = DT.compute_levels(b, r.get("d"), q, 15, info["market"])
+    extra = []
+    if p and "entry" in p:
+        extra = [{"p": p["entry"], "n": "ENTRY", "c": PLAN_COLORS["entry"], "s": 0, "w": 2},
+                 {"p": p["stop"], "n": "STOP", "c": PLAN_COLORS["stop"], "s": 0, "w": 2},
+                 {"p": p["t1"], "n": "T1", "c": PLAN_COLORS["t1"], "s": 2, "w": 2},
+                 {"p": p["t2"], "n": "T2", "c": PLAN_COLORS["t2"], "s": 2, "w": 2}]
+    iv = st.segmented_control("봉", ["1m", "3m", "5m"], default="1m", key="dt_pk_iv", label_visibility="collapsed") or "1m"
+    payload = chart_payload(b, lv, iv, {"vwap", "bands", "or", "prev"}, q.get("name") or (p or {}).get("name") or ticker,
+                            info["market"], 420, extra)
+    if payload:
+        _chart(key="dt_pick_chart", data=payload)
+        st.caption(f"{b.get('source', '')} · 초록 ENTRY · 빨강 STOP · 주황 T1/T2 · 노랑 VWAP±σ · 청록 OR 박스 · 회색 전일 고/저/종")
+    else:
+        st.markdown("<div class='dt-note'>차트 데이터가 없습니다.</div>", unsafe_allow_html=True)
+
+
+def _size_calc(p: dict):
+    mk = p["market"]
+    cur = _cur(mk)
+    dflt = 10_000_000 if mk == "kr" else 10_000
+    c1, c2 = st.columns(2)
+    acct = c1.number_input("계좌 금액" + (" (원)" if mk == "kr" else " ($)"), min_value=0.0, value=float(dflt),
+                           step=1_000_000.0 if mk == "kr" else 1_000.0, key=f"dt_acct_{mk}")
+    risk_pct = c2.select_slider("1회 허용 손실", options=[0.25, 0.5, 1.0, 1.5, 2.0], value=1.0, key="dt_riskpct",
+                                format_func=lambda x: f"계좌의 {x}%")
+    r = p.get("risk") or 0
+    if r > 0 and acct > 0:
+        q = acct * risk_pct / 100 / r
+        q = math.floor(q) if mk != "crypto" else q
+        cost = q * p["entry"]
+        lim = cost > acct
+        st.markdown(f"<div class='dt-note'>손절 시 손실 = 계좌의 {risk_pct}% ({money(acct * risk_pct / 100, cur)}) 가 되도록 → "
+                    f"<b>{qty(q)}{'주' if mk != 'crypto' else ''}</b> (약 {money(cost, cur)})"
+                    f"{' — 계좌보다 커서 실제로는 계좌 한도까지만' if lim else ''}. 1차 목표에서 절반 매도.</div>", unsafe_allow_html=True)
+
+
+def picks_body(market: str, paused: bool, every: int | None):
+    first = f"dt_pk_loaded_{market}" not in st.session_state
+    if first:
+        with st.spinner("후보 종목의 오늘 분봉을 모아 셋업을 계산하는 중… (처음 1회 3~8초)"):
+            r = DT.day_picks(market)
+        st.session_state[f"dt_pk_loaded_{market}"] = True
+    else:
+        r = DT.day_picks(market)
+    if not r:
+        st.warning("추천 계산에 실패했습니다 — 잠시 후 자동으로 다시 시도합니다.")
+        return
+    win, mf = r.get("window") or {}, r.get("mf") or {}
+    picks = r.get("picks") or []
+    st.markdown(f"<div style='display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px'>{live_badge(paused, every)}"
+                f"<span style='font-size:11.5px;color:{MUTED}'>{esc(r.get('source', ''))} → 후보 {r.get('n_scanned', 0)}개 중 "
+                f"{r.get('n_eval', 0)}개 분봉 분석 · {r.get('ms', 0) / 1000:.1f}초</span></div>", unsafe_allow_html=True)
+    if win.get("text"):
+        st.markdown(f"<div class='pk-banner warn'>⏸ {esc(win['text'])}</div>", unsafe_allow_html=True)
+    if r.get("delayed"):
+        st.markdown(f"<div class='pk-banner warn'>{esc(r.get('delay_note'))}</div>", unsafe_allow_html=True)
+    else:
+        st.markdown(f"<div class='pk-banner info'>데이터: {esc(r.get('delay_note'))}</div>", unsafe_allow_html=True)
+    if mf:
+        chips = "".join(f"<span class='dt-chip' style='color:{UP if i['above'] else DOWN}'>{esc(i['name'])} VWAP "
+                        f"{'위' if i['above'] else '아래'} {i['dist_pct']:+.2f}%</span>" for i in mf.get("items", []))
+        st.markdown(f"<div class='dt-chips'><span class='dt-chip' style='color:{TEXT}'>🧭 {esc(mf.get('text', ''))}</span>{chips}</div>",
+                    unsafe_allow_html=True)
+
+    sel_key = f"dt_pick_{market}"
+    tickers = [p["ticker"] for p in picks]
+    if st.session_state.get(sel_key) is None and tickers:
+        st.session_state[sel_key] = tickers[0]
+    sel = st.session_state.get(sel_key)
+    left, right = st.columns([1.05, 1])
+    with left:
+        nact = sum(p["status"] in ("go", "wait") for p in picks)
+        st.markdown(f"<div class='dt-sec'>🏆 추천 순위 <span class='src'>지금 행동 가능(🟢·🟡) {nact}개 · 진행 중(🔵) {len(picks) - nact}개 · "
+                    f"카드의 버튼 = 오른쪽에 차트·매매 계획</span></div>", unsafe_allow_html=True)
+        if not picks:
+            sk = r.get("skipped") or {}
+            reason = " · ".join(f"{k} {v}" for k, v in sk.items())
+            st.markdown("<div class='dt-note'>지금 조건(RVOL·유동성·VWAP·손절폭·손익비)을 모두 통과한 셋업이 없습니다. "
+                        "억지로 매매하지 않는 것도 프로의 규칙입니다. "
+                        f"<br><span style='font-size:11px'>제외 사유: {esc(reason) or '-'}</span></div>", unsafe_allow_html=True)
+        for i, p in enumerate(picks[:8]):
+            st.markdown(pick_card(p, i + 1, p["ticker"] == sel), unsafe_allow_html=True)
+            if st.button("📈 차트 · 매매 계획 보기" if p["ticker"] != sel else "✔ 선택됨 — 오른쪽(모바일은 아래) 계획 참고",
+                         key=f"dt_pkbtn_{market}_{i}", width="stretch", disabled=p["ticker"] == sel):
+                st.session_state[sel_key] = p["ticker"]
+                st.rerun(scope="fragment")
+        void = r.get("void") or []
+        if void or len(picks) > 8:
+            with st.expander(f"그 외 후보 · 조건 미달 {len(void)}개"):
+                for p in picks[8:]:
+                    st.markdown(f"- **{esc(p['name'])}** {esc(p['setup'])} · {DT.STATUS_KO[p['status']]} · {p['score']}점")
+                for p in void[:12]:
+                    st.markdown(f"- ⚪ **{esc(p['name'])}** {esc(p['setup'])} — {esc(' · '.join(p.get('fails') or []))}")
+    with right:
+        if sel:
+            p = next((x for x in picks + (r.get("void") or []) if x["ticker"] == sel), None)
+            if p is None:
+                p = DT.pick_for(sel, mf)
+            name = (p or {}).get("name") or sel
+            st.markdown(f"<div class='dt-sec'>📈 {esc(name)} <span class='src'>{esc(sel)} · 매매 계획 선이 그려진 장중 차트</span></div>",
+                        unsafe_allow_html=True)
+            ok_plan = p and "entry" in p
+            _pick_chart(p if ok_plan else None, sel, market)
+            if ok_plan:
+                st.markdown(plan_box(p), unsafe_allow_html=True)
+                _size_calc(p)
+            else:
+                st.markdown(f"<div class='dt-note'>이 종목은 지금 유효한 단타 셋업이 없습니다 ({esc((p or {}).get('skip', '계산 불가'))}). "
+                            "차트로 흐름만 참고하세요.</div>", unsafe_allow_html=True)
+        else:
+            st.markdown("<div class='dt-note'>추천 종목을 고르면 여기에 차트와 매매 계획이 표시됩니다.</div>", unsafe_allow_html=True)
+
+    st.markdown("<div class='dt-sec'>🔎 스캐너 <span class='src'>행 더블클릭 → 위 차트·계획으로 · ☆ 관심종목</span></div>",
+                unsafe_allow_html=True)
+    kinds = {"us": US_KINDS, "kr": KR_KINDS, "crypto": CR_KINDS}[market]
+    c1, c2 = st.columns([3, 1.2])
+    kind = c1.pills("종류", list(kinds), default=list(kinds)[0], key=f"dt_pk_kind_{market}", format_func=lambda k: kinds[k],
+                    label_visibility="collapsed") or list(kinds)[0]
+    st.session_state["_dt_tbl_pick"] = market
+    try:
+        if market == "us":
+            _scan_us(kind)
+        elif market == "kr":
+            kr_mk = c2.segmented_control("구분", ["KOSPI", "KOSDAQ"], default="KOSPI", key="dt_pk_krmk", label_visibility="collapsed") or "KOSPI"
+            _scan_kr(kind, kr_mk)
+        else:
+            _scan_crypto(kind)
+    finally:
+        st.session_state["_dt_tbl_pick"] = None
+
+
+GUIDE = """
+**이 화면이 하는 일** — 스캐너(거래대금·상승률·거래량 급증 상위)에서 후보를 고르고, 각 종목의 **오늘 1분봉**으로 프로 단타 트레이더들이
+쓰는 셋업을 규칙대로 판정해 **진입가 · 손절 · 1차/2차 목표**까지 계산합니다. 사람의 판단을 대신하지 않는 참고용 체크 도구입니다.
+
+**상태 배지**
+- 🟢 **지금 진입 가능** — 트리거가 방금 충족됐고 아직 진입가 근처. 진입가 부근에서만 매수.
+- 🟡 **트리거 대기** — 조건(예: “5분봉이 OR 고가 위에서 마감”)이 충족되면 매수. 미리 사지 않습니다.
+- 🔵 **진행 중 (추격 금지)** — 이미 많이 갔음. 눌림(진입가·VWAP 근처)이 올 때까지 기다립니다.
+- ⚪ **무효** — 필터(RVOL·유동성·VWAP·손절폭·손익비) 미달.
+
+**셋업 뜻**
+- **ORB(시가범위 돌파)** — 장 시작 후 5/15분의 고가(OR 고가)를 거래량 실어 돌파. 손절은 OR 중간/저가.
+- **VWAP 눌림 지지 / 재탈환** — 하루 평균 매수단가(VWAP) 위 상승 추세에서 VWAP 까지 내려왔다가 지지받고 다시 오를 때. VWAP 깨지면 손절.
+- **갭앤고** — 3% 이상 갭 상승 후 프리마켓/시가 5분 고가 위를 지킬 때 추세 지속에 베팅.
+- **고가 돌파 · 불플래그** — 당일 고가 아래에서 좁게 쉬다가(깃발) 고가를 돌파. 손절은 횡보 구간 저점.
+- **레드투그린** — 마이너스로 시작해 전일 종가를 넘어 플러스로 전환하는 순간.
+- **숏 관점** (미국·코인만) — 위의 반대. 한국 주식은 개인 공매도가 사실상 어려워 매수 셋업만 보여 줍니다.
+
+**필터 (프로들이 거르는 기준)** — RVOL(평소 같은 시각 대비 거래량) 장 초반 2배·이후 1.5배 이상(코인 1.3배), 충분한 거래대금,
+롱은 VWAP 위, VWAP 에서 2.5 ATR(5분) 이상 떨어진 과열은 추격 금지, 손절폭 4%(코인 3%) 이하, 손익비 1.5 이상,
+장 시작 1~2분·마감 10분(한국 15:20 단일가)은 관망, 지수 ETF 가 VWAP 아래면(시장 역풍) 점수 감점.
+
+**계획대로 매매하는 법**
+1. 트리거 조건이 **실제로 충족된 뒤**에만 진입가 근처에서 매수. 조건 전 선취매 금지.
+2. 수량 = (계좌 × 1%) ÷ (진입가 − 손절가). 손절에 걸려도 계좌의 1%만 잃게 — 아래 계산기 사용.
+3. 진입과 동시에 손절 주문(또는 알림)을 걸고, 손절가에 오면 **망설이지 말고** 정리.
+4. **1차 목표(1R)** 에서 절반 익절 → 남은 물량의 손절을 **본전(진입가)** 으로 올림.
+5. 나머지는 **2차 목표** 또는 1분 9EMA·VWAP 이탈 시 정리. 30분 안에 1R 못 가면 시간 손절.
+6. 하루 손실 한도(예: 계좌의 3%)에 닿으면 그날은 종료.
+
+**데이터 한계** — 한국·코인은 실시간, 미국은 Yahoo 분봉(지연 가능 — 화면 상단 배너에 측정값 표시)이라 미국 신호는 모니터링용입니다.
+점수는 규칙 기반 참고치이며 수익을 보장하지 않습니다.
+"""
+
+
+def render_picks():
+    st.markdown(_PK_CSS, unsafe_allow_html=True)
+    c1, c2, c3 = st.columns([1.6, 1.6, 1])
+    dm = DT.default_pick_market()
+    market = c1.segmented_control("시장", list(PICK_MARKETS), default=dm, key="dt_pk_mkt", format_func=lambda k: PICK_MARKETS[k],
+                                  label_visibility="collapsed") or dm
+    every = c2.segmented_control("갱신", [15, 20, 30, 60], default=20, key="dt_pk_every", format_func=lambda x: f"{x}초마다",
+                                 label_visibility="collapsed") or 20
+    paused = c3.toggle("⏸ 일시정지", key="dt_pk_pause")
+    run = None if paused else int(every)
+
+    @st.fragment(run_every=run)
+    def _picks():
+        try:
+            picks_body(market, paused, run)
+        except Exception as e:  # noqa: BLE001
+            st.warning(f"추천 구역 오류: {e}")
+
+    _picks()
+    with st.expander("📖 읽는 법 — 셋업 뜻 · 상태 배지 · 계획대로 매매하는 법", expanded=False):
+        st.markdown(GUIDE)
+    st.markdown("<div class='dt-disc'>⚠️ 규칙 기반 참고 지표이며 투자 권유가 아닙니다. 단타는 손실 위험이 매우 큽니다 — 항상 손절가와 포지션 크기를 먼저 정하고, "
+                "실제 주문 전 증권사 실시간 시세·호가로 다시 확인하세요.</div>", unsafe_allow_html=True)
+
+
+def render_data():
+    if "dt_sym" not in st.session_state:
+        st.session_state["dt_sym"] = st.session_state.get("ticker") or "SPY"
+    sym = st.session_state["dt_sym"]
+    info = DT.resolve(sym)
+    c1, c2 = st.columns([4, 1.3])
+    with c1:
+        _search()
+    if c2.button("📊 전체 분석 열기", key="dt_goto", width="stretch", help="이 종목을 '종목 분석' 화면에서 엽니다"):
+        C.goto(info["ticker"])
+    st.pills("빠른 선택", list(CHIPS), selection_mode="single", default=None, key="dt_chip", on_change=_chip_cb,
+             label_visibility="collapsed")
+
+    s1, s2, s3, s4 = st.columns([1.6, 1.4, 1.2, 1])
+    every = s1.segmented_control("시세 갱신(초)", REFRESH, default=5, key="dt_every", format_func=lambda x: f"{x}초") or 5
+    scan_every = s2.segmented_control("스캐너 갱신", [30, 60], default=30, key="dt_scan_every", format_func=lambda x: f"{x}초") or 30
+    s3.segmented_control("시가범위(OR)", [5, 15, 30], default=15, key="dt_or", format_func=lambda x: f"{x}분")
+    paused = s4.toggle("⏸ 일시정지", key="dt_pause")
+    if paused and s4.button("🔄 지금 갱신", key="dt_now"):
+        DT.quote.cache_clear()
+        DT.bars.cache_clear()
+
+    run_live = None if paused else int(every)
+    run_scan = None if paused else int(scan_every)
+    run_int = None if paused else max(10, int(every) * 2)
+
+    @st.fragment(run_every=run_live)
+    def _live():
+        try:
+            live_body(st.session_state.get("dt_sym", sym), paused, run_live)
+        except Exception as e:  # noqa: BLE001
+            st.warning(f"실시간 구역 오류: {e}")
+
+    @st.fragment(run_every=run_int)
+    def _internals():
+        try:
+            internals_body(paused, run_int)
+        except Exception as e:  # noqa: BLE001
+            st.warning(f"시장 지표 오류: {e}")
+
+    @st.fragment(run_every=run_scan)
+    def _scan():
+        st.session_state["_dt_tbl_pick"] = None
+        try:
+            scanners_body(info["market"] if info["market"] in ("us", "kr", "crypto") else "us", paused, run_scan)
+        except Exception as e:  # noqa: BLE001
+            st.warning(f"스캐너 오류: {e}")
+
+    sec("🧭 시장 내부 지표", "Yahoo(선물·VIX·DXY·금리, 거래소별 지연) · 네이버(코스피·코스닥·K200 선물·외국인 선물, 실시간/잠정)")
+    _internals()
+    sec("💹 시세", "")
+    _live()
+    sec("🔎 스캐너", "자동 갱신 · 행 더블클릭 → 이 화면 종목 변경")
+    _scan()
+    st.markdown("<div class='dt-disc'>⚠️ 참고용 정보이며 투자 권유가 아닙니다. 단타(초단기 매매)는 손실 위험이 매우 큽니다 — 손절 기준과 포지션 크기를 먼저 정하세요. "
+                "무료 공개 데이터라 출처별로 지연·누락이 있을 수 있으며, 각 구역의 배지(실시간/지연/추정)와 체결 시각을 확인하세요. "
+                "미국 주식 호가·체결 테이프, 한국 틱 단위 체결강도는 무료 출처가 없어 추정치로 대신합니다.</div>", unsafe_allow_html=True)
+
+
+TABS = ["🎯 지금 단타 추천", "📊 실시간 데이터"]
+
+
+def render():
+    st.markdown(_CSS, unsafe_allow_html=True)
+    now = DT.now_kst()
+    st.markdown(f"<div class='dt-head'><h2>⚡ 단타 · 실시간</h2><span class='s'>{now:%m/%d %H:%M} KST · "
+                f"미국 {DT.SESSION_KO[DT.us_session()]} · 한국 {DT.SESSION_KO[DT.kr_session()]} · 코인 24시간</span></div>",
+                unsafe_allow_html=True)
+    tabs = st.tabs(TABS, key="dt_tab", on_change="rerun")
+    for i, tab in enumerate(tabs):
+        if getattr(tab, "open", True) is False:       # 선택된 탭만 계산 (숨은 탭은 갱신도 안 함)
+            continue
+        with tab:
+            try:
+                (render_picks if i == 0 else render_data)()
+            except Exception as e:  # noqa: BLE001
+                st.warning(f"화면 오류: {e}")

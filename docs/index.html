@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lucid-sigma</title>
+<meta name="description" content="바닥에서 사고 · 추세 끝에서 판다 — 주식·코인 분석, 단타 추천, 실시간 뉴스">
+<meta name="theme-color" content="#0E1117">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lucid-sigma">
+<style>
+  :root{--bg:#0E1117;--card:#131722;--line:#23283A;--text:#D1D4DC;--muted:#8B90A0;--accent:#2962FF}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden}
+  #app{position:fixed;inset:0;width:100%;height:100%;border:0;background:var(--bg);padding-top:env(safe-area-inset-top)}
+  /* 사이트가 깨어나는 동안 보여 주는 화면 */
+  #splash{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg);z-index:5;transition:opacity .4s}
+  #splash img{width:96px;height:96px;animation:bob 1.8s ease-in-out infinite}
+  #splash .t{font-size:22px;font-weight:800;color:#F2F4F8;letter-spacing:-.02em}
+  #splash .t span{color:#00C2A8}
+  #splash .s{font-size:13px;color:var(--muted);text-align:center;line-height:1.6;padding:0 24px}
+  @keyframes bob{50%{transform:translateY(-6px)}}
+  /* 설치 버튼 · 안내 */
+  #installBtn{position:fixed;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:10;display:none;border:0;border-radius:999px;padding:10px 16px;
+    font-size:14px;font-weight:800;color:#fff;background:linear-gradient(90deg,#2962FF,#00C2A8);box-shadow:0 6px 20px rgba(0,0,0,.4);cursor:pointer}
+  #sheet{position:fixed;inset:0;z-index:20;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55)}
+  #sheet .box{width:min(560px,100%);background:var(--card);border:1px solid var(--line);border-radius:18px 18px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));max-height:85vh;overflow:auto}
+  #sheet h2{margin:0 0 4px;font-size:19px;color:#F2F4F8} #sheet p{margin:4px 0 14px;color:var(--muted);font-size:13px;line-height:1.6}
+  .step{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;font-size:14px;line-height:1.55}
+  .step b{color:#fff} .step .i{font-size:20px}
+  .row{display:flex;gap:8px;margin-top:12px} .row button,.row a{flex:1;text-align:center;text-decoration:none;border:1px solid var(--line);background:#161B27;color:var(--text);
+    border-radius:10px;padding:10px;font-size:14px;font-weight:700;cursor:pointer}
+  .row .pri{background:linear-gradient(90deg,#2962FF,#00C2A8);border:0;color:#fff}
+  #apk{display:none}
+</style>
+</head>
+<body>
+<div id="splash">
+  <img src="icons/icon-192.png" alt="">
+  <div class="t">Lucid<span>-sigma</span></div>
+  <div class="s" id="splashMsg">불러오는 중…<br>무료 서버가 잠들어 있으면 깨어나는 데 30초~1분 걸릴 수 있어요.</div>
+</div>
+
+<!-- 실제 사이트(Streamlit) 를 전체 화면으로 -->
+<iframe id="app" title="Lucid-sigma" allow="clipboard-write; fullscreen"
+        src="https://lucid-sigma.streamlit.app/?embed=true&embed_options=dark_theme"></iframe>
+
+<button id="installBtn" type="button">⬇ 앱 설치</button>
+
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="box">
+    <h2 id="sheetTitle">📱 Lucid-sigma 앱 설치</h2>
+    <p>앱스토어 없이 무료로 설치됩니다. 설치하면 주소창 없이 전체 화면으로 열리고, 홈 화면에 웃는 얼굴 아이콘이 생겨요.</p>
+    <div id="howAndroid">
+      <div class="step"><span class="i">🤖</span><div><b>안드로이드 (크롬)</b><br>아래 <b>지금 설치</b>를 누르거나, 오른쪽 위 <b>⋮ → 앱 설치</b>(또는 홈 화면에 추가)</div></div>
+    </div>
+    <div id="howIOS">
+      <div class="step"><span class="i">🍎</span><div><b>아이폰·아이패드 (사파리)</b><br>아래쪽 <b>공유 버튼(□↑)</b> → <b>홈 화면에 추가</b> → 추가<br><span style="color:var(--muted)">크롬·네이버 앱에서는 안 되니 사파리로 열어 주세요.</span></div></div>
+    </div>
+    <div id="howPC">
+      <div class="step"><span class="i">💻</span><div><b>PC (크롬·엣지)</b><br>주소창 오른쪽의 <b>설치 아이콘(⊕)</b>을 누르거나 아래 <b>지금 설치</b></div></div>
+    </div>
+    <div class="row">
+      <button class="pri" id="doInstall" type="button">지금 설치</button>
+      <a id="apk" href="lucid-sigma.apk" download>안드로이드 APK 받기</a>
+      <button id="closeSheet" type="button">닫기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // 서비스 워커 등록 (앱으로 설치하려면 필요)
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+  const app = document.getElementById('app'), splash = document.getElementById('splash');
+  const hideSplash = () => { splash.style.opacity = 0; setTimeout(() => splash.style.display = 'none', 400); };
+  app.addEventListener('load', () => setTimeout(hideSplash, 600));
+  setTimeout(() => document.getElementById('splashMsg').innerHTML =
+    '서버를 깨우는 중이에요… 조금만 기다려 주세요.<br><a style="color:#64B5F6" href="https://lucid-sigma.streamlit.app" target="_blank" rel="noopener">사이트를 새 창에서 열기</a>', 15000);
+
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const ua = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(ua) || (ua.includes('Mac') && 'ontouchend' in document);
+  const isAndroid = /Android/.test(ua);
+  const btn = document.getElementById('installBtn'), sheet = document.getElementById('sheet');
+  let deferred = null;
+
+  // 이미 설치해서 앱으로 열었으면 설치 버튼을 숨김
+  if (!standalone) {
+    btn.style.display = 'block';
+    try { if (localStorage.getItem('ls_install_hide') === '1') btn.style.display = 'none'; } catch (e) {}
+  }
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; if (!standalone) btn.style.display = 'block'; });
+  window.addEventListener('appinstalled', () => { btn.style.display = 'none'; sheet.style.display = 'none'; });
+
+  document.getElementById('howIOS').style.display = isIOS || (!isAndroid && !isIOS) ? 'block' : 'none';
+  document.getElementById('howAndroid').style.display = isIOS ? 'none' : 'block';
+  document.getElementById('howPC').style.display = isIOS || isAndroid ? 'none' : 'block';
+
+  btn.onclick = () => { sheet.style.display = 'flex'; };
+  document.getElementById('closeSheet').onclick = () => { sheet.style.display = 'none'; };
+  sheet.onclick = e => { if (e.target === sheet) sheet.style.display = 'none'; };
+  document.getElementById('doInstall').onclick = async () => {
+    if (deferred) { deferred.prompt(); const r = await deferred.userChoice; deferred = null; if (r.outcome === 'accepted') btn.style.display = 'none'; }
+    else if (isIOS) alert('사파리 아래쪽 공유 버튼(□↑) → "홈 화면에 추가"를 눌러 주세요.');
+    else alert('브라우저 메뉴(⋮)에서 "앱 설치" 또는 "홈 화면에 추가"를 눌러 주세요.');
+  };
+  // APK 파일을 올려 두었으면 'APK 받기' 버튼을 보여 줌
+  if (isAndroid) fetch('lucid-sigma.apk', {method: 'HEAD'}).then(r => { if (r.ok) document.getElementById('apk').style.display = 'block'; }).catch(() => {});
+  // ?install 로 들어오면 안내를 바로 열기
+  if (location.search.includes('install') && !standalone) sheet.style.display = 'flex';
+</script>
+</body>
+</html>
