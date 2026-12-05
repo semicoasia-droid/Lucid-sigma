@@ -38,6 +38,7 @@ from bottomfinder import chartdata as CD
 from bottomfinder import userstore as US
 from bottomfinder import translate as TR
 from bottomfinder import pro_data as PD
+from bottomfinder import lwline as LW
 from bottomfinder import ui as UI
 from bottomfinder.views import alerts_center as V_AL
 from bottomfinder.views import calendar as V_CAL
@@ -223,6 +224,13 @@ def block_table(block: S.Block):
         "신호": st.column_config.ProgressColumn("신호 강도", min_value=0, max_value=100, format="%d")})
     if block.cap is not None:
         st.error(f"🪤 가치 함정 상한 적용: 이 블록 점수는 최대 {block.cap:.0f}점")
+
+
+def lw_line(series: pd.Series, title: str, hlines=(), height=290, color="#42A5F5", *, key: str,
+            default_range: str = "1Y", name: str = "", area: bool = False):
+    """확대/축소 가능한 시계열 선 차트 (TradingView Lightweight Charts). 현재 컨테이너에 바로 그린다."""
+    return LW.render([{"name": name, "data": series, "color": color, "area": area}], title=title, height=height, key=key,
+                     hlines=[(y, c, f"{y:g}") for y, c in hlines], default_range=default_range)
 
 
 def line(series: pd.Series, title: str, hlines=(), height=260, color="#42A5F5"):
@@ -1109,11 +1117,17 @@ def page_market():
         st.markdown(f"- {r_}")
     g1, g2, g3 = st.columns(3)
     if reg.net_liq is not None:
-        g1.plotly_chart(line(reg.net_liq.iloc[-260:], f"연준 순유동성 ($B) · 13주 {(reg.liq_chg_13w or 0) * 100:+.1f}%", color="#00C853"), width="stretch")
+        with g1:
+            lw_line(reg.net_liq.iloc[-520:], f"연준 순유동성 ($B) · 13주 {(reg.liq_chg_13w or 0) * 100:+.1f}%",
+                    color="#00C853", key="mk_liq", default_range="5Y", name="순유동성", area=True)
     if reg.hy is not None:
-        g2.plotly_chart(line(reg.hy.iloc[-750:], f"하이일드 스프레드 (%p) · 20일 {(reg.hy_chg_20d or 0):+.2f}", color="#AB47BC"), width="stretch")
+        with g2:
+            lw_line(reg.hy.iloc[-2600:], f"하이일드 스프레드 (%p) · 20일 {(reg.hy_chg_20d or 0):+.2f}",
+                    color="#AB47BC", key="mk_hy", default_range="3Y", name="HY")
     if reg.curve is not None:
-        g3.plotly_chart(line(reg.curve.iloc[-1500:], "장단기 금리차 10Y-2Y", [(0, "#FF1744")], color="#26A69A"), width="stretch")
+        with g3:
+            lw_line(reg.curve.iloc[-2600:], "장단기 금리차 10Y-2Y", [(0, "#FF1744")], color="#26A69A",
+                    key="mk_curve", default_range="5Y", name="10Y-2Y")
     st.caption("순유동성 = 연준 총자산(WALCL) − 재무부 TGA − 역레포(RRP). 유동성 감소·신용스프레드 급등 시 바닥 점수에 페널티, 개선 시 가산.")
 
     asia = {m: cached_asia_sent(m) for m in ("jp", "cn", "hk")}
@@ -1140,13 +1154,15 @@ def page_market():
             a1, a2 = st.columns(2)
             h = D.history(idx, period="2y")
             if not h.empty:
-                fig = go.Figure([go.Scatter(x=h.index, y=h["close"], name=idx_name, line=dict(color="#42A5F5", width=2)),
-                                 go.Scatter(x=h.index, y=h["close"].rolling(200).mean(), name="200일선", line=dict(color="#AB47BC", width=1))])
-                fig.update_layout(height=280, margin=dict(l=10, r=10, t=35, b=10), title=f"{idx_name} (2년)", legend=dict(orientation="h"))
-                a1.plotly_chart(fig, width="stretch", key=f"mk_idx_{m}")
+                with a1:
+                    LW.render([{"name": idx_name, "data": h["close"], "color": "#42A5F5"},
+                               {"name": "200일선", "data": h["close"].rolling(200).mean(), "color": "#AB47BC", "width": 1}],
+                              title=f"{idx_name} (2년)", height=300, key=f"mk_idx_{m}", default_range="ALL")
             fx = D.history(fx_tk, period="2y")
             if not fx.empty:
-                a2.plotly_chart(line(fx["close"], f"{fx_name} (2년)", color="#FF9800"), width="stretch", key=f"mk_fx_{m}")
+                with a2:
+                    lw_line(fx["close"], f"{fx_name} (2년)", color="#FF9800", key=f"mk_fx_{m}", default_range="ALL",
+                            name=fx_name, height=300)
             sub = {"jp": [("토픽스", "^TPX"), ("닛케이225", "^N225"), ("엔/달러", "JPY=X")],
                    "cn": [("상해종합", "000001.SS"), ("심천성분", "399001.SZ"), ("CSI300", "000300.SS"), ("위안/달러", "CNY=X")],
                    "hk": [("항셍", "^HSI"), ("항셍테크", "HSTECH.HK"), ("홍콩달러", "HKD=X")]}[m]
@@ -1160,9 +1176,13 @@ def page_market():
         block_table(us)
         g1, g2 = st.columns(2)
         if "vix9d_ratio" in us.extra:
-            g1.plotly_chart(line(us.extra["vix9d_ratio"].iloc[-500:], "VIX9D/VIX", [(1, "#FF1744")]), width="stretch")
+            with g1:
+                lw_line(us.extra["vix9d_ratio"].iloc[-1300:], "VIX9D/VIX", [(1, "#FF1744")], key="mk_vix9d",
+                        default_range="1Y", name="VIX9D/VIX")
         if "pcr" in us.extra:
-            g2.plotly_chart(line(us.extra["pcr"], "CBOE 풋/콜 (5일)", [(1.1, "#FF1744")], color="#AB47BC"), width="stretch")
+            with g2:
+                lw_line(us.extra["pcr"], "CBOE 풋/콜 (5일)", [(1.1, "#FF1744")], color="#AB47BC", key="mk_pcr",
+                        default_range="1Y", name="풋/콜")
         if js:
             keys = {"market_momentum_sp500": "S&P 모멘텀", "stock_price_strength": "신고/신저", "stock_price_breadth": "거래량 폭",
                     "put_call_options": "풋콜", "market_volatility_vix": "변동성", "junk_bond_demand": "정크본드", "safe_haven_demand": "안전자산"}
@@ -1275,10 +1295,20 @@ def page_market_all():
             fn()
 
 
-PAGES = {"🏠 홈": _view("home"), "종목 분석": page_analyze, "⚡ 단타": _view("daytrade"), "📡 실시간 뉴스": _view("newsroom"), "⭐ 관심종목": page_live, "🔔 알림 센터": lambda: V_AL.render(True),
+def _live(fn, every: int):
+    """화면 전체를 '그 부분만 다시 그리기'(fragment)로 감싸 N초마다 새 데이터로 갱신 (실시간 자동 갱신이 켜져 있을 때)."""
+    def run():
+        @st.fragment(run_every=every if live_on() else None)
+        def _body():
+            fn()
+        _body()
+    return run
+
+
+PAGES = {"🏠 홈": _live(_view("home"), 60), "종목 분석": page_analyze, "⚡ 단타": _view("daytrade"), "📡 실시간 뉴스": _view("newsroom"), "⭐ 관심종목": page_live, "🔔 알림 센터": lambda: V_AL.render(True),
          "🏆 시가총액": _view("mcap", live_quotes), "🚀 모멘텀": _view("momentum_view", True), "🔥 바닥권 종목": page_bottoms,
          "⚖️ 종목 비교": lambda: V_CMP.render(cached_analyze), "📅 일정": V_CAL.render,
-         "매크로·심리": page_market_all, "스마트머니": _view("smartmoney"), "⚙️ 설정": lambda: V_SET.render(list(PAGES), NAV_LABELS)}
+         "매크로·심리": page_market_all, "스마트머니": _live(_view("smartmoney"), 60), "⚙️ 설정": lambda: V_SET.render(list(PAGES), NAV_LABELS)}
 
 if "home" in st.query_params:            # 왼쪽 위 Lucid-sigma 로고를 누르면 홈으로
     st.session_state["page"] = "🏠 홈"
@@ -1508,6 +1538,10 @@ DRAG_SCROLL_JS = """<script>
 </script>"""
 
 MOBILE_CSS = """<style>
+/* 실시간 갱신 때 깜빡임 없애기: 다시 계산하는 동안 이전 화면을 흐리게 만드는 효과를 끄고, 오른쪽 위 실행 표시도 숨김 */
+[data-stale="true"], .stale-element, [data-testid="stElementContainer"][data-stale="true"] {opacity: 1 !important; transition: none !important;}
+[data-testid="stStatusWidget"] {visibility: hidden !important;}
+[data-testid="stAppViewBlockContainer"] * {transition-property: none;}
 /* 휴대폰 (폭 768px 이하) */
 .st-key-mnav {display: none;}
 @media (max-width: 768px) {
@@ -1528,6 +1562,28 @@ MOBILE_CSS = """<style>
 # 단축키 + 설치형 웹앱(PWA) 연결 — 부모 문서에 한 번만 설치
 APP_JS = """<script>
 (function () {
+  // Streamlit Cloud 가 앱 바깥에 붙이는 배지(왕관·제작자 사진)와 임베드 하단 바(Built with Streamlit · Fullscreen)를 숨겨 항상 꽉 찬 화면으로
+  try {
+    const outer = window.parent.parent;
+    if (outer && outer !== window.parent && outer.document && !outer.document.__lsClean) {
+      const od = outer.document; od.__lsClean = true;
+      const st = od.createElement('style');
+      st.textContent = 'a[href="https://streamlit.io/cloud"],[class*="_viewerBadge_"],[class*="_profileContainer_"],' +
+        'a[href^="https://share.streamlit.io/user/"]{display:none!important}' +
+        '[class*="_stateContainer_"]{height:100%!important;padding:0!important}' +
+        'html,body,#root{height:100%;margin:0;background:#0E1117}';
+      od.head.appendChild(st);
+      const clean = () => {
+        od.querySelectorAll('a[href*="utm_medium=oembed"]').forEach(a => {
+          const bar = a.closest('[class*="_container_"]') || a.parentElement && a.parentElement.parentElement;
+          if (bar && bar.style.display !== 'none') bar.style.display = 'none';
+        });
+        od.querySelectorAll('iframe[title="streamlitApp"]').forEach(f => { f.style.height = '100%'; });
+      };
+      clean();
+      new MutationObserver(clean).observe(od.body, {childList: true, subtree: true});
+    }
+  } catch (e) {}
   const doc = window.parent.document, head = doc.head;
   if (!doc.__bfApp) {
     doc.__bfApp = true;
@@ -1592,6 +1648,9 @@ if not st.session_state.get("_prefs_loaded"):   # 계정별 설정 (시작 화�
     for _k in ("live_px_sec", "live_calc_min"):
         if _s.get(_k):
             st.session_state[_k] = _s[_k]
+
+if "_apply_live" in st.session_state:   # 설정 화면에서 저장한 실시간 주기를 사이드바를 그리기 전에 반영
+    st.session_state["live_px_sec"], st.session_state["live_calc_min"] = st.session_state.pop("_apply_live")
 
 st.markdown(MOBILE_CSS, unsafe_allow_html=True)
 with st.sidebar:

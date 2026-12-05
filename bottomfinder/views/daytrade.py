@@ -239,7 +239,12 @@ _CHART_CSS = """
 .dtc-legend { position:absolute; left:8px; top:6px; z-index:5; font-size:12px; pointer-events:none; line-height:1.5; color:#D1D4DC;
   font-family:'Pretendard Variable',Pretendard,-apple-system,'Segoe UI',sans-serif; text-shadow:0 0 3px #131722; font-variant-numeric:tabular-nums; }
 .dtc-legend b { color:#fff; } .dtc-legend .u { color:#EF5350; } .dtc-legend .d { color:#5B9CFF; } .dtc-legend .m { color:#8B90A0; }
-@media (max-width:640px) { .dtc-root { height:340px !important; } .dtc-legend { font-size:11px; } }
+.dtc-tools { position:absolute; right:70px; top:6px; z-index:6; display:flex; gap:3px; }
+.dtc-tools button { background:rgba(19,23,34,.85); border:1px solid #2A2E39; color:#C6CAD6; font-size:11.5px; font-weight:700; padding:3px 7px;
+  border-radius:6px; cursor:pointer; font-family:inherit; }
+.dtc-tools button:hover { background:#1E2A4A; color:#fff; border-color:#2962FF; }
+@media (max-width:640px) { .dtc-root { height:340px !important; } .dtc-legend { font-size:11px; } .dtc-tools { top:auto; bottom:28px; right:66px; }
+  .dtc-tools button { padding:4px 8px; font-size:12px; } }
 """
 
 _CHART_JS = r"""
@@ -248,7 +253,10 @@ export default function (component) {
   let root = parentElement.querySelector('.dtc-root');
   if (!root) {
     root = document.createElement('div'); root.className = 'dtc-root';
-    root.innerHTML = '<div class="dtc-chart"></div><div class="dtc-legend"></div>';
+    root.innerHTML = '<div class="dtc-chart"></div><div class="dtc-legend"></div>' +
+      '<div class="dtc-tools"><button data-z="in" title="세로 확대">＋</button><button data-z="out" title="세로 축소">－</button>' +
+      '<button data-z="up" title="위로">▲</button><button data-z="dn" title="아래로">▼</button>' +
+      '<button data-z="auto" title="세로 자동">↕</button><button data-z="fit" title="전체 맞춤">⤢</button></div>';
     parentElement.appendChild(root);
   }
   root.style.height = (data.height || 460) + 'px';
@@ -282,17 +290,42 @@ function draw(root) {
       crosshair: { mode: 0 },
       localization: { locale: 'ko-KR', priceFormatter: p => fmtP(p, D.nd) },
     });
+    // 세로 확대·축소 (분석 차트와 같은 방식): 배율 VZ(작을수록 확대) · 위아래 이동 VOFF
+    const zon = () => { const q = root.__s; return !!q && (q.VZ !== 1 || q.VOFF !== 0); };
     const candle = chart.addCandlestickSeries({ upColor: '#EF5350', downColor: '#5B9CFF', borderUpColor: '#EF5350', borderDownColor: '#5B9CFF',
-      wickUpColor: '#EF5350', wickDownColor: '#5B9CFF', priceFormat: { type: 'price', precision: D.nd, minMove: D.mm } });
+      wickUpColor: '#EF5350', wickDownColor: '#5B9CFF', priceFormat: { type: 'price', precision: D.nd, minMove: D.mm },
+      autoscaleInfoProvider: orig => { const r = orig(), q = root.__s; if (!r || !r.priceRange || !zon()) return r;
+        const lo = r.priceRange.minValue, hi = r.priceRange.maxValue, mid = (lo + hi) / 2 + q.VOFF * (hi - lo), half = (hi - lo) / 2 * q.VZ;
+        return { priceRange: { minValue: mid - half, maxValue: mid + half }, margins: r.margins }; } });
     const vol = chart.addHistogramSeries({ priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
     chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
     const line = (c, w, s) => chart.addLineSeries({ color: c, lineWidth: w, lineStyle: s || 0, priceLineVisible: false, lastValueVisible: false,
-      crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: D.nd, minMove: D.mm } });
-    S = root.__s = { key: D.key, chart, candle, vol, lines: [], fitted: false,
+      crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: D.nd, minMove: D.mm },
+      autoscaleInfoProvider: orig => (zon() ? null : orig()) });
+    S = root.__s = { key: D.key, chart, candle, vol, lines: [], fitted: false, VZ: 1, VOFF: 0,
       vw: line('#FFB300', 2), u1: line('rgba(255,179,0,.55)', 1, 2), l1: line('rgba(255,179,0,.55)', 1, 2),
       u2: line('rgba(255,179,0,.30)', 1, 1), l2: line('rgba(255,179,0,.30)', 1, 1),
       orH: line('#26C6DA', 2), orL: line('#26C6DA', 2) };
     chart.subscribeCrosshairMove(p => { S.hover = (p && p.time) ? p.time : null; legend(root); });
+    const applyVZ = () => chart.priceScale('right').applyOptions({ autoScale: true });
+    root.querySelectorAll('.dtc-tools button').forEach(b => b.onclick = () => {
+      const q = root.__s, z = b.dataset.z;
+      if (z === 'in') q.VZ = Math.max(0.25, q.VZ * 0.8); else if (z === 'out') q.VZ = Math.min(3, q.VZ * 1.25);
+      else if (z === 'up') q.VOFF += 0.12 * q.VZ; else if (z === 'dn') q.VOFF -= 0.12 * q.VZ;
+      else { q.VZ = 1; q.VOFF = 0; if (z === 'fit') q.chart.timeScale().fitContent(); }
+      applyVZ();
+    });
+    // 휴대폰: 두 손가락을 위아래로 벌리거나 오므리면 세로 확대·축소 (좌우로 벌리면 기존처럼 시간 확대·축소)
+    if (!el.__lsPinch) {
+      el.__lsPinch = true; let TZ = null;
+      el.addEventListener('touchstart', e => { if (e.touches.length !== 2) return; const [a, b] = e.touches;
+        const dy = Math.abs(a.clientY - b.clientY) + 1, dx = Math.abs(a.clientX - b.clientX) + 1, q = root.__s;
+        TZ = { dy, vz: q.VZ, vert: dy > dx * 1.2 }; if (TZ.vert) q.chart.applyOptions({ handleScale: { pinch: false } }); }, { passive: true });
+      el.addEventListener('touchmove', e => { if (!TZ || !TZ.vert || e.touches.length !== 2) return; const [a, b] = e.touches, q = root.__s;
+        q.VZ = Math.max(0.25, Math.min(3, TZ.vz * TZ.dy / (Math.abs(a.clientY - b.clientY) + 1)));
+        q.chart.priceScale('right').applyOptions({ autoScale: true }); }, { passive: true });
+      el.addEventListener('touchend', () => { if (TZ && TZ.vert) root.__s.chart.applyOptions({ handleScale: { pinch: true } }); TZ = null; }, { passive: true });
+    }
   }
   const t = D.t, n = t.length;
   const dimU = 'rgba(239,83,80,.42)', dimD = 'rgba(91,156,255,.42)';
@@ -1152,6 +1185,13 @@ _PK_CSS = f"""
 .pk-nums span {{display:block; font-size:10px; color:{MUTED};}}
 .pk-cond {{font-size:12px; color:{TEXT}; line-height:1.45; margin:4px 0 2px 0;}}
 .pk-why {{font-size:11.5px; color:{MUTED}; line-height:1.5; margin:2px 0 0 0;}}
+.pk-now {{font-size:12.5px; color:{TEXT}; margin:5px 0 2px 0;}} .pk-now b {{color:#fff;}}
+.pk-bt {{font-size:11.5px; margin-top:5px; padding-top:5px; border-top:1px dashed #1E2433;}}
+.sc-tbl {{width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums;}}
+.sc-tbl th {{color:{MUTED}; font-weight:700; text-align:right; padding:5px 6px; border-bottom:1px solid {BORDER}; white-space:nowrap;}}
+.sc-tbl td {{text-align:right; padding:5px 6px; border-bottom:1px solid #1A1E2A; white-space:nowrap;}}
+.sc-tbl th:first-child, .sc-tbl td:first-child {{text-align:left; white-space:normal;}}
+.sc-wrap {{overflow-x:auto; border:1px solid {BORDER}; border-radius:12px; background:{BG}; padding:4px 6px;}}
 .pk-plan {{background:{BG}; border:1px solid {BORDER}; border-radius:12px; padding:12px 14px; margin-top:8px;}}
 .pk-plan .row {{display:grid; grid-template-columns:96px 1fr; gap:8px; padding:5px 0; border-bottom:1px dashed #1E2433; font-size:13px;}}
 .pk-plan .row:last-child {{border-bottom:none;}} .pk-plan .k {{color:{MUTED}; font-weight:700;}}
@@ -1197,9 +1237,25 @@ def pick_card(p: dict, rank: int, selected: bool) -> str:
             f"<span class='nm'>{esc(p['name'])}</span><span class='tk'>{esc(p['ticker'])} · {px(p['price'], cur)} "
             f"<b style='color:{col(chg)}'>{pct(chg)}</b>{f' · RVOL {rv:.1f}×' if _ok(rv) else ''}</span>"
             f"<span class='sc' style='color:{_grade_color(p['score'])}'>{p['grade']} {p['score']}</span></div>"
+            f"{_why_html(p)}"
             f"<div class='pk-setup'>{esc(p['setup'])} {_status_badge(p)}</div>"
             f"<div class='pk-nums'>{nums}</div><div class='pk-cond'>▶ {esc(p['cond'])}</div>"
-            f"<div class='pk-why'>{why}</div></div>")
+            f"<div class='pk-why'>{why}</div>{_bt_html(p)}</div>")
+
+
+def _why_html(p: dict) -> str:
+    w = p.get("why")
+    return f"<div class='pk-now'>왜 지금? <b>{esc(w)}</b></div>" if w else ""
+
+
+def _bt_html(p: dict) -> str:
+    """과거 재현 성적 한 줄 (data/dt_backtest.json)."""
+    b = p.get("bt") or DT.bt_line(p.get("market", ""), p.get("setup"))
+    if not b:
+        return "<div class='pk-bt'>📊 이 셋업 과거 재현 데이터 없음</div>"
+    c = WARN if b.get("flag") else (GOOD if (b.get("avg_r") or 0) > 0 else MUTED)
+    warn = " · ⚠️ 과거 성과 부진 — 참고만" if b.get("flag") else ""
+    return f"<div class='pk-bt' style='color:{c}'>📊 {esc(b['text'])}{warn}</div>"
 
 
 def plan_box(p: dict) -> str:
@@ -1453,6 +1509,22 @@ def watch_body(paused: bool, every: int | None):
     st.caption("알림은 이 화면이 열려 있는 동안 동작합니다 (휴대폰은 백그라운드에서 멈출 수 있음). 앱을 닫아도 받으려면 알림 센터에서 텔레그램을 연결하세요.")
 
 
+def _bt_market_banner(market: str, where: str = "picks"):
+    """이 시장 전체 과거 재현 성적 — 기대값이 음수면 숨기지 않고 경고."""
+    m = ((DT.backtest_stats().get("markets") or {}).get(market) or {})
+    a = ((m.get("overall") or {}).get("all") or {})
+    if not a.get("n"):
+        return
+    o = ((m.get("overall") or {}).get("oos") or {})
+    neg = (a.get("avg_r") or 0) < 0
+    txt = (f"📊 이 시장 추천 규칙의 과거 {m.get('n_days')}거래일 재현: {a['n']}회 · 승률 {a['win'] * 100:.0f}% · 평균 {a['avg_r']:+.2f}R"
+           f" (검증 구간 {o.get('avg_r', 0):+.2f}R)")
+    txt += (" — 비용 차감 후 기대값이 음수입니다. 신호는 학습·관찰용으로만 쓰고 실전 비중은 최소화하세요."
+            if neg else " — 표본이 작아 확정적이지 않습니다.")
+    st.markdown(f"<div class='pk-banner {'warn' if neg else 'info'}'>{esc(txt)} <span style='font-weight:500'>"
+                f"자세히: 「📊 단타 성적표」 탭</span></div>", unsafe_allow_html=True)
+
+
 def picks_body(market: str, paused: bool, every: int | None):
     # 전체 스캔(후보 22개 분봉 재평가)은 20초 이상 간격, 그 사이 빠른 갱신(5초)은 현재가로 상태만 갱신
     ck = f"dt_pk_res_{market}"
@@ -1490,6 +1562,7 @@ def picks_body(market: str, paused: bool, every: int | None):
         st.markdown(f"<div class='pk-banner warn'>{esc(r.get('delay_note'))}</div>", unsafe_allow_html=True)
     else:
         st.markdown(f"<div class='pk-banner info'>데이터: {esc(r.get('delay_note'))}</div>", unsafe_allow_html=True)
+    _bt_market_banner(market)
     if mf:
         chips = "".join(f"<span class='dt-chip' style='color:{UP if i['above'] else DOWN}'>{esc(i['name'])} VWAP "
                         f"{'위' if i['above'] else '아래'} {i['dist_pct']:+.2f}%</span>" for i in mf.get("items", []))
@@ -1522,8 +1595,11 @@ def picks_body(market: str, paused: bool, every: int | None):
             with b2:
                 watch_toggle(p, f"dt_w_{market}_{i}")
         void = r.get("void") or []
-        if void or len(picks) > 8:
-            with st.expander(f"그 외 후보 · 조건 미달 {len(void)}개"):
+        sk = r.get("skipped") or {}
+        if void or len(picks) > 8 or sk:
+            with st.expander(f"왜 빠졌나 — 조건 미달 {len(void)}개 · 셋업 없음/데이터 {sum(sk.values())}개"):
+                if sk:
+                    st.markdown("제외 사유 집계: " + " · ".join(f"**{esc(k)}** {v}" for k, v in sk.items()))
                 for p in picks[8:]:
                     st.markdown(f"- **{esc(p['name'])}** {esc(p['setup'])} · {DT.STATUS_KO[p['status']]} · {p['score']}점")
                 for p in void[:12]:
@@ -1599,6 +1675,9 @@ GUIDE = """
 
 **데이터 한계** — 한국·코인은 실시간, 미국은 Yahoo 분봉(지연 가능 — 화면 상단 배너에 측정값 표시)이라 미국 신호는 모니터링용입니다.
 점수는 규칙 기반 참고치이며 수익을 보장하지 않습니다.
+
+**믿어도 되나? → 「📊 단타 성적표」 탭** — 장중 🟢/🟡 추천은 모두 자동 기록되어 실제로 진입가·목표·손절 중 무엇이 먼저 나왔는지
+판정됩니다. 카드 아래 "이 셋업 과거 N거래일 재현" 줄은 같은 규칙을 과거 1분봉에 돌린 결과이며, 기대값이 음수였던 셋업은 ⚠️ 표시와 함께 감점됩니다.
 """
 
 
@@ -1622,6 +1701,11 @@ def render_picks():
             st.warning(f"감시 알림 오류: {e}")
 
     _watch()
+    try:                                                # 성적표용 기록 결과 판정 (백그라운드, 60초 간격 제한)
+        from .. import daytrade_track as TR
+        TR.resolve_async()
+    except Exception:  # noqa: BLE001
+        pass
 
     @st.fragment(run_every=run)
     def _picks():
@@ -1696,7 +1780,147 @@ def render_data():
                 "미국 주식 호가·체결 테이프, 한국 틱 단위 체결강도는 무료 출처가 없어 추정치로 대신합니다.</div>", unsafe_allow_html=True)
 
 
-TABS = ["🎯 지금 단타 추천", "📊 실시간 데이터"]
+# ---------------------------------------------------------------------------
+# 📊 단타 성적표 — 라이브 기록 결과 + 과거 재현
+# ---------------------------------------------------------------------------
+
+OUT_COLOR = {"T2": "#00E676", "T1": "#69F0AE", "TIME": "#FFD54F", "STOP": "#FF5252", "NOFILL": MUTED, "open": "#64B5F6"}
+
+
+def _f_pct(v):
+    return "-" if v is None else f"{v * 100:.0f}%"
+
+
+def _f_r(v):
+    return "-" if v is None else f"{v:+.2f}R"
+
+
+def _r_col(v):
+    return MUTED if v is None else (GOOD if v > 0 else "#FF5252" if v < 0 else TEXT)
+
+
+def _stat_table(rows: list[tuple], split: bool = False) -> str:
+    """rows: (라벨, all, is, oos, flag)"""
+    head = ("<tr><th>구분</th><th>체결</th><th>승률</th><th>평균 R</th><th>PF</th><th>T2</th><th>손절</th><th>미체결</th><th>최대낙폭</th>"
+            + ("<th>앞 2/3 (IS)</th><th>뒤 1/3 (OOS)</th>" if split else "") + "</tr>")
+    body = []
+    for lab, a, i_, o_, flag in rows:
+        a = a or {}
+        n = a.get("n", 0)
+        small = " <span style='color:%s;font-size:10.5px'>표본 적음</span>" % WARN if 0 < n < 30 else ""
+        fl = " ⚠️" if flag else ""
+        cells = (f"<td>{esc(lab)}{fl}{small}</td><td>{n}</td><td>{_f_pct(a.get('win'))}</td>"
+                 f"<td style='color:{_r_col(a.get('avg_r'))}'><b>{_f_r(a.get('avg_r'))}</b></td><td>{a.get('pf') if a.get('pf') is not None else '-'}</td>"
+                 f"<td>{_f_pct(a.get('t2'))}</td><td>{_f_pct(a.get('stop'))}</td><td>{_f_pct(a.get('nofill'))}</td>"
+                 f"<td>{'-' if a.get('maxdd') is None else '-%.1fR' % a['maxdd']}</td>")
+        if split:
+            for x in (i_ or {}, o_ or {}):
+                cells += (f"<td style='color:{_r_col(x.get('avg_r'))}'>{_f_r(x.get('avg_r'))} <span style='color:{MUTED}'>"
+                          f"({x.get('n', 0)}회)</span></td>")
+        body.append(f"<tr>{cells}</tr>")
+    return f"<div class='sc-wrap'><table class='sc-tbl'>{head}{''.join(body)}</table></div>"
+
+
+def _kpis(a: dict, extra: list[tuple] | None = None) -> str:
+    a = a or {}
+    items = [("체결 거래", str(a.get("n", 0)), f"신호 {a.get('signals', 0)} · 미체결 {_f_pct(a.get('nofill'))}", TEXT),
+             ("승률 (T1 이상)", _f_pct(a.get("win")), "1차 목표가 손절보다 먼저", TEXT),
+             ("평균 R = 기대값", _f_r(a.get("avg_r")), "1회 거래당 위험 대비 손익 (비용 차감)", _r_col(a.get("avg_r"))),
+             ("손익비 PF", "-" if a.get("pf") is None else f"{a['pf']:.2f}", "총이익 ÷ 총손실", TEXT),
+             ("누적", _f_r(a.get("total_r")), f"최대 낙폭 {'-' if a.get('maxdd') is None else '-%.1fR' % a['maxdd']}", _r_col(a.get("total_r"))),
+             ("T2 도달", _f_pct(a.get("t2")), f"손절 {_f_pct(a.get('stop'))}", TEXT)] + list(extra or [])
+    return "<div class='dt-grid'>" + "".join(card(k, v, sub, c) for k, v, sub, c in items) + "</div>"
+
+
+def scorecard_body():
+    try:
+        from .. import daytrade_track as TR
+    except Exception as e:  # noqa: BLE001
+        st.warning(f"성적표 모듈 오류: {e}")
+        return
+    st.markdown("<div class='dt-note'>추천이 <b>실제로 맞았는지</b> 숨김없이 보여 줍니다. 판정 규칙은 모두 같고 보수적입니다 — "
+                "기록 후 30분 안에 진입가를 터치해야 체결, 한 봉에서 손절·목표가 동시에 나오면 손절로 계산, T1 에서 절반 익절 후 본전 손절, "
+                "체결 후 30분 안에 T1 못 가면 정리, 왕복 비용(한국 0.25% · 미국 0.05% · 코인 0.15%) 차감. "
+                "R = 손절폭 대비 손익 (예: +0.5R = 손절폭의 절반만큼 이익).</div>", unsafe_allow_html=True)
+
+    # ① 라이브 기록
+    TR.resolve_async()
+    s = TR.live_summary()
+    a = s["all"]
+    sec("📒 실시간 추천 기록 (모든 사용자 공통)", f"기록 {s['n_logged']}건 · 진행 중 {s['n_open']}건 · 1분마다 결과 판정")
+    if not a.get("n"):
+        st.markdown("<div class='dt-note'>아직 판정이 끝난 실시간 기록이 없습니다. 장중에 🟢/🟡 추천이 나오면 자동으로 기록되고, "
+                    "진입가 터치 → 목표/손절 → 장 마감까지 추적해 여기에 쌓입니다. 며칠 쌓이기 전까지는 아래 <b>과거 재현 결과</b>를 참고하세요."
+                    "</div>", unsafe_allow_html=True)
+    else:
+        st.markdown(_kpis(a), unsafe_allow_html=True)
+        if s.get("equity"):
+            st.markdown(f"<div class='dt-card'><h5>누적 R 곡선 (체결 순서)</h5>{spark_svg(s['equity'], 600, 70, zero=True, fill=True)}</div>",
+                        unsafe_allow_html=True)
+        c1, c2 = st.columns(2)
+        with c1:
+            st.markdown("<div class='dt-sec'>셋업별</div>" + _stat_table([(k, v, None, None, False) for k, v in s["by_setup"].items()]),
+                        unsafe_allow_html=True)
+        with c2:
+            st.markdown("<div class='dt-sec'>시장별 · 등급별</div>" + _stat_table(
+                [(C.MARKET_KO.get(k, k), v, None, None, False) for k, v in s["by_market"].items()] +
+                [(f"등급 {k}", v, None, None, False) for k, v in s["by_grade"].items()]), unsafe_allow_html=True)
+    items = TR.load_log()
+    if items:
+        rows = []
+        for x in list(reversed(items))[:25]:
+            oc = x.get("outcome", "open")
+            cur = _cur(x.get("market", ""))
+            r = x.get("r_multiple")
+            rows.append(f"<tr><td>{esc(x.get('date', ''))[5:]} {esc(x.get('time', ''))} · <b>{esc(x.get('name') or x['ticker'])}</b> "
+                        f"<span style='color:{MUTED}'>{esc(x.get('setup_key', ''))} · {esc(x.get('grade', ''))}</span></td>"
+                        f"<td>{px(x.get('entry'), cur)}</td><td>{px(x.get('stop'), cur)}</td><td>{px(x.get('t1'), cur)}</td>"
+                        f"<td><span class='pk-st' style='color:{OUT_COLOR.get(oc, TEXT)};border-color:{OUT_COLOR.get(oc, TEXT)}55'>"
+                        f"{esc(TR.OUTCOME_KO.get(oc, oc))}</span></td><td style='color:{_r_col(r)}'>{_f_r(r)}</td></tr>")
+        st.markdown("<div class='dt-sec'>최근 기록</div><div class='sc-wrap'><table class='sc-tbl'><tr><th>시각 · 종목 · 셋업</th><th>진입</th>"
+                    "<th>손절</th><th>T1</th><th>결과</th><th>R</th></tr>" + "".join(rows) + "</table></div>", unsafe_allow_html=True)
+
+    # ② 과거 재현
+    bt = DT.backtest_stats()
+    mks = bt.get("markets") or {}
+    sec("🧪 과거 재현 결과", "같은 셋업·필터·계획·판정 규칙을 과거 1분봉에 그대로 — 그 시각까지의 봉만 사용 (미래 정보 없음)")
+    if not mks:
+        st.markdown("<div class='dt-note'>과거 재현 결과 파일(data/dt_backtest.json)이 아직 없습니다. "
+                    "<code>python -m bottomfinder.daytrade_track backtest</code> 로 만들 수 있습니다.</div>", unsafe_allow_html=True)
+        return
+    opts = {k: PICK_MARKETS.get(k, k) for k in ("kr", "us", "crypto") if k in mks}
+    mk = st.segmented_control("시장", list(opts), default=list(opts)[0], key="dt_sc_mkt", format_func=lambda k: opts[k],
+                              label_visibility="collapsed") or list(opts)[0]
+    m = mks[mk]
+    o = m.get("overall") or {}
+    st.markdown(f"<div class='pk-banner info'>{esc(m.get('data', ''))} · {m.get('n_symbols')}종목 · {m.get('n_days')}거래일 "
+                f"({' ~ '.join(m.get('days') or [])}) · 앞 2/3 = in-sample, {esc(m.get('split') or '-')} 이후 = hold-out(검증용) · "
+                f"생성 {esc(str(bt.get('generated', ''))[:16])} UTC</div>", unsafe_allow_html=True)
+    st.markdown(_kpis(o.get("all") or {}, [("in-sample → hold-out", f"{_f_r((o.get('is') or {}).get('avg_r'))} → {_f_r((o.get('oos') or {}).get('avg_r'))}",
+                                            f"{(o.get('is') or {}).get('n', 0)}회 → {(o.get('oos') or {}).get('n', 0)}회 (규칙 조정은 앞 구간만 보고 결정)",
+                                            _r_col((o.get('oos') or {}).get('avg_r')))]), unsafe_allow_html=True)
+    if m.get("equity"):
+        st.markdown(f"<div class='dt-card'><h5>누적 R 곡선 (과거 재현, 시간순)</h5>{spark_svg(m['equity'], 600, 70, zero=True, fill=True)}</div>",
+                    unsafe_allow_html=True)
+    bs = m.get("by_setup") or {}
+    rows = sorted(bs.items(), key=lambda kv: -((kv[1].get("all") or {}).get("n") or 0))
+    st.markdown("<div class='dt-sec'>셋업별 <span class='src'>⚠️ = 앞 구간(in-sample) 기대값 음수 → 화면에서 경고·감점</span></div>" +
+                _stat_table([(k, v.get("all"), v.get("is"), v.get("oos"), v.get("flag")) for k, v in rows], split=True),
+                unsafe_allow_html=True)
+    bg = m.get("by_grade") or {}
+    st.markdown("<div class='dt-sec'>등급별 <span class='src'>점수가 높을수록 실제로 나았는지 확인</span></div>" +
+                _stat_table([(f"등급 {k}", v.get("all"), v.get("is"), v.get("oos"), False) for k, v in bg.items() if (v.get('all') or {}).get('signals')],
+                            split=True), unsafe_allow_html=True)
+    st.caption("한계: 과거 약 4주(무료 1분봉 한도)·현재 거래가 많은 종목 위주라 표본이 작고 생존 편향이 있습니다. 슬리피지는 비용 가정으로만 반영했습니다. "
+               "과거 성적이 미래 수익을 보장하지 않습니다.")
+
+
+def render_scorecard():
+    st.markdown(_PK_CSS, unsafe_allow_html=True)
+    scorecard_body()
+
+
+TABS = ["🎯 지금 단타 추천", "📊 단타 성적표", "📡 실시간 데이터"]
 
 
 def render():
@@ -1706,11 +1930,12 @@ def render():
                 f"미국 {DT.SESSION_KO[DT.us_session()]} · 한국 {DT.SESSION_KO[DT.kr_session()]} · 코인 24시간</span></div>",
                 unsafe_allow_html=True)
     tabs = st.tabs(TABS, key="dt_tab", on_change="rerun")
+    fns = (render_picks, render_scorecard, render_data)
     for i, tab in enumerate(tabs):
         if getattr(tab, "open", True) is False:       # 선택된 탭만 계산 (숨은 탭은 갱신도 안 함)
             continue
         with tab:
             try:
-                (render_picks if i == 0 else render_data)()
+                fns[i]()
             except Exception as e:  # noqa: BLE001
                 st.warning(f"화면 오류: {e}")

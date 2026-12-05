@@ -182,6 +182,18 @@ const base = {
 };
 const mainEl = document.getElementById('main');
 const main = LC.createChart(mainEl, base);
+// 휴대폰: 오른쪽 가격 숫자 칸을 누르고 위아래로 끌면 세로 크기 조절 (차트 본문에서 위아래로 밀면 지금처럼 화면 스크롤)
+function axisTouch(chart, el) {
+  const hook = () => el.querySelectorAll('table tr').forEach(tr => {
+    const tds = tr.querySelectorAll(':scope > td'); const td = tds[tds.length - 1];
+    if (!td || td.__lsAxis) return; td.__lsAxis = true; td.style.touchAction = 'none';
+    td.addEventListener('touchstart', () => chart.applyOptions({handleScroll: {vertTouchDrag: true}}), {capture: true, passive: true});
+    const off = () => chart.applyOptions({handleScroll: {vertTouchDrag: false}});
+    td.addEventListener('touchend', off, {capture: true, passive: true}); td.addEventListener('touchcancel', off, {capture: true, passive: true});
+  });
+  hook(); setTimeout(hook, 300);
+}
+axisTouch(main, mainEl);
 const pf = {type: 'price', precision: D.nd, minMove: Math.pow(10, -D.nd)};
 const candle = main.addCandlestickSeries({upColor: '#ef5350', downColor: '#2962ff', borderVisible: false, wickUpColor: '#ef5350', wickDownColor: '#2962ff', priceFormat: pf});
 const CANDLES = D.t.map((t, i) => ({time: t, open: O[i], high: H[i], low: L[i], close: C[i]}));
@@ -402,7 +414,7 @@ function addPane(k) {
   const x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.onclick = () => togglePane(k, false); el.appendChild(x);
   wrap.appendChild(el);
   const ch = LC.createChart(el, {...base, layout: {...base.layout, attributionLogo: false}, timeScale: {...base.timeScale, visible: false}, rightPriceScale: {borderColor: '#2A2E39', minimumWidth: 64, scaleMargins: {top: 0.12, bottom: 0.06}}});
-  const info = PANES[k].build(ch);
+  const info = PANES[k].build(ch); axisTouch(ch, el);
   panes[k] = {el, ch, lg, ...info}; charts.push(ch);
   ch.timeScale().subscribeVisibleLogicalRangeChange(r => syncFrom(ch, r));
   ch.subscribeCrosshairMove(p => crossFrom(ch, p));

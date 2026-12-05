@@ -14,6 +14,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from .. import common as C
+from .. import lwline as LW
 from .. import pro_data as P
 from .. import ui as UI
 from .. import watchlist as W
@@ -283,17 +284,12 @@ def fed_tab(data: dict):
     path = fed.get("path")
     if isinstance(path, pd.DataFrame) and not path.empty:
         st.markdown("<div class='pi-sec'>시장 내재 금리 경로 (월평균 실효금리)</div>", unsafe_allow_html=True)
-        fig = go.Figure()
-        fig.add_hrect(y0=lo, y1=hi, fillcolor="#2962FF", opacity=0.10, line_width=0)
-        fig.add_scatter(x=path["month"], y=path["implied_rate"], mode="lines+markers", name="내재금리",
-                        line=dict(color=AMBER, width=2.4), marker=dict(size=6),
-                        hovertemplate="%{x|%Y-%m} %{y:.3f}%<extra></extra>")
-        fig.add_hline(y=fed["effr"], line=dict(color=MUTED, dash="dot", width=1))
-        for m in ms:
-            fig.add_vline(x=pd.Timestamp(m["date"]), line=dict(color="#3A4050", dash="dot", width=1))
-        _layout(fig, 240)
-        fig.update_yaxes(ticksuffix="%")
-        show(fig, "pi_fed_path")
+        ps = pd.Series(path["implied_rate"].to_numpy(dtype=float), index=pd.to_datetime(path["month"]))
+        LW.render([{"name": "내재금리", "data": ps, "color": AMBER, "width": 2.4, "points": True, "suffix": "%", "nd": 3}],
+                  height=260, key="pi_fed_path", default_range="ALL",
+                  hlines=[(fed["effr"], MUTED, "실효")],
+                  bands=[(lo, hi, "rgba(41,98,255,.12)")],
+                  vlines=[(pd.Timestamp(m["date"]), "#4A5068", f"{m['date']:%m/%d}") for m in ms])
         st.caption(f"파란 띠 = 현재 목표 범위 {lo:.2f}~{hi:.2f}%, 점선 = 현재 실효금리, 세로 점선 = FOMC 회의일")
     src(f"{fed.get('source', '')} · 선물 종가 {_d(fed.get('asof'))}", "close", "전일 종가")
 
@@ -316,18 +312,11 @@ def kr_tab(data: dict):
             card("과열 게이지", kr["level"], f"1년 중 {kr['ratio_pct_rank']:.0f}% 위치 (100 = 최고)", col),
         ], "g4")
         interp(kr["text"])
-        d = df[df.index >= df.index[-1] - pd.Timedelta(days=370)]
-        fig = go.Figure()
-        fig.add_scatter(x=d.index, y=d["deposit"] / 1e12, name="고객예탁금", line=dict(color="#5B9CFF", width=2),
-                        hovertemplate="예탁금 %{y:.1f}조<extra></extra>")
-        fig.add_scatter(x=d.index, y=d["credit"] / 1e12, name="신용융자", line=dict(color=UP, width=2),
-                        hovertemplate="신용 %{y:.1f}조<extra></extra>")
-        fig.add_scatter(x=d.index, y=d["ratio"], name="신용/예탁금(%)", yaxis="y2", line=dict(color=AMBER, width=1.6, dash="dot"),
-                        hovertemplate="비율 %{y:.1f}%<extra></extra>")
-        _layout(fig, 280, legend=True,
-                yaxis2=dict(overlaying="y", side="right", ticksuffix="%", showgrid=False, tickfont=dict(color=AMBER, size=11)))
-        fig.update_layout(yaxis=dict(ticksuffix="조"))
-        show(fig, "pi_kr_dep")
+        LW.render([{"name": "고객예탁금", "data": df["deposit"] / 1e12, "color": "#5B9CFF", "suffix": "조", "nd": 1},
+                   {"name": "신용융자", "data": df["credit"] / 1e12, "color": UP, "suffix": "조", "nd": 1},
+                   {"name": "신용/예탁금", "data": df["ratio"], "color": AMBER, "width": 1.6, "style": "dot",
+                    "suffix": "%", "nd": 1, "priceScale": "left"}],
+                  height=300, key="pi_kr_dep", default_range="1Y")
         src(f"{kr['source']} · 기준일 {_d(kr['date'])}", "delay", "하루 지연")
 
     st.markdown("<div class='pi-sec'>공매도 (KOSPI · KOSDAQ)</div>", unsafe_allow_html=True)
@@ -387,16 +376,11 @@ def _cg_block(cg: dict | None):
     ], "g3")
     interp(cg["text"])
     h = cg["history"]
-    fig = go.Figure()
-    fig.add_scatter(x=h.index, y=h["ratio"], name="구리/금", line=dict(color=AMBER, width=2),
-                    hovertemplate="구리/금 %{y:.3f}<extra></extra>")
-    fig.add_scatter(x=h.index, y=h["ratio_ma50"], name="50일 평균", line=dict(color="#6B7085", width=1, dash="dot"),
-                    hovertemplate="50일 %{y:.3f}<extra></extra>")
-    fig.add_scatter(x=h.index, y=h["tnx"], name="미 10년물(%)", yaxis="y2", line=dict(color="#5B9CFF", width=1.6),
-                    hovertemplate="10년물 %{y:.2f}%<extra></extra>")
-    _layout(fig, 250, legend=True,
-            yaxis2=dict(overlaying="y", side="right", ticksuffix="%", showgrid=False, tickfont=dict(color="#5B9CFF", size=11)))
-    show(fig, "pi_cg")
+    LW.render([{"name": "구리/금", "data": h["ratio"], "color": AMBER, "nd": 3},
+               {"name": "50일 평균", "data": h["ratio_ma50"], "color": "#6B7085", "width": 1, "style": "dot", "nd": 3},
+               {"name": "미 10년물", "data": h["tnx"], "color": "#5B9CFF", "width": 1.6, "suffix": "%", "nd": 2,
+                "priceScale": "left"}],
+              height=280, key="pi_cg", default_range="1Y")
     src(f"{cg['source']} · {_d(cg['date'])}", "close", "전일 종가")
 
 
@@ -412,15 +396,9 @@ def _move_block(mv: dict | None):
     ], "g3")
     interp(mv["text"])
     h = mv["history"]
-    fig = go.Figure()
-    fig.add_scatter(x=h.index, y=h["move"], name="MOVE", line=dict(color=AMBER, width=2),
-                    hovertemplate="MOVE %{y:.1f}<extra></extra>")
-    fig.add_scatter(x=h.index, y=h["vix"], name="VIX", yaxis="y2", line=dict(color="#5B9CFF", width=1.6),
-                    hovertemplate="VIX %{y:.1f}<extra></extra>")
-    fig.add_hline(y=100, line=dict(color="#3A4050", dash="dash", width=1))
-    _layout(fig, 240, legend=True,
-            yaxis2=dict(overlaying="y", side="right", showgrid=False, tickfont=dict(color="#5B9CFF", size=11)))
-    show(fig, "pi_move")
+    LW.render([{"name": "MOVE", "data": h["move"], "color": AMBER, "nd": 1},
+               {"name": "VIX", "data": h["vix"], "color": "#5B9CFF", "width": 1.6, "nd": 1, "priceScale": "left"}],
+              height=270, key="pi_move", default_range="1Y", hlines=[(100, "#3A4050", "100")])
     src(f"{mv['source']} · {_d(mv['date'])}", "close", "전일 종가")
 
 

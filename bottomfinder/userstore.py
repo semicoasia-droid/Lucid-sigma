@@ -144,3 +144,46 @@ def push_recent(ticker: str, name: str = "", n: int = 10):
     rec = [r for r in (get("recent", []) or []) if r.get("t") != ticker]
     rec.insert(0, {"t": ticker, "n": name})
     put("recent", rec[:n])
+
+
+# ---------------------------------------------------------------------------
+# 기기 연결 코드 — 로그인 없이 휴대폰·PC 가 같은 데이터를 쓰게 한다
+#   코드(6자리) → 기기 ID(dev:...) 대응표를 시스템 사용자 "sys:links" 에 보관
+# ---------------------------------------------------------------------------
+
+LINK_USER = "sys:links"
+_ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # 헷갈리는 글자(0·O·1·I) 제외
+
+
+def link_code() -> str | None:
+    """현재 기기의 연결 코드 (없으면 만든다). 내 PC(로그인 없는 로컬)나 임시 접속이면 None."""
+    import secrets
+    u = W.current_user()
+    if not u.startswith("dev:") or u.startswith("dev:tmp-"):
+        return None
+    try:
+        with _lock:
+            codes = _read(LINK_USER, "codes", {}) or {}
+            for c, v in codes.items():
+                if v == u:
+                    return c
+            c = "".join(secrets.choice(_ALPH) for _ in range(6))
+            while c in codes:
+                c = "".join(secrets.choice(_ALPH) for _ in range(6))
+            codes[c] = u
+            _write(LINK_USER, "codes", codes)
+            return c
+    except Exception:
+        return None
+
+
+def resolve_code(code: str) -> str | None:
+    """연결 코드 → 그 기기의 ID (dev:... 에서 dev: 를 뗀 값). 없으면 None."""
+    code = "".join(ch for ch in (code or "").upper() if ch.isalnum())
+    if len(code) != 6:
+        return None
+    try:
+        u = (_read(LINK_USER, "codes", {}) or {}).get(code)
+    except Exception:
+        return None
+    return u[4:] if u and u.startswith("dev:") else None

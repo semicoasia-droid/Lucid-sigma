@@ -154,5 +154,7 @@ def render():
              ("🚀 매수 타이밍", "🚀 모멘텀"), ("🔥 바닥권", "🔥 바닥권 종목"), ("🧠 스마트머니", "스마트머니"), ("🌐 매크로", "매크로·심리")]
     cols = st.columns(4)
     for i, (lbl, pg) in enumerate(links):
-        cols[i % 4].button(lbl, key=f"hm_go_{i}", width="stretch", on_click=_go, args=(pg,))
+        if cols[i % 4].button(lbl, key=f"hm_go_{i}", width="stretch"):
+            _go(pg)
+            st.rerun(scope="app")   # 홈은 실시간 갱신 영역 안에 있어서, 메뉴 이동은 앱 전체를 다시 그려야 함
     st.caption("공개 데이터를 규칙대로 계산한 참고 정보입니다. 미래 수익을 보장하지 않으며 투자 권유가 아닙니다.")

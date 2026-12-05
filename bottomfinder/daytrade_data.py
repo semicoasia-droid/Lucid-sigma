@@ -1595,6 +1595,11 @@ def source_status() -> list[dict]:
 #    레드투그린, 미국·코인은 숏 관점 별도) → 하드 필터(RVOL·유동성·VWAP·과열·시간대·시장 방향) → 진입/손절/목표/점수
 # ===========================================================================
 
+# 과거 재현으로 정한 보정 규칙 (in-sample 로 결정, hold-out 으로 확인 — 성적표 탭 참고)
+COST_PCT = {"kr": 0.25, "us": 0.05, "crypto": 0.15}      # 왕복 비용 가정 (%) — daytrade_track 와 공유
+MAX_COST_R = 0.2                                          # 비용이 손절폭(1R)의 20% 를 넘으면 거래하지 않음
+KR_LAST_ENTRY = 1000                                      # 한국: 10:00 이후 신규 단타 신호 없음
+
 STATUS_KO = {"go": "🟢 지금 진입 가능", "wait": "🟡 트리거 대기", "run": "🔵 진행 중 (추격 금지)", "void": "⚪ 무효"}
 STATUS_RANK = {"go": 0, "wait": 1, "run": 2, "void": 3}
 _KR_TICKS = ((2000, 1), (5000, 5), (20000, 10), (50000, 50), (200000, 100), (500000, 500))
@@ -1699,6 +1704,9 @@ def trade_window(market: str) -> dict:
             return {"ok": False, "session": s, "text": f"한국 정규장이 아닙니다 ({SESSION_KO.get(s, s)}) — 아래는 마지막 데이터 기준 복기·관찰용입니다."}
         if e < 2:
             return {"ok": False, "session": s, "text": "관망 시간 — 장 시작 직후 1~2분은 시가 단일가 체결로 변동이 커서 진입하지 않습니다."}
+        if n.hour * 100 + n.minute >= KR_LAST_ENTRY:
+            return {"ok": False, "session": s, "text": "관망 — 10:00 이후 한국 단타 신규 진입 신호는 과거 재현에서 성과가 나빠 내지 않습니다 "
+                    "(카드는 '왜 빠졌나'에 사유와 함께 표시). 보유분 관리만 하세요."}
         if n.hour * 100 + n.minute >= 1520:
             return {"ok": False, "session": s, "text": "관망 시간 — 15:20 이후 종가 단일가 구간. 신규 단타 진입 금지, 보유분 정리 시간입니다."}
         return {"ok": True, "session": s, "text": ""}
@@ -1778,7 +1786,8 @@ def _plan(side: str, entry: float, stop: float, res_levels: list, market: str, a
 
 
 def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFrame | None, hist: dict | None,
-             mf: dict | None, live_price: float | None = None, value_today: float | None = None) -> dict:
+             mf: dict | None, live_price: float | None = None, value_today: float | None = None,
+             asof: pd.Timestamp | None = None, rvol_override: dict | None = None) -> dict:
     """한 종목의 오늘 1분봉으로 프로 단타 셋업을 판정해 가장 좋은 계획 1개를 돌려준다.
     반환 {"ticker","name","market","setup","side","status","entry","stop","t1","t2","rr","risk_pct","score","grade",
           "cond","trail","time_stop","reasons":[...],"fails":[...], "price","chg","rvol","vwap","atr5", ...} 또는 {"skip": 사유}"""
@@ -1790,7 +1799,8 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
         reg = df[df["session"] == "reg"]
         pre = df[df["session"] == "pre"]
         tz = tb.get("tz") or "UTC"
-        now_local = pd.Timestamp.now(tz=tz).tz_localize(None)
+        # asof: 과거 재현(백테스트)에서 '그 시각' 기준으로 평가 — 그 시각까지의 봉만 넘겨받는다 (미래 정보 없음)
+        now_local = pd.Timestamp(asof) if asof is not None else pd.Timestamp.now(tz=tz).tz_localize(None)
         live = now_local.date() == sd
         dd = daily_df if isinstance(daily_df, pd.DataFrame) else pd.DataFrame()
         if len(dd) and sd is not None:
@@ -1858,7 +1868,7 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
         gap = (op / pc - 1) * 100 if pc else None
         chg = (price / pc - 1) * 100 if pc else None
         pmh = float(pre["high"].max()) if len(pre) else None
-        rv = compute_rvol(reg, hist or {}, market, sd, now_local if live else None)
+        rv = rvol_override if rvol_override is not None else compute_rvol(reg, hist or {}, market, sd, now_local if live else None)
         rvol = rv.get("rvol") if rv else None
         val = value_today if value_today else float((reg["close"] * reg["volume"]).sum())
         tk = _tick(price, market)
@@ -2002,6 +2012,9 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
                  "crypto": 0}.get(market, 0)
         if floor and val < floor:
             fails.append(f"거래대금 부족 ({_fmt(val / (1e8 if market == 'kr' else 1e6), 'us')}{'억' if market == 'kr' else 'M$'})")
+        late_kr = market == "kr" and (now_local.hour * 100 + now_local.minute) >= KR_LAST_ENTRY
+        if late_kr:
+            fails.append("10:00 이후 한국 신규 진입 제외 (과거 재현 성과 부진)")
         if not cands:
             return {"skip": "유효 셋업 없음", "ticker": ticker, "name": name, "price": price, "rvol": rvol, "vwap": vw, "fails": fails}
 
@@ -2013,6 +2026,9 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
             st_ = c["status"]
             if c["too_wide"]:
                 f.append(f"손절폭 {c['risk_pct']:.1f}% 과다")
+            cost_r = COST_PCT.get(market, 0.1) / max(c["risk_pct"], 1e-9)
+            if cost_r > MAX_COST_R:
+                f.append(f"손절폭 {c['risk_pct']:.2f}% 가 왕복 비용 대비 좁음 (비용 {cost_r:.2f}R)")
             xt = ext if long else -ext
             if xt > 2.5:
                 st_ = "run"
@@ -2060,7 +2076,8 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
         best.pop("why", None)
         long = best["side"] == "long"
         best.update(ticker=ticker, name=name, market=market, price=price, chg=chg, rvol=rvol, vwap=vw, atr5=atr5, hod=hod, lod=lod,
-                    value=val, gap=gap, live=live, n_setups=len(out),
+                    value=val, gap=gap, live=live, n_setups=len(out), bar_time=str(reg.index[-1]),
+                    why=_why_now(best, price, rvol, market),
                     grade="A" if best["score"] >= 80 else "B" if best["score"] >= 65 else "C" if best["score"] >= 50 else "D",
                     trail=("1차 목표(1R)에서 절반 익절 → 남은 물량 손절을 본전으로 올리고, 1분 9EMA 또는 VWAP 이탈 시 나머지 청산"
                            if long else "1차 목표(1R)에서 절반 환매 → 손절을 본전으로, 1분 9EMA 또는 VWAP 위 회복 시 나머지 청산"),
@@ -2069,6 +2086,20 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
         return best
     except Exception as ex:  # noqa: BLE001
         return {"skip": f"계산 오류: {ex}"}
+
+
+def _why_now(p: dict, price: float, rvol: float | None, market: str) -> str:
+    """카드 맨 위 한 줄 — '왜 지금?'"""
+    st_, e = p.get("status"), p.get("entry")
+    rv = f" · 거래량 평소의 {rvol:.1f}배" if rvol else ""
+    if st_ == "go":
+        return f"방금 트리거 충족 — 진입가 {_fmt(e, market)} 근처{rv}"
+    if st_ == "wait" and e and price:
+        d = abs(e / price - 1) * 100
+        return f"트리거까지 {d:.2f}% — {_fmt(e, market)} {'돌파' if p.get('side') == 'long' else '이탈'} 시 진입{rv}"
+    if st_ == "run":
+        return f"이미 출발 — 추격 말고 눌림 대기{rv}"
+    return "조건 미달 — 참고만"
 
 
 def _candidates(market: str, n: int = 22) -> tuple[list[dict], dict]:
@@ -2158,7 +2189,17 @@ def day_picks(market: str = "kr", n: int = 22) -> dict:
         if not win["ok"] and ev["status"] == "go":
             ev["status"] = "wait"
             ev["cond"] = "⏸ " + (win["text"].split("—")[0].strip()) + " · " + ev["cond"]
+        _apply_backtest(ev)
         res.append(ev)
+    # 과거 재현 성적 기반 로깅 (실시간 세션에서 🟢/🟡 계획만 — 성적표용, 백그라운드)
+    if win.get("session") in ("reg", "24h"):
+        to_log = [x for x in res if x["status"] in ("go", "wait") and x.get("live")]
+        if to_log:
+            try:
+                from . import daytrade_track as TR
+                _POOL.submit(TR.log_picks, to_log)
+            except Exception:  # noqa: BLE001
+                pass
     # 지금 행동 가능한 것(🟢·🟡) 먼저, 그 안에서 점수순 — 🔵(이미 진행)은 뒤로
     good = sorted([x for x in res if x["status"] != "void"],
                   key=lambda x: (0 if x["status"] in ("go", "wait") else 1, -(x["score"] + (4 if x["status"] == "go" else 0))))
@@ -2173,9 +2214,9 @@ def day_picks(market: str = "kr", n: int = 22) -> dict:
                 f"Yahoo 1분봉 (측정 지연 중앙값 {med_lag:.0f}초) · 스크리너 시세는 거래소별 최대 {meta.get('scr_delay') or 15}분 지연 — "
                 "모니터링 후 증권사 실시간 시세로 확인 후 진입" if med_lag is not None else "Yahoo 데이터 — 지연 가능")
     elif market == "kr":
-        note = "네이버 실시간 시세 + 1분봉(1~2분 늦음 → 현재가로 마지막 봉 보정)"
+        note = "네이버 실시간 시세 + 1분봉(1~2분 늦음 → 현재가로 마지막 봉 보정)" + (f" · 분봉 지연 중앙값 {med_lag:.0f}초" if med_lag is not None else "")
     else:
-        note = "바이낸스 실시간 1분봉 · 하루 기준 UTC 00:00 (KST 09:00)"
+        note = "바이낸스 실시간 1분봉 · 하루 기준 UTC 00:00 (KST 09:00)" + (f" · 분봉 지연 중앙값 {med_lag:.0f}초" if med_lag is not None else "")
     return {"picks": good, "void": void, "skipped": skipped, "window": win, "mf": mf, "n_scanned": meta.get("n_scanned", 0),
             "n_eval": len(cands), "source": meta.get("source", ""), "delay_note": note, "delayed": delayed, "lag_s": med_lag,
             "ms": (time.perf_counter() - t0) * 1000, "asof": datetime.now(UTC), "market": market}
@@ -2311,3 +2352,53 @@ def restatus(p: dict, price: float | None) -> dict:
     elif p["status"] in ("go", "wait") and beyond > 0.5 * a:
         q["status"] = "run"
     return q
+
+
+# ===========================================================================
+# 11. 과거 재현(백테스트) 결과 연결 — data/dt_backtest.json (daytrade_track.backtest 로 생성)
+# ===========================================================================
+
+def setup_key(name: str | None) -> str:
+    """'ORB 시가범위 돌파 (OR15)' → 'ORB 시가범위 돌파' (OR 길이 차이는 같은 셋업으로 묶음)."""
+    return re.sub(r"\s*\(OR\d+\)", "", str(name or "")).strip()
+
+
+@_keep(600)
+def backtest_stats() -> dict:
+    try:
+        import json as _js
+        from pathlib import Path as _P
+        p = _P(__file__).resolve().parent.parent / "data" / "dt_backtest.json"
+        return _js.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def bt_line(market: str, setup: str | None) -> dict:
+    """카드용 과거 성적 {"n","win","avg_r","days","flag","small","text"} 또는 {}."""
+    bt = backtest_stats()
+    m = ((bt.get("markets") or {}).get(market) or {})
+    st_ = ((m.get("by_setup") or {}).get(setup_key(setup)) or {})
+    a = st_.get("all") or {}
+    if not a or not a.get("n"):
+        return {}
+    days = m.get("n_days")
+    small = a["n"] < 30
+    text = (f"이 셋업 과거 {days}거래일 재현: 승률 {a['win'] * 100:.0f}% · 평균 {a['avg_r']:+.2f}R · {a['n']}회"
+            + (" (표본 적음)" if small else ""))
+    return {**a, "days": days, "flag": bool(st_.get("flag")), "flag_reason": st_.get("flag_reason"), "small": small, "text": text}
+
+
+def _apply_backtest(ev: dict):
+    """과거 재현에서 기대값이 음수로 판정된 셋업은 경고 + 점수 감점 (in-sample 기준으로 정한 flag)."""
+    try:
+        b = bt_line(ev.get("market", ""), ev.get("setup"))
+        if not b:
+            return
+        ev["bt"] = b
+        if b.get("flag"):
+            ev["score"] = max(0, ev["score"] - 15)
+            ev["grade"] = "A" if ev["score"] >= 80 else "B" if ev["score"] >= 65 else "C" if ev["score"] >= 50 else "D"
+            ev["reasons"] = ["⚠️ 과거 성과 부진 — 참고만"] + list(ev.get("reasons") or [])
+    except Exception:  # noqa: BLE001
+        pass

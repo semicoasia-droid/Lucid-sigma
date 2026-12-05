@@ -257,23 +257,6 @@ def _score_label(s: float) -> str:
     return "튼튼" if s >= 65 else "보통" if s >= 45 else "약함" if s >= 30 else "매우 약함"
 
 
-def _breadth_fig(r: dict):
-    import plotly.graph_objects as go
-    from plotly.subplots import make_subplots
-    d = r["series"]
-    fig = make_subplots(specs=[[{"secondary_y": True}]])
-    fig.add_trace(go.Scatter(x=d.index, y=d["p200"], name="200일선 위 %", line=dict(color="#FFB74D", width=2)), secondary_y=False)
-    fig.add_trace(go.Scatter(x=d.index, y=d["p50"], name="50일선 위 %", line=dict(color="#5B9CFF", width=1.4)), secondary_y=False)
-    fig.add_trace(go.Scatter(x=d.index, y=d["idx"], name=r["idx_name"], line=dict(color=MUTED, width=1.2, dash="dot")),
-                  secondary_y=True)
-    fig.add_hline(y=50, line=dict(color="#555B6E", dash="dash", width=1))
-    fig.update_yaxes(range=[0, 100], ticksuffix="%", secondary_y=False)
-    fig.update_yaxes(showgrid=False, secondary_y=True)
-    fig.update_layout(height=360, margin=dict(l=10, r=10, t=35, b=10), title="이동평균선 위 종목 비율 (1년)",
-                      legend=dict(orientation="h", y=1.12), hovermode="x unified")
-    return fig
-
-
 def _hl_fig(r: dict):
     import plotly.graph_objects as go
     d = r["series"].iloc[-126:]
@@ -356,7 +339,13 @@ def render():
         if r["divergence"]:
             kind, msg = r["divergence"]
             (st.warning if kind == "bear" else st.info)(("⚠️ " if kind == "bear" else "💡 ") + msg)
-        st.plotly_chart(_breadth_fig(r), width="stretch", key=f"br_fig_{g}")
+        d = r["series"]
+        from .. import lwline as LW
+        LW.render([{"name": "200일선 위", "data": d["p200"], "color": "#FFB74D", "suffix": "%", "nd": 1},
+                   {"name": "50일선 위", "data": d["p50"], "color": "#5B9CFF", "width": 1.4, "suffix": "%", "nd": 1},
+                   {"name": r["idx_name"], "data": d["idx"], "color": MUTED, "width": 1.2, "style": "dot", "priceScale": "left"}],
+                  title="이동평균선 위 종목 비율 (1년)", height=360, key=f"br_fig_{g}", default_range="ALL",
+                  hlines=[(50, "#555B6E", "50%")])
         st.plotly_chart(_hl_fig(r), width="stretch", key=f"br_hl_{g}")
 
     if st.toggle("시장별 비교 표 보기 (7개 시장 계산, 처음 한 번 10초 남짓)", key="br_cmp"):
