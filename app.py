@@ -1570,15 +1570,15 @@ APP_JS = """<script>
       const st = od.createElement('style');
       st.textContent = 'a[href="https://streamlit.io/cloud"],[class*="_viewerBadge_"],[class*="_profileContainer_"],' +
         'a[href^="https://share.streamlit.io/user/"]{display:none!important}' +
-        '[class*="_stateContainer_"]{height:100%!important;padding:0!important}' +
-        'html,body,#root{height:100%;margin:0;background:#0E1117}';
+        'iframe[title="streamlitApp"]{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;' +
+        'max-height:none!important;border:0!important;z-index:2147483000!important}' +
+        'html,body{margin:0;background:#0E1117}';
       od.head.appendChild(st);
       const clean = () => {
         od.querySelectorAll('a[href*="utm_medium=oembed"]').forEach(a => {
           const bar = a.closest('[class*="_container_"]') || a.parentElement && a.parentElement.parentElement;
           if (bar && bar.style.display !== 'none') bar.style.display = 'none';
         });
-        od.querySelectorAll('iframe[title="streamlitApp"]').forEach(f => { f.style.height = '100%'; });
       };
       clean();
       new MutationObserver(clean).observe(od.body, {childList: true, subtree: true});

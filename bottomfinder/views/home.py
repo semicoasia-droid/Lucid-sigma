@@ -56,10 +56,10 @@ def _strip():
 
 
 @st.cache_data(ttl=120, show_spinner=False)
-def _news():
+def _news(watch: tuple = ()):
     try:
         from .. import news_feed as NF
-        feed = NF.get_feed(W.load(), translate_limit=30)
+        feed = NF.get_feed([{"ticker": t, "name": n} for t, n in watch], translate_limit=30)
         return NF.top_stories(feed.get("items", []), n=6)
     except Exception:
         return []
@@ -83,13 +83,27 @@ def _go(page: str, ticker: str | None = None):
 def render():
     st.markdown(CSS, unsafe_allow_html=True)
     now = datetime.now(KST)
-    with ThreadPoolExecutor(max_workers=3) as ex:   # 지수 · 뉴스 · 일정을 동시에
-        f_strip, f_news, f_ev = ex.submit(_strip), ex.submit(_news), ex.submit(_events)
-        strip, news, events = f_strip.result(), f_news.result(), f_ev.result()
+    # 지수 · 뉴스 · 일정을 동시에 받되, 오래 걸리는 것은 기다리지 않고 먼저 화면을 보여 준 뒤 다음 갱신 때 채운다
+    # (서버가 막 깨어난 직후엔 뉴스 수집·번역이 1분 넘게 걸릴 수 있음)
+    ex = ThreadPoolExecutor(max_workers=3)
+    futs = {"strip": ex.submit(_strip), "news": ex.submit(_news, tuple((d["ticker"], d.get("name") or "") for d in W.load())), "events": ex.submit(_events)}
+    got, pending = {}, []
+    with st.spinner("오늘의 시장 정보를 불러오는 중…"):
+        for k, f in futs.items():
+            try:
+                got[k] = f.result(timeout={"strip": 8, "news": 10, "events": 8}[k])
+            except Exception:
+                got[k] = []
+                pending.append(k)
+    ex.shutdown(wait=False)
+    strip, news, events = got["strip"], got["news"], got["events"]
     sess = "".join(f"<span class='{'on' if on else ''}'>{'● ' if on else ''}{nm}{' 진행 중' if on else ' 휴장'}</span>" for nm, on in _sessions())
     st.markdown(f"<div class='hm-hero'><h1>오늘의 시장 한눈에</h1><div class='s'>{now:%Y년 %m월 %d일 %H:%M} KST · Lucid-sigma</div>"
                 f"<div class='hm-sess'>{sess}</div></div>", unsafe_allow_html=True)
 
+    if pending:
+        st.caption("⏳ " + " · ".join({"strip": "지수", "news": "뉴스", "events": "일정"}[k] for k in pending)
+                   + " 를 불러오는 중입니다. 잠시 후 자동으로 채워집니다.")
     if strip:
         cells = ""
         for r in strip[:8]:
