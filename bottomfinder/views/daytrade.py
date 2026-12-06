@@ -1959,7 +1959,7 @@ def scorecard_body():
     st.markdown("<div class='dt-sec'>✅ 확실 추천만 따랐다면? <span class='src'>초록 = 벌었음 · 빨강 = 잃었음 · 수수료 포함</span></div>",
                 unsafe_allow_html=True)
     mks = (DT.backtest_stats().get("markets") or {})
-    lmk = (DT.backtest_long().get("markets") or {})   # 긴 기간(코인 1년 · 한국/미국 60일) 결과가 있으면 그것을 우선
+    lmk = (DT.backtest_long().get("markets") or {})   # 긴 기간(코인·한국·미국 1년) 결과가 있으면 그것을 우선
     cards = []
     for mk in ("crypto", "us", "kr"):
         rule = DT.SURE_RULE.get(mk)

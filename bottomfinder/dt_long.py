@@ -4,7 +4,7 @@ data/dt_trades_long.json.gz : 재현 거래 기록 (시장별, 최근 365일만 
 data/dt_backtest_long.json  : 성적표가 읽는 요약 (롱만 · 현재 ✅ 확실 조건을 기록된 RVOL·시장 방향·VWAP 기울기로 다시 판정)
 
 매일(GitHub Actions dt-daily): 최근 3일을 실제 1분봉으로 다시 재현해 그 날짜들을 교체 → 365일 넘는 기록은 버림 → 요약 갱신.
-  코인: 바이낸스 1분봉 / 한국·미국: Yahoo 1분봉. 처음 시드는 코인 1년(1분봉) · 한국 1년(한국투자증권 1분봉) · 미국 60일(5분봉 근사) — 매일 실제 1분봉으로 바뀌어 간다.
+  코인: 바이낸스 1분봉 / 한국·미국: Yahoo 1분봉. 처음 시드는 코인 1년(1분봉) · 한국 1년(한국투자증권 1분봉) · 미국 1년(Polygon 1분봉) — 매일 새 1분봉이 더해진다.
 
 python -m bottomfinder.dt_long update [--days 3]
 python -m bottomfinder.dt_long seed <market> <trades.pkl> <src>    (src: 1m | 5m)
@@ -68,7 +68,7 @@ def sure_now(t: dict) -> bool:
     """지금의 ✅ 확실 조건으로 다시 판정 (조건을 바꾸면 과거 기록에도 바로 반영)."""
     return t.get("side", "long") == "long" and DT.is_sure(t.get("market"), "long", t.get("rvol"), t.get("bias"), t.get("vw_slope"),
                                                           t.get("status_at_log") or "go", t.get("ext"), t.get("trend"), t.get("chg"),
-                                                          t.get("net_rr"))
+                                                          t.get("net_rr"), t.get("setup_key"))
 
 
 def _periods(trades: list[dict], n: int = 4) -> list[dict]:

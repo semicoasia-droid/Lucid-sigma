@@ -1604,14 +1604,15 @@ MAX_COST_R = 0.2                                          # 비용이 손절폭(
 #   sw   = 손절: R0 의 몇 배
 #   hold = 최대 보유(분) — 지나면 남은 물량 정리
 EXIT = {"crypto": {"tgt": 2.0, "sw": 1.25, "hold": 30},     # 코인 1년 실제 1분봉 · 4분기 모두 수익
-        "us": {"tgt": 1.25, "sw": 1.0, "hold": 120},        # 미국 60일 (5분봉 근사) · 1년 검증 후 교체 예정
+        "us": {"tgt": 2.0, "sw": 1.5, "hold": 120},         # 미국 1년 실제 1분봉 (Polygon) · 4분기 모두 수익
         "kr": {"tgt": 2.0, "sw": 1.25, "hold": 120}}        # 한국 1년 실제 1분봉 (한국투자증권) · 4분기 모두 수익
 STOP_MULT = {k: v["sw"] for k, v in EXIT.items()}
 ALLOW_SHORT = False                                       # 숏(공매도) 추천 제외 — 롱(매수)만
 MIN_NET_RR = 1.0                                          # 수수료 뺀 손익비 최소값
 # ✅ 확실 조건 (롱만)
 SURE_RULE = {"crypto": {"text": "거래량 평소의 5배 이상 + 시장 순풍 + VWAP 상승 중", "win": 0.64, "avg_r": 0.252, "n": 50},
-             "us": {"text": "거래량 평소의 2배 이상 + 시장 순풍 + 일봉 상승 추세 + 전일 종가 위", "win": 0.741, "avg_r": 0.515, "n": 58},
+             "us": {"text": "갭앤고 셋업 + 거래량 평소의 2배 이상 + 일봉 상승 추세 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내)",
+                    "win": 0.711, "avg_r": 0.344, "n": 45},
              "kr": {"text": "거래량 평소의 4배 이상 + 시장 순풍 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내)", "win": 0.585, "avg_r": 0.235, "n": 41}}
 
 
@@ -1625,8 +1626,9 @@ def hold_text(market: str) -> str:
 
 
 def is_sure(market: str, side: str, rvol: float | None, bias: str | None, vw_slope: float | None, status: str,
-            ext: float | None = None, trend: float | None = None, chg: float | None = None, net_rr: float | None = None) -> bool:
-    """ext = |현재가 − VWAP| ÷ 5분 ATR · trend = 전일 종가 > 20일 평균(1/0) · chg = 진입가 ÷ 전일 종가 − 1 · net_rr = 수수료 뺀 손익비."""
+            ext: float | None = None, trend: float | None = None, chg: float | None = None, net_rr: float | None = None,
+            setup: str | None = None) -> bool:
+    """setup = 셋업 이름(setup_key) · ext = |현재가 − VWAP| ÷ 5분 ATR · trend = 전일 종가 > 20일 평균(1/0) · chg = 진입가 ÷ 전일 종가 − 1 · net_rr = 수수료 뺀 손익비."""
     if status not in ("go", "wait") or not SURE_RULE.get(market) or side != "long":
         return False
     if net_rr is not None and net_rr < MIN_NET_RR:
@@ -1635,7 +1637,7 @@ def is_sure(market: str, side: str, rvol: float | None, bias: str | None, vw_slo
     if market == "crypto":
         return rv >= 5 and bias == "tail" and (vw_slope or 0) > 0
     if market == "us":
-        return rv >= 2 and bias == "tail" and trend == 1 and chg is not None and chg > 0
+        return (rv >= 2 and setup_key(setup) == "갭앤고 (Gap & Go)" and trend == 1 and ext is not None and ext <= 1.5)
     if market == "kr":
         return rv >= 4 and bias == "tail" and ext is not None and ext <= 1.5
     return False
@@ -2139,7 +2141,7 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
         best["chg"] = best["entry"] / pc - 1 if pc else None
         best["net_rr"] = net_rr(market, best["entry"], best["t1"], best["stop"])
         best["sure"] = is_sure(market, best["side"], rvol, bias, vw_slope, best["status"], best["ext"], best["trend"], best["chg"],
-                               best["net_rr"])
+                               best["net_rr"], best.get("setup"))
         best["vw_slope"], best["bias"] = vw_slope, bias
         best.update(ticker=ticker, name=name, market=market, price=price, chg=chg, rvol=rvol, vwap=vw, atr5=atr5, hod=hod, lod=lod,
                     value=val, gap=gap, live=live, n_setups=len(out), bar_time=str(reg.index[-1]),
