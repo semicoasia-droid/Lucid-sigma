@@ -1600,6 +1600,7 @@ COST_PCT = {"kr": 0.25, "us": 0.05, "crypto": 0.15}      # 왕복 비용 가정 
 MAX_COST_R = 0.2                                          # 비용이 손절폭(1R)의 20% 를 넘으면 거래하지 않음
 # 청산 규칙 (4주 1분봉 재현에서 가장 손실이 작았던 구조): 셋업 기준폭(R0)만큼 오르면 전량 익절, 손절은 R0 의 몇 배로 넓게, 시간 손절 없음(최대 2시간)
 STOP_MULT = {"kr": 1.5, "us": 1.75, "crypto": 1.75}
+ALLOW_SHORT = False                                       # 숏(공매도) 추천 제외 — 롱(매수)만
 # ✅ 확실 조건 — 4주 1분봉 재현에서 앞·뒤 두 구간 모두 기대값이 + 였고 비슷한 조건으로 바꿔도 결과가 유지된 것만.
 #   코인: 시장(BTC) 순풍 + RVOL 3배↑  → 승률 77% · +0.14R / 미국: RVOL 3배↑ + VWAP 상승 중 → 승률 59% · +0.05R
 #   한국: 두 구간 모두 + 인 조건을 찾지 못함 → 확실 추천 없음
@@ -1830,7 +1831,7 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
         pdl = float(dd["low"].iloc[-1]) if len(dd) else None
         atr_d = atr(dd) if len(dd) else None
         piv = pivots(pdh, pdl, pc)["classic"] if (pc and pdh and pdl) else {}
-        allow_short = market in ("us", "crypto")
+        allow_short = ALLOW_SHORT and market in ("us", "crypto")
         max_risk = {"kr": 4.0, "us": 4.0, "crypto": 3.0}.get(market, 4.0)
 
         # ── 프리마켓 전용 (미국 개장 전): 갭 종목의 개장 후 계획
@@ -2400,6 +2401,17 @@ def backtest_stats() -> dict:
         import json as _js
         from pathlib import Path as _P
         p = _P(__file__).resolve().parent.parent / "data" / "dt_backtest.json"
+        return _js.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def backtest_long() -> dict:
+    """긴 기간 재현 결과 (코인 1년 실제 1분봉 · 한국/미국 60일 5분봉 근사) — data/dt_backtest_long.json."""
+    try:
+        import json as _js
+        from pathlib import Path as _P
+        p = _P(__file__).resolve().parent.parent / "data" / "dt_backtest_long.json"
         return _js.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
     except Exception:  # noqa: BLE001
         return {}

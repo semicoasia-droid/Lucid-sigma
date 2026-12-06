@@ -1,0 +1,160 @@
+"""단타 긴 기간 성적 — 최근 1년 재현 기록을 매일 이어 붙여 승률을 매일 갱신한다.
+
+data/dt_trades_long.json.gz : 재현 거래 기록 (시장별, 최근 365일만 유지)
+data/dt_backtest_long.json  : 성적표가 읽는 요약 (롱만 · 현재 ✅ 확실 조건을 기록된 RVOL·시장 방향·VWAP 기울기로 다시 판정)
+
+매일(GitHub Actions dt-daily): 최근 3일을 실제 1분봉으로 다시 재현해 그 날짜들을 교체 → 365일 넘는 기록은 버림 → 요약 갱신.
+  코인: 바이낸스 1분봉 / 한국·미국: Yahoo 1분봉. 처음 시드는 코인 1년(1분봉) · 한국/미국 60일(5분봉 근사) — 매일 실제 1분봉으로 바뀌어 간다.
+
+python -m bottomfinder.dt_long update [--days 3]
+python -m bottomfinder.dt_long seed <market> <trades.pkl> <src>    (src: 1m | 5m)
+python -m bottomfinder.dt_long summary
+"""
+from __future__ import annotations
+
+import gzip
+import json
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from . import daytrade_data as DT
+from . import daytrade_track as TR
+
+ROOT = Path(__file__).resolve().parent.parent / "data"
+TRADES = ROOT / "dt_trades_long.json.gz"
+SUMMARY = ROOT / "dt_backtest_long.json"
+KEEP_DAYS = 365
+KEEP_FIELDS = ("date", "ts", "ticker", "market", "setup_key", "side", "grade", "score", "status_at_log", "rr", "risk_pct", "rvol",
+               "bias", "vw_slope", "outcome", "triggered", "r_multiple", "src")
+
+
+def load() -> dict[str, list[dict]]:
+    if not TRADES.exists():
+        return {}
+    return json.loads(gzip.decompress(TRADES.read_bytes()).decode("utf-8"))
+
+
+def save(data: dict[str, list[dict]]):
+    ROOT.mkdir(exist_ok=True)
+    TRADES.write_bytes(gzip.compress(json.dumps(data, ensure_ascii=False, separators=(",", ":"), default=str).encode("utf-8")))
+
+
+def _clean(t: dict, src: str) -> dict:
+    x = {k: t.get(k) for k in KEEP_FIELDS}
+    x["src"] = t.get("src") or src
+    for k in ("rvol", "vw_slope", "r_multiple", "score", "rr", "risk_pct"):
+        if x.get(k) is not None:
+            try:
+                x[k] = round(float(x[k]), 4)
+            except (TypeError, ValueError):
+                x[k] = None
+    return x
+
+
+def merge(data: dict, market: str, new: list[dict], src: str) -> dict:
+    """new 에 들어 있는 날짜는 통째로 교체 (다시 재현한 값이 우선) · 365일 넘은 기록 삭제."""
+    days = {t["date"] for t in new}
+    old = [t for t in data.get(market, []) if t["date"] not in days]
+    allt = sorted(old + [_clean(t, src) for t in new], key=lambda t: (t["date"], str(t.get("ts"))))
+    cut = str((datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)).date())
+    data[market] = [t for t in allt if t["date"] >= cut]
+    return data
+
+
+def sure_now(t: dict) -> bool:
+    """지금의 ✅ 확실 조건으로 다시 판정 (조건을 바꾸면 과거 기록에도 바로 반영)."""
+    return t.get("side", "long") == "long" and DT.is_sure(t.get("market"), "long", t.get("rvol"), t.get("bias"), t.get("vw_slope"),
+                                                          t.get("status_at_log") or "go")
+
+
+def _periods(trades: list[dict], n: int = 4) -> list[dict]:
+    dates = sorted({t["date"] for t in trades})
+    if len(dates) < n:
+        return []
+    out = []
+    for k in range(n):
+        ds = dates[k * len(dates) // n:(k + 1) * len(dates) // n]
+        if not ds:
+            continue
+        s = TR.stats([t for t in trades if ds[0] <= t["date"] <= ds[-1]])
+        out.append({"from": ds[0], "to": ds[-1], **s})
+    return out
+
+
+def summarize(data: dict | None = None) -> dict:
+    data = load() if data is None else data
+    res = {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "markets": {}}
+    for mk, trades in data.items():
+        lt = [t for t in trades if t.get("side", "long") == "long"]
+        if not lt:
+            continue
+        dates = sorted({t["date"] for t in lt})
+        split = dates[int(len(dates) * 2 / 3)] if len(dates) >= 3 else None
+        sure = [t for t in lt if sure_now(t)]
+        n_days = len(dates)
+        span = (datetime.fromisoformat(dates[-1]) - datetime.fromisoformat(dates[0])).days + 1
+        src5 = sum(t.get("src") == "5m" for t in lt)
+        period = "과거 1년" if span >= 330 else f"과거 {round(span / 30)}개월" if span >= 60 else f"과거 {span}일"
+        per = _periods(sure)
+        ok = sum((p.get("avg_r") or 0) > 0 for p in per if p.get("n"))
+        note = (f"{dates[0]} ~ {dates[-1]} · {n_days}거래일" + (f" · 기간을 4등분하면 {ok}/{len(per)}구간 수익" if per else "")
+                + (f" · 일부({src5 / len(lt) * 100:.0f}%)는 5분봉 근사 — 매일 실제 1분봉으로 교체 중" if src5 else ""))
+        res["markets"][mk] = {"period": period, "days": [dates[0], dates[-1]], "n_days": n_days, "split": split, "note": note,
+                              "overall": TR._group(lt, split), "sure": TR._group(sure, split), "sure_periods": per}  # noqa: SLF001
+    SUMMARY.write_text(json.dumps(res, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    return res
+
+
+def _fetch_recent(mk: str, days: int) -> tuple[list, dict]:
+    uni = TR._universe(mk) if mk == "crypto" else [(t, t) for t in (TR.KR_FALLBACK if mk == "kr" else TR.US_BT)]  # noqa: SLF001
+    need = uni + [p for p in TR.PROXY[mk] if p[0] not in {u[0] for u in uni}]
+    with ThreadPoolExecutor(8) as ex:
+        got = dict(zip([u[0] for u in need], ex.map(lambda u: TR._fetch(mk, u[0], days), need)))  # noqa: SLF001
+    return uni, got
+
+
+def update(days: int = 3, markets=("kr", "us", "crypto"), log=print) -> dict:
+    data = load()
+    for mk in markets:
+        t0 = time.time()
+        uni, got = _fetch_recent(mk, days + 1)
+        px = TR._proxy_frame(mk, got)  # noqa: SLF001
+        args = [(mk, t, n, got.get(t) or {}, px) for t, n in uni if (got.get(t) or {}).get("m1") is not None]
+        new = []
+        with ProcessPoolExecutor(4) as ex:
+            for r in ex.map(TR._replay_one, args):  # noqa: SLF001
+                new += r
+        cut = str((datetime.now(timezone.utc) - timedelta(days=days)).date())
+        new = [t for t in new if t["date"] >= cut]       # 앞쪽 날은 RVOL·일봉 준비가 덜 돼 버림
+        data = merge(data, mk, new, "1m")
+        log(f"{mk}: 최근 {days}일 {len(new)}건 갱신 · 보관 {len(data[mk])}건 · {time.time() - t0:.0f}s")
+    save(data)
+    return summarize(data)
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    cmd = argv[0] if argv else "summary"
+    if cmd == "update":
+        days = int(argv[argv.index("--days") + 1]) if "--days" in argv else 3
+        update(days)
+    elif cmd == "seed":
+        import pickle
+        mk, path, src = argv[1], argv[2], argv[3]
+        data = merge(load(), mk, pickle.loads(Path(path).read_bytes()), src)
+        save(data)
+        summarize(data)
+        print(mk, len(data[mk]))
+    else:
+        s = summarize()
+        for mk, m in s["markets"].items():
+            a, b = m["sure"]["all"], m["overall"]["all"]
+            print(mk, m["period"], "| 확실", a.get("n"), a.get("win"), a.get("avg_r"), "| 전체(롱)", b.get("n"), b.get("win"), b.get("avg_r"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

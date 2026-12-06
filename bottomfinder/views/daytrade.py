@@ -1626,16 +1626,14 @@ def picks_body(market: str, paused: bool, every: int | None):
                     unsafe_allow_html=True)
 
     rule = DT.SURE_RULE.get(market)
-    n_sure = sum(bool(p.get("sure")) for p in picks)
-    show_all = st.toggle(f"검증 안 된 후보도 보기 ({len(picks) - n_sure}개 · 참고용)", key=f"dt_all_{market}",
-                         help="끄면 과거 검증을 통과한 ✅ 확실 종목만 보입니다")
+    show_all = False   # 확실 종목만 (검증 안 된 후보는 표시하지 않음)
     if rule:
         st.markdown(f"<div class='pk-banner info'>✅ <b>확실 조건</b>: {esc(rule['text'])} — 과거 4주 재현에서 이 조건만 따랐을 때 "
                     f"승률 {rule['win'] * 100:.0f}% · 1회 평균 {rule['avg_r']:+.2f}R ({rule['n']}회, 수수료 포함). 미래 수익을 보장하지는 않습니다.</div>",
                     unsafe_allow_html=True)
     else:
         st.markdown("<div class='pk-banner warn'>🇰🇷 한국은 과거 검증에서 <b>꾸준히 수익이 난 조건을 찾지 못해</b> ✅ 확실 추천을 내지 않습니다. "
-                    "아래 토글로 참고용 후보만 볼 수 있습니다.</div>", unsafe_allow_html=True)
+                    "</div>", unsafe_allow_html=True)
     if not show_all:
         picks = [p for p in picks if p.get("sure")]
 
@@ -1960,19 +1958,23 @@ def scorecard_body():
     st.markdown("<div class='dt-sec'>✅ 확실 추천만 따랐다면? <span class='src'>초록 = 벌었음 · 빨강 = 잃었음 · 수수료 포함</span></div>",
                 unsafe_allow_html=True)
     mks = (DT.backtest_stats().get("markets") or {})
+    lmk = (DT.backtest_long().get("markets") or {})   # 긴 기간(코인 1년 · 한국/미국 60일) 결과가 있으면 그것을 우선
     cards = []
     for mk in ("crypto", "us", "kr"):
         rule = DT.SURE_RULE.get(mk)
         nm = PICK_MARKETS.get(mk, mk)
         if not rule:
-            cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · 과거 4주</span></div><div class='v' style='font-size:15px'>확실 추천 없음</div>"
+            cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · {(lmk.get(mk) or {}).get('period') or '과거 4주'}</span></div><div class='v' style='font-size:15px'>확실 추천 없음</div>"
                          f"<div class='sub'>꾸준히 수익 난 조건을 못 찾아 추천하지 않습니다</div></div>")
             continue
-        sg = ((mks.get(mk) or {}).get("sure") or {})
+        lm = lmk.get(mk) or {}
+        sg = (lm.get("sure") or (mks.get(mk) or {}).get("sure") or {})
         a = sg.get("all") or {"n": rule["n"], "win": rule["win"], "avg_r": rule["avg_r"]}
+        period = lm.get("period") or "과거 4주"
         i_, o_ = (sg.get("is") or {}).get("avg_r"), (sg.get("oos") or {}).get("avg_r")
         both = "" if i_ is None or o_ is None else ("앞·뒤 구간 모두 수익 ✔" if i_ > 0 and o_ > 0 else "구간별로 엇갈림 ⚠️")
-        cards.append(_sure_card(f"{nm} · 과거 4주", a, f"조건: {esc(rule['text'])}" + (f"<br>{both}" if both else "")))
+        cards.append(_sure_card(f"{nm} · {period}", a, f"조건: {esc(rule['text'])}" + (f"<br>{both}" if both else "")
+                                + (f"<br>{esc(lm['note'])}" if lm.get("note") else "")))
     TR.resolve_async()
     s = TR.live_summary()
     cards.append(_sure_card("📒 실제 확실 추천 기록", s.get("sure") or {}, "배포 이후 앱이 낸 ✅ 추천의 실제 결과"))
