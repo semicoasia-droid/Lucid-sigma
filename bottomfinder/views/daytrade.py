@@ -274,6 +274,7 @@ function lab(t) { const d = new Date(t * 1000), z = n => String(n).padStart(2, '
   return `${z(d.getUTCMonth() + 1)}/${z(d.getUTCDate())} ${z(d.getUTCHours())}:${z(d.getUTCMinutes())}`; }
 function fmtV(v) { if (v == null) return '-'; if (v === 0) return '0'; const a = Math.abs(v); return a >= 1e8 ? (v / 1e8).toFixed(2) + '억' : a >= 1e4 ? (v / 1e4).toFixed(1) + '만' : v.toFixed(a >= 100 ? 0 : 3); }
 
+/*__AXIS_JS__*/
 function draw(root) {
   const D = root.__d, L = window.LightweightCharts;
   const el = root.querySelector('.dtc-chart'), lg = root.querySelector('.dtc-legend');
@@ -315,17 +316,9 @@ function draw(root) {
       else { q.VZ = 1; q.VOFF = 0; if (z === 'fit') q.chart.timeScale().fitContent(); }
       applyVZ();
     });
-    // 휴대폰: 두 손가락을 위아래로 벌리거나 오므리면 세로 확대·축소 (좌우로 벌리면 기존처럼 시간 확대·축소)
-    if (!el.__lsPinch) {
-      el.__lsPinch = true; let TZ = null;
-      el.addEventListener('touchstart', e => { if (e.touches.length !== 2) return; const [a, b] = e.touches;
-        const dy = Math.abs(a.clientY - b.clientY) + 1, dx = Math.abs(a.clientX - b.clientX) + 1, q = root.__s;
-        TZ = { dy, vz: q.VZ, vert: dy > dx * 1.2 }; if (TZ.vert) q.chart.applyOptions({ handleScale: { pinch: false } }); }, { passive: true });
-      el.addEventListener('touchmove', e => { if (!TZ || !TZ.vert || e.touches.length !== 2) return; const [a, b] = e.touches, q = root.__s;
-        q.VZ = Math.max(0.25, Math.min(3, TZ.vz * TZ.dy / (Math.abs(a.clientY - b.clientY) + 1)));
-        q.chart.priceScale('right').applyOptions({ autoScale: true }); }, { passive: true });
-      el.addEventListener('touchend', () => { if (TZ && TZ.vert) root.__s.chart.applyOptions({ handleScale: { pinch: true } }); TZ = null; }, { passive: true });
-    }
+    // 휴대폰 (TradingView 방식): 두 손가락 = 가로 확대·축소만 · 가격 숫자 칸을 한 손가락으로 위아래로 끌기 = 세로 확대·축소 · 두 번 톡톡 = 자동
+    lsAxisTouch(el, () => root.__s.chart, () => root.__s.VZ, v => { const q = root.__s;
+      if (v == null) { q.VZ = 1; q.VOFF = 0; } else q.VZ = v; q.chart.priceScale('right').applyOptions({ autoScale: true }); });
   }
   const t = D.t, n = t.length;
   const dimU = 'rgba(239,83,80,.42)', dimD = 'rgba(91,156,255,.42)';
@@ -371,6 +364,8 @@ function legend(root) {
 }
 """
 
+from ..axistouch import AXIS_JS as _AXIS_JS  # noqa: E402
+_CHART_JS = _CHART_JS.replace("/*__AXIS_JS__*/", _AXIS_JS)
 _chart = st.components.v2.component("dt_chart", css=_CHART_CSS, js=_CHART_JS, isolate_styles=False)
 
 # 휴대폰: 카드에서 '차트 · 매매 계획 보기'를 누르면 그 카드 아래에 펼쳐진 차트 머리로 화면을 옮긴다

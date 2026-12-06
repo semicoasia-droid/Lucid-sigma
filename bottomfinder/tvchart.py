@@ -169,6 +169,7 @@ function midHL(n) { return C.map((_, i) => { if (i < n - 1) return null; let hh 
 function shift(a, k) { const o = new Array(a.length).fill(null); for (let i = 0; i + k < a.length; i++) o[i + k] = a[i]; return o; }
 const ser = a => a.map((v, i) => v == null || !isFinite(v) ? {time: D.t[i]} : {time: D.t[i], value: v});
 
+/*__AXIS_JS__*/
 // ---------- 메인 차트 ----------
 const base = {
   layout: {background: {type: 'solid', color: '#131722'}, textColor: '#9AA0B4', fontSize: MOBILE ? 10 : 11},
@@ -193,7 +194,7 @@ function axisTouch(chart, el) {
   });
   hook(); setTimeout(hook, 300);
 }
-axisTouch(main, mainEl);
+// (메인 차트의 가격 숫자 칸 조작은 아래 lsAxisTouch 가 맡는다)
 const pf = {type: 'price', precision: D.nd, minMove: Math.pow(10, -D.nd)};
 const candle = main.addCandlestickSeries({upColor: '#ef5350', downColor: '#2962ff', borderVisible: false, wickUpColor: '#ef5350', wickDownColor: '#2962ff', priceFormat: pf});
 const CANDLES = D.t.map((t, i) => ({time: t, open: O[i], high: H[i], low: L[i], close: C[i]}));
@@ -212,14 +213,8 @@ candle.applyOptions({autoscaleInfoProvider: orig => { const r = orig(); if (!r |
 function applyVZ() { main.priceScale('right').applyOptions({autoScale: true}); const b = document.getElementById('bVZ'); if (b) b.textContent = vzOn() ? `↕ 원래대로 (${(1 / VZ).toFixed(1)}배)` : '↕ 자동'; }
 function vzoom(f) { VZ = Math.max(0.25, Math.min(3, VZ * f)); applyVZ(); }
 function vpan(d) { VOFF += d * VZ; applyVZ(); }
-// 휴대폰: 두 손가락을 '위아래로' 벌리거나 오므리면 세로 확대·축소 (좌우로 벌리면 기존처럼 가로 확대·축소)
-let TZ = null;
-mainEl.addEventListener('touchstart', e => { if (e.touches.length !== 2) return; const [a, b] = e.touches;
-  const dy = Math.abs(a.clientY - b.clientY) + 1, dx = Math.abs(a.clientX - b.clientX) + 1;
-  TZ = {dy, vz: VZ, vert: dy > dx * 1.2}; if (TZ.vert) main.applyOptions({handleScale: {pinch: false}}); }, {passive: true});
-mainEl.addEventListener('touchmove', e => { if (!TZ || !TZ.vert || e.touches.length !== 2) return; const [a, b] = e.touches;
-  const dy = Math.abs(a.clientY - b.clientY) + 1; VZ = Math.max(0.25, Math.min(3, TZ.vz * TZ.dy / dy)); applyVZ(); }, {passive: true});
-mainEl.addEventListener('touchend', () => { if (TZ && TZ.vert) main.applyOptions({handleScale: {pinch: true}}); TZ = null; }, {passive: true});
+// 휴대폰 (TradingView 방식): 두 손가락 = 가로 확대·축소만 · 가격 숫자 칸을 한 손가락으로 위아래로 끌기 = 세로 확대·축소 · 두 번 톡톡 = 자동
+lsAxisTouch(mainEl, () => main, () => VZ, v => { if (v == null) { VZ = 1; VOFF = 0; } else VZ = v; applyVZ(); });
 const vol = main.addHistogramSeries({priceFormat: {type: 'volume'}, priceScaleId: 'vol', lastValueVisible: false, priceLineVisible: false});
 main.priceScale('vol').applyOptions({scaleMargins: {top: 0.84, bottom: 0}});
 vol.setData(D.t.map((t, i) => ({time: t, value: V[i] || 0, color: C[i] >= O[i] ? 'rgba(239,83,80,.4)' : 'rgba(41,98,255,.4)'})));
@@ -571,3 +566,6 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') setDrawMode(
   window.addEventListener('mouseup', () => d = false);
   el.addEventListener('mousemove', e => { if (d) el.scrollLeft = s0 - (e.pageX - x0); }); });
 </script></body></html>"""
+
+from .axistouch import AXIS_JS as _AXIS_JS  # noqa: E402
+_HTML = _HTML.replace("/*__AXIS_JS__*/", _AXIS_JS)

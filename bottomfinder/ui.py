@@ -319,6 +319,48 @@ def star_channel(key: str = "bf_star") -> dict | None:
     return d if d and d.get("t") else None
 
 
+# 1-5. 뒤로가기 = 이전 메뉴 — 메뉴를 바꿀 때마다 브라우저 방문 기록에 한 칸을 남기고,
+#      휴대폰 뒤로가기(앱 포함)로 그 칸을 되돌리면 그때의 메뉴로 돌아간다. 기록 맨 처음에서 뒤로가기하면 앱이 닫힌다.
+_HIST_JS = r"""
+export default function (component) {
+  const { data, setTriggerValue } = component;
+  window.__bfHistSet = setTriggerValue;
+  const page = data.page || '';
+  if (!window.__bfHistOn) {
+    window.__bfHistOn = true;
+    window.addEventListener('popstate', e => {
+      const p = e.state && e.state.bfPage;
+      if (!p || p === window.__bfCur) return;
+      window.__bfPop = p;
+      window.__bfHistSet('back', JSON.stringify({ p, ts: Date.now() }));
+    });
+  }
+  if (!page || page === window.__bfCur) return;
+  try {
+    if (window.__bfCur === undefined) history.replaceState({ ...(history.state || {}), bfPage: page }, '');
+    else if (window.__bfPop === page) { /* 뒤로가기로 온 메뉴 — 기록을 더 쌓지 않는다 */ }
+    else history.pushState({ bfPage: page }, '');
+  } catch (e) {}
+  window.__bfPop = null;
+  window.__bfCur = page;
+}
+"""
+_hist = st.components.v2.component("bf_hist", js=_HIST_JS)
+
+
+def history_channel(page: str, key: str = "bf_hist") -> str | None:
+    """지금 메뉴를 브라우저 방문 기록에 남긴다. 뒤로가기를 눌렀으면 돌아갈 메뉴 이름을 돌려준다."""
+    import json
+    with _hidden(key):
+        res = _hist(key=key, data={"page": page}, on_back_change=lambda: None)
+    v = getattr(res, "back", None)
+    try:
+        d = json.loads(v) if v else None
+    except Exception:
+        d = None
+    return d.get("p") if d and d.get("p") else None
+
+
 def nav_channel(key: str = "bf_nav"):
     """반환값 .pick = '티커|시각' (검색창에서 종목을 골랐을 때)."""
     with _hidden(key):

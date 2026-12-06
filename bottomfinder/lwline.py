@@ -214,6 +214,7 @@ const ch = LC.createChart(el, {
   autoSize: true, localization: {locale: 'ko-KR', dateFormat: 'yyyy-MM-dd'},
 });
 
+/*__AXIS_JS__*/
 // ---------- 세로 확대 (가격축 범위를 직접 계산: 보이는 구간 · 같은 축의 모든 선 · 가까운 기준선) ----------
 let VZ = 1, VOFF = 0;
 const vzOn = () => VZ !== 1 || VOFF !== 0;
@@ -309,14 +310,8 @@ const vzb = mk('↕ 자동', () => { VZ = 1; VOFF = 0; applyVZ(); }); vzb.title 
 sep();
 mk('⤢', () => { VZ = 1; VOFF = 0; applyVZ(); ch.timeScale().fitContent(); RB.forEach(x => x.classList.toggle('on', x.dataset.d === '0')); }).title = '전체 맞춤';
 
-// 휴대폰: 두 손가락을 '위아래로' 벌리거나 오므리면 세로 확대·축소 (좌우로 벌리면 시간 확대·축소)
-let TZ = null;
-el.addEventListener('touchstart', e => { if (e.touches.length !== 2) return; const [a, b] = e.touches;
-  const dy = Math.abs(a.clientY - b.clientY) + 1, dx = Math.abs(a.clientX - b.clientX) + 1;
-  TZ = {dy, vz: VZ, vert: dy > dx * 1.2}; if (TZ.vert) ch.applyOptions({handleScale: {pinch: false}}); }, {passive: true});
-el.addEventListener('touchmove', e => { if (!TZ || !TZ.vert || e.touches.length !== 2) return; const [a, b] = e.touches;
-  const dy = Math.abs(a.clientY - b.clientY) + 1; VZ = Math.max(0.25, Math.min(3, TZ.vz * TZ.dy / dy)); applyVZ(); }, {passive: true});
-el.addEventListener('touchend', () => { if (TZ && TZ.vert) ch.applyOptions({handleScale: {pinch: true}}); TZ = null; }, {passive: true});
+// 휴대폰 (TradingView 방식): 두 손가락 = 가로 확대·축소만 · 가격 숫자 칸을 한 손가락으로 위아래로 끌기 = 세로 확대·축소 · 두 번 톡톡 = 자동
+lsAxisTouch(el, () => ch, () => VZ, v => { if (v == null) { VZ = 1; VOFF = 0; } else VZ = v; applyVZ(); });
 // 버튼 줄도 마우스로 끌어서 가로 이동
 { let d = false, x0 = 0, s0 = 0; bar.addEventListener('mousedown', e => { d = true; x0 = e.pageX; s0 = bar.scrollLeft; });
   window.addEventListener('mouseup', () => d = false); bar.addEventListener('mousemove', e => { if (d) bar.scrollLeft = s0 - (e.pageX - x0); }); }
@@ -327,3 +322,6 @@ range(d0);
 const rb = RB.find(b => +b.dataset.d === d0) || (d0 ? null : RB.find(b => b.dataset.d === '0')); if (rb) rb.classList.add('on');
 })();
 </script></body></html>"""
+
+from .axistouch import AXIS_JS as _AXIS_JS  # noqa: E402
+_HTML = _HTML.replace("/*__AXIS_JS__*/", _AXIS_JS)

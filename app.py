@@ -1688,6 +1688,11 @@ if not st.session_state.get("_prefs_loaded"):   # 계정별 설정 (시작 화�
         if _s.get(_k):
             st.session_state[_k] = _s[_k]
 
+_back = UI.history_channel(st.session_state.get("page", ""))   # 휴대폰 뒤로가기 = 이전 메뉴
+if _back and _back in PAGES and _back != st.session_state.get("page"):
+    st.session_state["page"] = _back
+    st.rerun()
+
 if "_apply_live" in st.session_state:   # 설정 화면에서 저장한 실시간 주기를 사이드바를 그리기 전에 반영
     st.session_state["live_px_sec"], st.session_state["live_calc_min"] = st.session_state.pop("_apply_live")
 
