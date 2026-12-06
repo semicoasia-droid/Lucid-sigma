@@ -114,3 +114,14 @@ def _link_section():
         if st.button("새로 시작", key="link_reset", disabled=not sure):
             st.session_state["_link_msg"] = ("✅ 이 기기를 새로 시작했습니다 (빈 관심종목).", time.time())
             _switch_device(uuid.uuid4().hex)
+
+    with st.expander("🔧 저장 상태 확인"):
+        u = W.current_user()
+        kind = {"supabase": "Supabase(클라우드 DB)", "userfile": "서버 파일", "file": "이 PC 파일"}.get(W.backend(), W.backend())
+        try:
+            n_saved = len([d for d in W._read(u) if d.get("ticker")])  # noqa: SLF001 — 캐시를 거치지 않고 저장소에서 바로 읽기
+            err = ""
+        except Exception as e:  # noqa: BLE001
+            n_saved, err = -1, f"{type(e).__name__}: {str(e)[:160]}"
+        st.caption(f"기기 ID: {u.split(':', 1)[-1][:8]}… · 저장 방식: {kind} · 화면의 관심종목 {len(W.load())}개 · 저장소에서 읽은 관심종목 "
+                   f"{n_saved if n_saved >= 0 else '읽기 실패'}개" + (f" · {err}" if err else ""))
