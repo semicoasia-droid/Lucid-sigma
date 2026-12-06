@@ -883,7 +883,8 @@ def orderflow_us(info: dict, d: dict, age: dict):
 # 실시간 본문 (fragment)
 # ---------------------------------------------------------------------------
 
-def live_body(sym: str, paused: bool, every: int):
+def live_body(sym: str, paused: bool, every: int, compact: bool = False):
+    """compact=True: 종목 분석 탭용 — 이미 분석 화면에 있는 현재가 헤더·차트는 빼고 장중에만 필요한 것(핵심 가격대·호가·체결)만."""
     info = DT.resolve(sym)
     mk = info["market"]
     d, age = DT.live_bundle(info["ticker"], timeout=4.0)
@@ -908,6 +909,17 @@ def live_body(sym: str, paused: bool, every: int):
                 f"{live_badge(paused, every)}{extra}</div>", unsafe_allow_html=True)
     if not q:
         st.warning("시세를 불러오지 못했습니다 — 잠시 후 자동으로 다시 시도합니다.")
+    elif compact:
+        vw = (lv.get("vwap") or {}).get("vwap") if isinstance(lv, dict) else None
+        pr = q.get("price")
+        bits = []
+        if _ok(pr) and _ok(vw):
+            bits.append(f"VWAP {px(vw)} 대비 <b style='color:{UP if pr >= vw else DOWN}'>{'위' if pr >= vw else '아래'} {(pr / vw - 1) * 100:+.2f}%</b>")
+        rvv = (rv or {}).get("rvol")
+        if _ok(rvv):
+            bits.append(f"거래량 평소의 <b>{rvv:.1f}배</b>")
+        bits.append(f"{esc(q.get('delay') or '')}")
+        st.markdown("<div class='dt-note'>" + " · ".join(bits) + "</div>", unsafe_allow_html=True)
     else:
         try:
             quote_header(info, q, lv, rv, b, d.get("book") if mk == "kr" else None)
@@ -922,7 +934,14 @@ def live_body(sym: str, paused: bool, every: int):
     except Exception as e:  # noqa: BLE001
         st.caption(f"가격대 오류: {e}")
 
-    # 3. 차트
+    # 3. 차트 (분석 화면에는 이미 분봉 차트가 있으므로 compact 에서는 생략)
+    if not compact:
+        _intraday_chart(b, lv, q, info, mk)
+
+    _orderflow(info, d, age, mk)
+
+
+def _intraday_chart(b, lv, q, info, mk):
     sec("📈 장중 차트", (b.get("source") or "") + (" · 시각은 KST" if mk == "crypto" else " · 시각은 거래소 현지"),
         "live" if b.get("delay") == "실시간" else "delay", b.get("delay") or "")
     c1, c2 = st.columns([1, 2.4])
@@ -940,7 +959,9 @@ def live_body(sym: str, paused: bool, every: int):
     except Exception as e:  # noqa: BLE001
         st.caption(f"차트 오류: {e}")
 
-    # 4. 주문 흐름
+
+
+def _orderflow(info, d, age, mk):
     if mk == "crypto":
         sec("🌊 주문 흐름", "바이낸스 공개 REST (실패 시 OKX·바이빗·업비트) · 청산 OKX", "live", "실시간")
         fn = orderflow_crypto
@@ -1231,6 +1252,9 @@ def _cur(mk: str) -> str:
     return "KRW" if mk == "kr" else "USD"
 
 
+SURE_BADGE = "<span class='pk-st go'>✅ 확실</span> "
+
+
 def pick_card(p: dict, rank: int, selected: bool) -> str:
     mk = p["market"]
     cur = _cur(mk)
@@ -1238,8 +1262,9 @@ def pick_card(p: dict, rank: int, selected: bool) -> str:
     stop_pct = f"-{rp:.1f}%" if p.get("side") == "long" else f"+{rp:.1f}%"
     rv = p.get("rvol")
     nums = (f"<div><span>진입</span>{px(p['entry'], cur)}</div><div><span>손절 {stop_pct}</span>{px(p['stop'], cur)}</div>"
-            f"<div><span>1차(1R)</span>{px(p['t1'], cur)}</div><div><span>2차</span>{px(p['t2'], cur)}</div>"
-            f"<div><span>손익비</span>1 : {p['rr']:.1f}</div>")
+            f"<div><span>목표 {'+' if p.get('side') == 'long' else '-'}{abs(p['t1'] / p['entry'] - 1) * 100:.1f}% (전량)</span>{px(p['t1'], cur)}</div>"
+            f"<div><span>최대 보유</span>2시간</div>"
+            f"<div><span>손익비</span>1 : {p['rr']:.2f}</div>")
     why = " · ".join(esc(x) for x in (p.get("reasons") or [])[:3])
     chg = p.get("chg")
     return (f"<div class='pk-card{' sel' if selected else ''}'><div class='pk-top'><span class='rk'>{rank}</span>"
@@ -1247,7 +1272,7 @@ def pick_card(p: dict, rank: int, selected: bool) -> str:
             f"<b style='color:{col(chg)}'>{pct(chg)}</b>{f' · RVOL {rv:.1f}×' if _ok(rv) else ''}</span>"
             f"<span class='sc' style='color:{_grade_color(p['score'])}'>{p['grade']} {p['score']}</span></div>"
             f"{_why_html(p)}"
-            f"<div class='pk-setup'>{esc(p['setup'])} {_status_badge(p)}</div>"
+            f"<div class='pk-setup'>{SURE_BADGE if p.get('sure') else ''}{esc(p['setup'])} {_status_badge(p)}</div>"
             f"<div class='pk-nums'>{nums}</div><div class='pk-cond'>▶ {esc(p['cond'])}</div>"
             f"<div class='pk-why'>{why}</div>{_bt_html(p)}</div>")
 
@@ -1278,11 +1303,10 @@ def plan_box(p: dict) -> str:
         ("진입가", f"<b style='color:{PLAN_COLORS['entry']}'>{px(p['entry'], cur)}</b>"),
         ("손절", f"<b style='color:{PLAN_COLORS['stop']}'>{px(p['stop'], cur)}</b> ({'-' if long else '+'}{p['risk_pct']:.2f}%, 1R = {px(r, cur)}) — "
                 f"{'이 가격 아래로 1분봉 마감하면 즉시 전량 정리' if long else '이 가격 위로 1분봉 마감하면 즉시 정리'}"),
-        ("매도 1차", f"<b style='color:{PLAN_COLORS['t1']}'>{px(p['t1'], cur)}</b> (1R) — 절반 익절, 남은 물량 손절을 진입가(본전)로 이동"),
-        ("매도 2차", f"<b style='color:{PLAN_COLORS['t2']}'>{px(p['t2'], cur)}</b> ({abs(p['t2'] - p['entry']) / r:.1f}R · 다음 저항/지지 또는 2R)" if r else "-"),
-        ("나머지", esc(p.get("trail", ""))),
-        ("시간 손절", esc(p.get("time_stop", ""))),
-        ("손익비 · 점수", f"1 : {p['rr']:.1f} · <b style='color:{_grade_color(p['score'])}'>{p['grade']} {p['score']}점</b>"),
+        ("목표가", f"<b style='color:{PLAN_COLORS['t1']}'>{px(p['t1'], cur)}</b> — 닿으면 <b>전량</b> 매도"),
+        ("청산", esc(p.get("trail", ""))),
+        ("보유 시간", esc(p.get("time_stop", ""))),
+        ("손익비 · 점수", f"1 : {p['rr']:.2f} · <b style='color:{_grade_color(p['score'])}'>{p['grade']} {p['score']}점</b>"),
         ("근거", "<br>".join("• " + esc(x) for x in p.get("reasons") or [])),
     ]
     if p.get("fails"):
@@ -1302,14 +1326,13 @@ def _pick_chart(p: dict | None, ticker: str, mk: str):
     if p and "entry" in p:
         extra = [{"p": p["entry"], "n": "ENTRY", "c": PLAN_COLORS["entry"], "s": 0, "w": 2},
                  {"p": p["stop"], "n": "STOP", "c": PLAN_COLORS["stop"], "s": 0, "w": 2},
-                 {"p": p["t1"], "n": "T1", "c": PLAN_COLORS["t1"], "s": 2, "w": 2},
-                 {"p": p["t2"], "n": "T2", "c": PLAN_COLORS["t2"], "s": 2, "w": 2}]
+                 {"p": p["t1"], "n": "TARGET", "c": PLAN_COLORS["t1"], "s": 2, "w": 2}]
     iv = st.segmented_control("봉", ["1m", "3m", "5m"], default="1m", key="dt_pk_iv", label_visibility="collapsed") or "1m"
     payload = chart_payload(b, lv, iv, {"vwap", "bands", "or", "prev"}, q.get("name") or (p or {}).get("name") or ticker,
                             info["market"], 420, extra)
     if payload:
         _chart(key="dt_pick_chart", data=payload)
-        st.caption(f"{b.get('source', '')} · 초록 ENTRY · 빨강 STOP · 주황 T1/T2 · 노랑 VWAP±σ · 청록 OR 박스 · 회색 전일 고/저/종")
+        st.caption(f"{b.get('source', '')} · 초록 ENTRY · 빨강 STOP · 주황 TARGET(목표) · 노랑 VWAP±σ · 청록 OR 박스 · 회색 전일 고/저/종")
     else:
         st.markdown("<div class='dt-note'>차트 데이터가 없습니다.</div>", unsafe_allow_html=True)
 
@@ -1325,7 +1348,7 @@ def _size_calc(p: dict):
         lc = None
     st.markdown("<div class='dt-sec'>🧮 얼마나 살까?</div>", unsafe_allow_html=True)
     SZ.render(p["entry"], p["stop"], p.get("t1"), p.get("ticker", ""), mk, key=f"dt_sz_{mk}", light_color=lc, editable=False)
-    st.caption("1차 목표에서 절반 매도 → 나머지는 손절가를 매수가로 올려 2차 목표까지.")
+    st.caption("목표가에 닿으면 전량 매도 · 손절가에 닿으면 전량 손절. 손절폭이 넓은 대신 수량이 줄어듭니다.")
 
 
 # ---------------------------------------------------------------------------
@@ -1357,7 +1380,7 @@ def _watch_cb(p: dict, key: str):
     if on:
         items.insert(0, DT.new_watch(p))
         st.toast(f"🔔 {p.get('name') or p['ticker']} 감시 시작 — ENTRY {px(p['entry'], _cur(p['market']))} · "
-                 f"T1 {px(p['t1'], _cur(p['market']))} · T2 {px(p['t2'], _cur(p['market']))} · STOP {px(p['stop'], _cur(p['market']))}")
+                 f"목표 {px(p['t1'], _cur(p['market']))} · STOP {px(p['stop'], _cur(p['market']))}")
     else:
         st.toast(f"{p.get('name') or p['ticker']} 감시 해제")
     if not _watch_save(items[:30]):
@@ -1368,7 +1391,7 @@ def watch_toggle(p: dict, key: str, label: str = "🔔 감시"):
     if "entry" not in p:
         return
     st.session_state[key] = _is_watched(p["ticker"])
-    st.toggle(label, key=key, on_change=_watch_cb, args=(p, key), help="ENTRY·T1·T2 도달, STOP 이탈 시 앱 알림 (+텔레그램 연결 시 텔레그램)")
+    st.toggle(label, key=key, on_change=_watch_cb, args=(p, key), help="ENTRY·목표 도달, STOP 이탈 시 앱 알림 (+텔레그램 연결 시 텔레그램)")
 
 
 def _remove_watch(ticker: str):
@@ -1470,7 +1493,7 @@ def watch_body(paused: bool, every: int | None):
         import streamlit.components.v1 as components
         components.html(_PERM_HTML, height=58)
     if not items:
-        st.markdown("<div class='dt-note'>추천 카드나 계획 패널의 <b>🔔 감시</b> 를 켜면 진입 트리거 · 1차/2차 목표 도달 · 손절선 이탈 때 알려 드립니다. "
+        st.markdown("<div class='dt-note'>추천 카드나 계획 패널의 <b>🔔 감시</b> 를 켜면 진입 트리거 · 목표 도달 · 손절선 이탈 때 알려 드립니다. "
                     "알림은 앱/사이트가 열려 있는 동안 동작합니다(휴대폰은 백그라운드에서 앱이 멈출 수 있음) — 닫혀 있을 때도 받으려면 "
                     "<b>알림 센터</b>에서 텔레그램을 연결하세요.</div>", unsafe_allow_html=True)
         return
@@ -1492,7 +1515,7 @@ def watch_body(paused: bool, every: int | None):
         lv_html = " · ".join(
             f"<span style='color:{PLAN_COLORS[lv]}{';text-decoration:line-through;opacity:.6' if lv in fired else ''}'>"
             f"{lab} {px(x.get(lv), cur)} ({dist(lv)})</span>"
-            for lv, lab in (("entry", "ENTRY"), ("t1", "T1"), ("t2", "T2"), ("stop", "STOP")))
+            for lv, lab in (("entry", "ENTRY"), ("t1", "목표"), ("t2", "T2"), ("stop", "STOP")) if not (lv == "t2" and x.get("t2") == x.get("t1")))
         rows.append((x, f"<div class='pk-card'><div class='pk-top'><span class='nm'>{esc(x.get('name') or x['ticker'])}</span>"
                         f"<span class='tk'>{esc(x['ticker'])} · {esc(x.get('setup', ''))}{' · 숏' if x.get('side') == 'short' else ''}</span>"
                         f"<span class='sc' style='color:{TEXT}'>{px(p, cur) if p else '시세 대기'}</span></div>"
@@ -1551,7 +1574,7 @@ def _pick_detail(sel: str, picks: list, r: dict, mf: dict, market: str):
     ok_plan = p and "entry" in p
     _pick_chart(p if ok_plan else None, sel, market)
     if ok_plan:
-        watch_toggle(p, f"dt_wp_{market}", label="🔔 이 계획 감시 (ENTRY·T1·T2·STOP 알림)")
+        watch_toggle(p, f"dt_wp_{market}", label="🔔 이 계획 감시 (ENTRY·목표·STOP 알림)")
         st.markdown(plan_box(p), unsafe_allow_html=True)
         _size_calc(p)
     else:
@@ -1596,15 +1619,30 @@ def picks_body(market: str, paused: bool, every: int | None):
         st.markdown(f"<div class='pk-banner warn'>{esc(r.get('delay_note'))}</div>", unsafe_allow_html=True)
     else:
         st.markdown(f"<div class='pk-banner info'>데이터: {esc(r.get('delay_note'))}</div>", unsafe_allow_html=True)
-    _bt_market_banner(market)
     if mf:
         chips = "".join(f"<span class='dt-chip' style='color:{UP if i['above'] else DOWN}'>{esc(i['name'])} VWAP "
                         f"{'위' if i['above'] else '아래'} {i['dist_pct']:+.2f}%</span>" for i in mf.get("items", []))
         st.markdown(f"<div class='dt-chips'><span class='dt-chip' style='color:{TEXT}'>🧭 {esc(mf.get('text', ''))}</span>{chips}</div>",
                     unsafe_allow_html=True)
 
+    rule = DT.SURE_RULE.get(market)
+    n_sure = sum(bool(p.get("sure")) for p in picks)
+    show_all = st.toggle(f"검증 안 된 후보도 보기 ({len(picks) - n_sure}개 · 참고용)", key=f"dt_all_{market}",
+                         help="끄면 과거 검증을 통과한 ✅ 확실 종목만 보입니다")
+    if rule:
+        st.markdown(f"<div class='pk-banner info'>✅ <b>확실 조건</b>: {esc(rule['text'])} — 과거 4주 재현에서 이 조건만 따랐을 때 "
+                    f"승률 {rule['win'] * 100:.0f}% · 1회 평균 {rule['avg_r']:+.2f}R ({rule['n']}회, 수수료 포함). 미래 수익을 보장하지는 않습니다.</div>",
+                    unsafe_allow_html=True)
+    else:
+        st.markdown("<div class='pk-banner warn'>🇰🇷 한국은 과거 검증에서 <b>꾸준히 수익이 난 조건을 찾지 못해</b> ✅ 확실 추천을 내지 않습니다. "
+                    "아래 토글로 참고용 후보만 볼 수 있습니다.</div>", unsafe_allow_html=True)
+    if not show_all:
+        picks = [p for p in picks if p.get("sure")]
+
     sel_key = f"dt_pick_{market}"
     tickers = [p["ticker"] for p in picks]
+    if st.session_state.get(sel_key) not in tickers:
+        st.session_state[sel_key] = None
     if st.session_state.get(sel_key) is None and tickers:
         st.session_state[sel_key] = tickers[0]
     sel = st.session_state.get(sel_key)
@@ -1615,9 +1653,12 @@ def picks_body(market: str, paused: bool, every: int | None):
         left, right = st.columns([1.05, 1])
     with left:
         nact = sum(p["status"] in ("go", "wait") for p in picks)
-        st.markdown(f"<div class='dt-sec'>🏆 추천 순위 <span class='src'>지금 행동 가능(🟢·🟡) {nact}개 · 진행 중(🔵) {len(picks) - nact}개 · "
+        st.markdown(f"<div class='dt-sec'>{'🏆 추천 순위' if show_all else '✅ 확실 추천'} <span class='src'>지금 행동 가능(🟢·🟡) {nact}개 · 진행 중(🔵) {len(picks) - nact}개 · "
                     f"카드의 버튼 = 차트·매매 계획 보기</span></div>", unsafe_allow_html=True)
-        if not picks:
+        if not picks and not show_all:
+            st.markdown("<div class='dt-note'>지금은 ✅ 확실 조건을 통과한 종목이 없습니다. <b>억지로 매매하지 않는 것도 규칙입니다.</b> "
+                        "장중에 조건을 만족하는 종목이 나오면 여기에 자동으로 뜹니다.</div>", unsafe_allow_html=True)
+        elif not picks:
             sk = r.get("skipped") or {}
             reason = " · ".join(f"{k} {v}" for k, v in sk.items())
             st.markdown("<div class='dt-note'>지금 조건(RVOL·유동성·VWAP·손절폭·손익비)을 모두 통과한 셋업이 없습니다. "
@@ -1677,7 +1718,7 @@ def picks_body(market: str, paused: bool, every: int | None):
 
 GUIDE = """
 **이 화면이 하는 일** — 스캐너(거래대금·상승률·거래량 급증 상위)에서 후보를 고르고, 각 종목의 **오늘 1분봉**으로 프로 단타 트레이더들이
-쓰는 셋업을 규칙대로 판정해 **진입가 · 손절 · 1차/2차 목표**까지 계산합니다. 사람의 판단을 대신하지 않는 참고용 체크 도구입니다.
+쓰는 셋업을 규칙대로 판정해 **진입가 · 손절 · 목표가**까지 계산합니다. 사람의 판단을 대신하지 않는 참고용 체크 도구입니다.
 
 **상태 배지**
 - 🟢 **지금 진입 가능** — 트리거가 방금 충족됐고 아직 진입가 근처. 진입가 부근에서만 매수.
@@ -1701,8 +1742,8 @@ GUIDE = """
 1. 트리거 조건이 **실제로 충족된 뒤**에만 진입가 근처에서 매수. 조건 전 선취매 금지.
 2. 수량 = (계좌 × 1%) ÷ (진입가 − 손절가). 손절에 걸려도 계좌의 1%만 잃게 — 아래 계산기 사용.
 3. 진입과 동시에 손절 주문(또는 알림)을 걸고, 손절가에 오면 **망설이지 말고** 정리.
-4. **1차 목표(1R)** 에서 절반 익절 → 남은 물량의 손절을 **본전(진입가)** 으로 올림.
-5. 나머지는 **2차 목표** 또는 1분 9EMA·VWAP 이탈 시 정리. 30분 안에 1R 못 가면 시간 손절.
+4. **목표가** 에 닿으면 **전량** 매도 (나눠 팔지 않음). 손절은 셋업 기준폭보다 넓게 잡아 잡음에 덜 털리게 함.
+5. 시간 손절 없음 — 진입 후 2시간이 지나면 남은 물량 정리. ※ 4주 재현에서 가장 손실이 작았던 구조이며, 여전히 수익을 보장하지 않습니다.
 6. 하루 손실 한도(예: 계좌의 3%)에 닿으면 그날은 종료.
 
 **데이터 한계** — 한국·코인은 실시간, 미국은 Yahoo 분봉(지연 가능 — 화면 상단 배너에 측정값 표시)이라 미국 신호는 모니터링용입니다.
@@ -1771,16 +1812,13 @@ def render_picks():
 def render_live(ticker: str):
     """종목 분석 화면의 「📡 실시간 시세」 탭 — 이 종목의 장중 시세·핵심 가격대·분봉 차트·주문 흐름 (N초마다 그 부분만 갱신)."""
     st.markdown(_CSS, unsafe_allow_html=True)
-    s1, s2, s3 = st.columns([1.6, 1.2, 1])
-    every = s1.segmented_control("시세 갱신(초)", REFRESH, default=5, key="dt_every", format_func=lambda x: f"{x}초") or 5
-    s2.segmented_control("시가범위(OR)", [5, 15, 30], default=15, key="dt_or", format_func=lambda x: f"{x}분")
-    paused = s3.toggle("⏸ 일시정지", key="dt_pause")
-    run_live = None if paused else int(every)
+    paused = st.toggle("⏸ 자동 갱신 멈춤", key="dt_pause", help="켜 두면 5초마다 호가·체결·가격대를 새로 받습니다")
+    run_live = None if paused else 5
 
     @st.fragment(run_every=run_live)
     def _live():
         try:
-            live_body(ticker, paused, run_live)
+            live_body(ticker, paused, run_live or 5, compact=True)
         except Exception as e:  # noqa: BLE001
             st.warning(f"실시간 구역 오류: {e}")
 
@@ -1828,7 +1866,7 @@ def _r_col(v):
 
 def _stat_table(rows: list[tuple], split: bool = False) -> str:
     """rows: (라벨, all, is, oos, flag)"""
-    head = ("<tr><th>구분</th><th>체결</th><th>승률</th><th>평균 R</th><th>PF</th><th>T2</th><th>손절</th><th>미체결</th><th>최대낙폭</th>"
+    head = ("<tr><th>구분</th><th>체결</th><th>승률</th><th>평균 R</th><th>PF</th><th>손절</th><th>미체결</th><th>최대낙폭</th>"
             + ("<th>앞 2/3 (IS)</th><th>뒤 1/3 (OOS)</th>" if split else "") + "</tr>")
     body = []
     for lab, a, i_, o_, flag in rows:
@@ -1838,7 +1876,7 @@ def _stat_table(rows: list[tuple], split: bool = False) -> str:
         fl = " ⚠️" if flag else ""
         cells = (f"<td>{esc(lab)}{fl}{small}</td><td>{n}</td><td>{_f_pct(a.get('win'))}</td>"
                  f"<td style='color:{_r_col(a.get('avg_r'))}'><b>{_f_r(a.get('avg_r'))}</b></td><td>{a.get('pf') if a.get('pf') is not None else '-'}</td>"
-                 f"<td>{_f_pct(a.get('t2'))}</td><td>{_f_pct(a.get('stop'))}</td><td>{_f_pct(a.get('nofill'))}</td>"
+                 f"<td>{_f_pct(a.get('stop'))}</td><td>{_f_pct(a.get('nofill'))}</td>"
                  f"<td>{'-' if a.get('maxdd') is None else '-%.1fR' % a['maxdd']}</td>")
         if split:
             for x in (i_ or {}, o_ or {}):
@@ -1851,12 +1889,66 @@ def _stat_table(rows: list[tuple], split: bool = False) -> str:
 def _kpis(a: dict, extra: list[tuple] | None = None) -> str:
     a = a or {}
     items = [("체결 거래", str(a.get("n", 0)), f"신호 {a.get('signals', 0)} · 미체결 {_f_pct(a.get('nofill'))}", TEXT),
-             ("승률 (T1 이상)", _f_pct(a.get("win")), "1차 목표가 손절보다 먼저", TEXT),
-             ("평균 R = 기대값", _f_r(a.get("avg_r")), "1회 거래당 위험 대비 손익 (비용 차감)", _r_col(a.get("avg_r"))),
-             ("손익비 PF", "-" if a.get("pf") is None else f"{a['pf']:.2f}", "총이익 ÷ 총손실", TEXT),
-             ("누적", _f_r(a.get("total_r")), f"최대 낙폭 {'-' if a.get('maxdd') is None else '-%.1fR' % a['maxdd']}", _r_col(a.get("total_r"))),
-             ("T2 도달", _f_pct(a.get("t2")), f"손절 {_f_pct(a.get('stop'))}", TEXT)] + list(extra or [])
+             ("승률", _f_pct(a.get("win")), "목표가에 먼저 닿은 비율", TEXT),
+             ("1회 평균 손익 (R)", _f_r(a.get("avg_r")), "+면 벌고 −면 잃는 구조 (수수료 뺀 값)", _r_col(a.get("avg_r"))),
+             ("PF (번 돈 ÷ 잃은 돈)", "-" if a.get("pf") is None else f"{a['pf']:.2f}", "1보다 크면 이익 · 작으면 손실", TEXT),
+             ("누적 손익 (R)", _f_r(a.get("total_r")), f"가장 많이 빠졌을 때 {'-' if a.get('maxdd') is None else '-%.1fR' % a['maxdd']}", _r_col(a.get("total_r"))),
+             ("손절로 끝난 비율", _f_pct(a.get("stop")), "나머지는 2시간 뒤 정리", TEXT)] + list(extra or [])
     return "<div class='dt-grid'>" + "".join(card(k, v, sub, c) for k, v, sub, c in items) + "</div>"
+
+
+SC_GUIDE = """
+**한 줄 요약** — 맨 위 색깔 박스만 보면 됩니다. **초록 = 따라 했으면 벌었음 · 빨강 = 잃었음.**
+
+**R 이 뭔가요?** 한 번 거래에서 **손절로 잃는 돈을 1R** 로 봅니다. 예) 1번 거래에 1만원까지만 잃기로 정했다면 1R = 1만원.
+- +1R = 1만원 이익 · −1R = 1만원 손실 · **−0.05R = 1번 거래할 때마다 평균 500원씩 손해**
+
+**어떤 숫자가 중요한가요?**
+1. **1회 평균 손익 (R)** — 가장 중요합니다. **+ 면 수익 구조, − 면 손실 구조.** 승률이 높아도 이게 − 면 결국 잃습니다.
+2. **승률** — 목표가에 먼저 닿은 비율. 높다고 무조건 좋은 게 아닙니다 (작게 먹고 크게 잃으면 승률은 높아도 손실).
+3. **PF** — 번 돈 ÷ 잃은 돈. **1.0 넘으면 이익**, 1.0 아래면 손실.
+4. **가장 많이 빠졌을 때** — 연속 손실로 최대 몇 R 까지 잃었는지 (−8R = 1R 이 1만원이면 8만원까지 빠졌던 적 있음).
+
+**두 부분이 있어요**
+- **📒 실시간 추천 기록** — 이 앱이 실제로 낸 추천을 자동 기록해 결과를 매긴 것 (가장 정직한 성적). 쌓이는 데 며칠 걸립니다.
+- **🧪 과거 재현 결과** — 같은 규칙을 지난 4주 1분봉에 그대로 돌려 본 것. **앞 구간**으로 규칙을 정하고 **검증 구간**(뒤 1/3)은 확인용입니다.
+  두 구간 모두 + 여야 믿을 만합니다.
+
+**표의 ⚠️ · "표본 적음"** — ⚠️ = 그 셋업은 과거에 손실 → 추천에서 감점. 30회 미만은 우연일 수 있어 참고만.
+"""
+
+
+def _verdict(a: dict, what: str) -> str:
+    """처음 보는 사람용 한 줄 결론 — 1R = 1만원으로 100번 따라 했다면."""
+    a = a or {}
+    n, r, w = a.get("n") or 0, a.get("avg_r"), a.get("win")
+    if not n or r is None:
+        return ""
+    won = r * 100 * 10000
+    good = r > 0
+    col_, bg = ("#00E676", "#0f2119") if good else ("#FF5252", "#281111")
+    txt = (f"<b>{esc(what)}: {'수익 구조' if good else '손실 구조'}</b> — 1번에 최대 1만원만 잃기로 하고(1R = 1만원) 100번 따라 했다면 "
+           f"<b style='color:{col_}'>{'+' if won >= 0 else '−'}{abs(won):,.0f}원</b> "
+           f"(100번 중 약 {round((w or 0) * 100)}번 이김 · 1번 평균 {'+' if r >= 0 else '−'}{abs(r) * 10000:,.0f}원 · 수수료 포함)")
+    if n < 30:
+        txt += " · <span style='color:#FFD54F'>아직 거래 수가 적어 우연일 수 있음</span>"
+    return f"<div class='pk-banner' style='background:{bg};border:1px solid {col_}55;color:{TEXT}'>{txt}</div>"
+
+
+def _sure_card(label: str, a: dict, sub: str = "") -> str:
+    a = a or {}
+    n, r, w = a.get("n") or 0, a.get("avg_r"), a.get("win")
+    if not n or r is None:
+        return (f"<div class='dt-card'><div class='l'><span>{esc(label)}</span></div><div class='v' style='font-size:15px'>아직 기록 없음</div>"
+                f"<div class='sub'>{sub}</div></div>")
+    good = r > 0
+    c = "#00E676" if good else "#FF5252"
+    won = r * 100 * 10000
+    return (f"<div class='dt-card' style='border-color:{c}55'><div class='l'><span>{esc(label)}</span>"
+            f"<span style='color:{c}'>{'수익' if good else '손실'}</span></div>"
+            f"<div class='v'>승률 {w * 100:.0f}%</div>"
+            f"<div class='sub'>100번 따라 했다면 <b style='color:{c}'>{'+' if won >= 0 else '−'}{abs(won):,.0f}원</b><br>"
+            f"(1번 최대 손실 1만원 기준 · {n}회{' · 표본 적음' if n < 30 else ''}){'<br>' + sub if sub else ''}</div></div>")
 
 
 def scorecard_body():
@@ -1865,14 +1957,42 @@ def scorecard_body():
     except Exception as e:  # noqa: BLE001
         st.warning(f"성적표 모듈 오류: {e}")
         return
+    st.markdown("<div class='dt-sec'>✅ 확실 추천만 따랐다면? <span class='src'>초록 = 벌었음 · 빨강 = 잃었음 · 수수료 포함</span></div>",
+                unsafe_allow_html=True)
+    mks = (DT.backtest_stats().get("markets") or {})
+    cards = []
+    for mk in ("crypto", "us", "kr"):
+        rule = DT.SURE_RULE.get(mk)
+        nm = PICK_MARKETS.get(mk, mk)
+        if not rule:
+            cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · 과거 4주</span></div><div class='v' style='font-size:15px'>확실 추천 없음</div>"
+                         f"<div class='sub'>꾸준히 수익 난 조건을 못 찾아 추천하지 않습니다</div></div>")
+            continue
+        sg = ((mks.get(mk) or {}).get("sure") or {})
+        a = sg.get("all") or {"n": rule["n"], "win": rule["win"], "avg_r": rule["avg_r"]}
+        i_, o_ = (sg.get("is") or {}).get("avg_r"), (sg.get("oos") or {}).get("avg_r")
+        both = "" if i_ is None or o_ is None else ("앞·뒤 구간 모두 수익 ✔" if i_ > 0 and o_ > 0 else "구간별로 엇갈림 ⚠️")
+        cards.append(_sure_card(f"{nm} · 과거 4주", a, f"조건: {esc(rule['text'])}" + (f"<br>{both}" if both else "")))
+    TR.resolve_async()
+    s = TR.live_summary()
+    cards.append(_sure_card("📒 실제 확실 추천 기록", s.get("sure") or {}, "배포 이후 앱이 낸 ✅ 추천의 실제 결과"))
+    st.markdown("<div class='dt-grid'>" + "".join(cards) + "</div>", unsafe_allow_html=True)
+    st.markdown("<div class='dt-note'>규칙: 진입가 터치 시 매수 → <b>목표가 닿으면 전량 매도 · 손절가 닿으면 전량 손절 · 최대 2시간</b>. "
+                "승률 90%처럼 보이게 만들 수는 있지만(목표를 아주 작게) 그러면 결국 손해라서, <b>수익이 남는 구조</b>를 기준으로 골랐습니다. "
+                "과거 성적이 미래 수익을 보장하지 않습니다.</div>", unsafe_allow_html=True)
+    with st.expander("📖 성적표 읽는 법", expanded=False):
+        st.markdown(SC_GUIDE)
+    with st.expander("🔬 자세히 보기 — 전체 추천 · 셋업별 · 등급별 (전문가용)", expanded=False):
+        _scorecard_detail(TR, s)
+
+
+def _scorecard_detail(TR, s: dict):
     st.markdown("<div class='dt-note'>추천이 <b>실제로 맞았는지</b> 숨김없이 보여 줍니다. 판정 규칙은 모두 같고 보수적입니다 — "
-                "기록 후 30분 안에 진입가를 터치해야 체결, 한 봉에서 손절·목표가 동시에 나오면 손절로 계산, T1 에서 절반 익절 후 본전 손절, "
-                "체결 후 30분 안에 T1 못 가면 정리, 왕복 비용(한국 0.25% · 미국 0.05% · 코인 0.15%) 차감. "
+                "기록 후 30분 안에 진입가를 터치해야 체결, 한 봉에서 손절·목표가 동시에 나오면 손절로 계산, 목표가 도달 시 전량 익절, "
+                "시간 손절 없이 최대 2시간 보유, 왕복 비용(한국 0.25% · 미국 0.05% · 코인 0.15%) 차감. "
                 "R = 손절폭 대비 손익 (예: +0.5R = 손절폭의 절반만큼 이익).</div>", unsafe_allow_html=True)
 
     # ① 라이브 기록
-    TR.resolve_async()
-    s = TR.live_summary()
     a = s["all"]
     sec("📒 실시간 추천 기록 (모든 사용자 공통)", f"기록 {s['n_logged']}건 · 진행 중 {s['n_open']}건 · 1분마다 결과 판정")
     if not a.get("n"):
@@ -1880,6 +2000,7 @@ def scorecard_body():
                     "진입가 터치 → 목표/손절 → 장 마감까지 추적해 여기에 쌓입니다. 며칠 쌓이기 전까지는 아래 <b>과거 재현 결과</b>를 참고하세요."
                     "</div>", unsafe_allow_html=True)
     else:
+        st.markdown(_verdict(a, "지금까지 실제 추천"), unsafe_allow_html=True)
         st.markdown(_kpis(a), unsafe_allow_html=True)
         if s.get("equity"):
             st.markdown(f"<div class='dt-card'><h5>누적 R 곡선 (체결 순서)</h5>{spark_svg(s['equity'], 600, 70, zero=True, fill=True)}</div>",
@@ -1921,9 +2042,10 @@ def scorecard_body():
     m = mks[mk]
     o = m.get("overall") or {}
     st.markdown(f"<div class='pk-banner info'>{esc(m.get('data', ''))} · {m.get('n_symbols')}종목 · {m.get('n_days')}거래일 "
-                f"({' ~ '.join(m.get('days') or [])}) · 앞 2/3 = in-sample, {esc(m.get('split') or '-')} 이후 = hold-out(검증용) · "
+                f"({' ~ '.join(m.get('days') or [])}) · {esc(m.get('split') or '-')} 이전 = 앞 구간 · 이후 = 검증 구간 · "
                 f"생성 {esc(str(bt.get('generated', ''))[:16])} UTC</div>", unsafe_allow_html=True)
-    st.markdown(_kpis(o.get("all") or {}, [("in-sample → hold-out", f"{_f_r((o.get('is') or {}).get('avg_r'))} → {_f_r((o.get('oos') or {}).get('avg_r'))}",
+    st.markdown(_verdict(o.get("all") or {}, f"과거 4주 {opts[mk]}"), unsafe_allow_html=True)
+    st.markdown(_kpis(o.get("all") or {}, [("앞 구간 → 검증 구간", f"{_f_r((o.get('is') or {}).get('avg_r'))} → {_f_r((o.get('oos') or {}).get('avg_r'))}",
                                             f"{(o.get('is') or {}).get('n', 0)}회 → {(o.get('oos') or {}).get('n', 0)}회 (규칙 조정은 앞 구간만 보고 결정)",
                                             _r_col((o.get('oos') or {}).get('avg_r')))]), unsafe_allow_html=True)
     if m.get("equity"):

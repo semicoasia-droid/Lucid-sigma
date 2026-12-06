@@ -542,14 +542,14 @@ def page_analyze():
     render_tv_chart(a)
 
     names = [f"{S.TITLES[k]}" for k in a.weights] + ["🔴 고점 신호", "🎯 매매 플랜", "🧪 시스템 백테스트", "📅 계절성", "📰 뉴스·공시", "🧾 실적·재무",
-                                                     "📡 실시간 시세"]
+                                                     "⚡ 장중 호가 · 수급"]
     tabs = st.tabs(names, key=f"an_tabs_{a.ticker}", on_change="rerun")
-    if getattr(tabs[-1], "open", False):   # 실시간 시세는 그 탭을 연 동안만 받아서 갱신 (나머지 탭은 기존처럼 모두 그림)
+    if getattr(tabs[-1], "open", False):   # 장중 호가·수급은 그 탭을 연 동안만 받아서 갱신 (나머지 탭은 기존처럼 모두 그림)
         with tabs[-1]:
             try:
                 _view_mod("daytrade").render_live(a.ticker)
             except Exception as e:  # noqa: BLE001
-                st.warning(f"실시간 시세 오류: {e}")
+                st.warning(f"장중 호가·수급 오류: {e}")
     for tab, k in zip(tabs, a.weights):
         with tab:
             render_block(a, k)

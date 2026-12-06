@@ -1598,6 +1598,26 @@ def source_status() -> list[dict]:
 # 과거 재현으로 정한 보정 규칙 (in-sample 로 결정, hold-out 으로 확인 — 성적표 탭 참고)
 COST_PCT = {"kr": 0.25, "us": 0.05, "crypto": 0.15}      # 왕복 비용 가정 (%) — daytrade_track 와 공유
 MAX_COST_R = 0.2                                          # 비용이 손절폭(1R)의 20% 를 넘으면 거래하지 않음
+# 청산 규칙 (4주 1분봉 재현에서 가장 손실이 작았던 구조): 셋업 기준폭(R0)만큼 오르면 전량 익절, 손절은 R0 의 몇 배로 넓게, 시간 손절 없음(최대 2시간)
+STOP_MULT = {"kr": 1.5, "us": 1.75, "crypto": 1.75}
+# ✅ 확실 조건 — 4주 1분봉 재현에서 앞·뒤 두 구간 모두 기대값이 + 였고 비슷한 조건으로 바꿔도 결과가 유지된 것만.
+#   코인: 시장(BTC) 순풍 + RVOL 3배↑  → 승률 77% · +0.14R / 미국: RVOL 3배↑ + VWAP 상승 중 → 승률 59% · +0.05R
+#   한국: 두 구간 모두 + 인 조건을 찾지 못함 → 확실 추천 없음
+SURE_RULE = {"crypto": {"text": "시장 순풍 + 거래량 평소의 3배 이상", "win": 0.77, "avg_r": 0.135, "n": 74},
+             "us": {"text": "거래량 평소의 3배 이상 + VWAP 상승 중", "win": 0.59, "avg_r": 0.05, "n": 256},
+             "kr": None}
+
+
+def is_sure(market: str, side: str, rvol: float | None, bias: str | None, vw_slope: float | None, status: str) -> bool:
+    if status not in ("go", "wait") or not SURE_RULE.get(market):
+        return False
+    long = side == "long"
+    rv = rvol or 0
+    if market == "crypto":
+        return rv >= 3 and bias == ("tail" if long else "head")
+    if market == "us":
+        return rv >= 3 and (vw_slope or 0) * (1 if long else -1) > 0
+    return False
 KR_LAST_ENTRY = 1000                                      # 한국: 10:00 이후 신규 단타 신호 없음
 
 STATUS_KO = {"go": "🟢 지금 진입 가능", "wait": "🟡 트리거 대기", "run": "🔵 진행 중 (추격 금지)", "void": "⚪ 무효"}
@@ -2075,13 +2095,20 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
         best.pop("base", None)
         best.pop("why", None)
         long = best["side"] == "long"
+        sw = STOP_MULT.get(market, 1.5)                                # 손절만 넓힘 · 목표는 기준폭 1배에서 전량
+        r0 = best["risk"]
+        best["stop"] = round_px(best["entry"] - r0 * sw if long else best["entry"] + r0 * sw, market, up=not long)
+        best["t2"] = best["t1"]
+        best["risk"] = abs(best["entry"] - best["stop"])
+        best["risk_pct"] = best["risk"] / best["entry"] * 100
+        best["rr"] = abs(best["t1"] - best["entry"]) / best["risk"] if best["risk"] else 0
+        best["sure"] = is_sure(market, best["side"], rvol, bias, vw_slope, best["status"])
         best.update(ticker=ticker, name=name, market=market, price=price, chg=chg, rvol=rvol, vwap=vw, atr5=atr5, hod=hod, lod=lod,
                     value=val, gap=gap, live=live, n_setups=len(out), bar_time=str(reg.index[-1]),
                     why=_why_now(best, price, rvol, market),
                     grade="A" if best["score"] >= 80 else "B" if best["score"] >= 65 else "C" if best["score"] >= 50 else "D",
-                    trail=("1차 목표(1R)에서 절반 익절 → 남은 물량 손절을 본전으로 올리고, 1분 9EMA 또는 VWAP 이탈 시 나머지 청산"
-                           if long else "1차 목표(1R)에서 절반 환매 → 손절을 본전으로, 1분 9EMA 또는 VWAP 위 회복 시 나머지 청산"),
-                    time_stop="진입 후 30분 안에 1차 목표에 못 가면 정리 (단타는 시간도 손절 기준)",
+                    trail=("목표가에 닿으면 전량 매도 (나눠 팔지 않음)" if long else "목표가에 닿으면 전량 환매 (나눠 사지 않음)"),
+                    time_stop="시간 손절 없음 — 단, 진입 후 2시간이 지나면 남은 물량 정리",
                     others=[{"setup": x["setup"], "status": x["status"], "score": x["score"]} for x in out if x is not best][:3])
         return best
     except Exception as ex:  # noqa: BLE001
@@ -2202,7 +2229,7 @@ def day_picks(market: str = "kr", n: int = 22) -> dict:
                 pass
     # 지금 행동 가능한 것(🟢·🟡) 먼저, 그 안에서 점수순 — 🔵(이미 진행)은 뒤로
     good = sorted([x for x in res if x["status"] != "void"],
-                  key=lambda x: (0 if x["status"] in ("go", "wait") else 1, -(x["score"] + (4 if x["status"] == "go" else 0))))
+                  key=lambda x: (0 if x.get("sure") else 1, 0 if x["status"] in ("go", "wait") else 1, -(x["score"] + (4 if x["status"] == "go" else 0))))
     void = sorted([x for x in res if x["status"] == "void"], key=lambda x: -x["score"])
     med_lag = float(np.median(lags)) if lags else None
     delayed = False
@@ -2303,15 +2330,18 @@ def check_watch(items: list[dict], prices: dict[str, dict]) -> tuple[list[dict],
         p = q["price"]
         done = {f.get("level") for f in it.get("fired") or []}
         for lv, label in WATCH_LEVELS:
-            if lv in done or not crossed(it, lv, p):
+            one_tgt = it.get("t2") == it.get("t1")                       # 목표 1개(전량 익절) 계획
+            if lv in done or (lv == "t2" and one_tgt) or not crossed(it, lv, p):
                 continue
             it.setdefault("fired", []).append({"level": lv, "price": p, "at": now})
             mk = it.get("market", "")
             side = "" if it.get("side", "long") == "long" else " (숏)"
             tgt = it.get(lv)
+            if lv == "t1" and one_tgt:
+                label = "목표가 도달"
             text = (f"🔔 {it.get('name') or it['ticker']}{side} — {label}\n현재 {_fmt(p, mk)} · 기준 {_fmt(tgt, mk)} · {it.get('setup', '')}")
             if lv == "t1":
-                text += "\n→ 절반 익절, 남은 물량 손절을 본전으로"
+                text += "\n→ 전량 익절" if one_tgt else "\n→ 절반 익절, 남은 물량 손절을 본전으로"
             elif lv == "stop":
                 text += "\n→ 계획대로 손절 정리"
             elif lv == "entry":
@@ -2329,7 +2359,7 @@ def watch_state(item: dict, price: float | None) -> str:
     if "t2" in done:
         return "🏁 2차 목표 도달"
     if "t1" in done:
-        return "✅ 1차 목표 도달 — 본전 손절"
+        return "✅ 목표가 도달 — 전량 익절" if item.get("t2") == item.get("t1") else "✅ 1차 목표 도달 — 본전 손절"
     if "entry" in done:
         return "🟢 진입 구간"
     return "🟡 트리거 대기"

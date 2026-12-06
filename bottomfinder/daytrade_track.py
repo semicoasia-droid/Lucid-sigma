@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BT_PATH = ROOT / "data" / "dt_backtest.json"
 SYS_USER, FIELD, CAP = "sys:dtlog", "dt_log", 3000
 COST_PCT = DT.COST_PCT
-TRIGGER_WIN, TIME_STOP, HOLD_MAX = 30, 30, 120            # 분
+TRIGGER_WIN, TIME_STOP, HOLD_MAX = 30, None, 120          # 분 (시간 손절 없음 · 최대 2시간 보유)
 SESSION_END = {"kr": (15, 20), "us": (15, 55)}
 OUTCOME_KO = {"open": "진행 중", "T1": "1차 목표", "T2": "2차 목표", "STOP": "손절", "TIME": "시간 정리", "NOFILL": "미체결"}
 
@@ -98,12 +98,14 @@ def simulate(plan: dict, bars: pd.DataFrame, t0: pd.Timestamp, market: str, end_
             if lo <= S:
                 px_ = min(S, O)
                 return done("STOP", sgn * px_, (px_ - fill) / R)
+            if hi >= T1 and abs(t2 - t1) < 1e-12:            # 목표 1개 = 전량 익절
+                return done("T1", sgn * T1, (T1 - fill) / R)
             if hi >= T1:
                 t1_hit, half = True, 0.5 * (T1 - fill) / R
                 if hi >= T2:
                     return done("T2", sgn * T2, half + 0.5 * (T2 - fill) / R)
                 continue
-            if ts >= fill_ts + pd.Timedelta(minutes=TIME_STOP):
+            if ts >= fill_ts + pd.Timedelta(minutes=TIME_STOP or HOLD_MAX):
                 return done("TIME", sgn * C, (C - fill) / R)
         else:
             if lo <= fill:
@@ -203,7 +205,7 @@ def log_picks(picks: list[dict]) -> int:
                 items.append({"id": pid, "date": str(bt.date()), "time": bt.strftime("%H:%M"), "ts": str(bt),
                               "market": p.get("market"), "ticker": p["ticker"], "name": p.get("name"), "setup": p.get("setup"),
                               "setup_key": key, "side": p.get("side", "long"), "entry": p["entry"], "stop": p["stop"],
-                              "t1": p["t1"], "t2": p["t2"], "score": p.get("score"), "grade": p.get("grade"),
+                              "t1": p["t1"], "t2": p["t2"], "score": p.get("score"), "grade": p.get("grade"), "sure": bool(p.get("sure")),
                               "status_at_log": p.get("status"), "triggered": False, "trigger_time": None, "outcome": "open",
                               "exit_price": None, "r_multiple": None, "mfe_r": None, "mae_r": None, "resolved_at": None,
                               "logged_at": DT.now_kst().strftime("%Y-%m-%d %H:%M:%S")})
@@ -285,7 +287,7 @@ def resolve_async():
 def live_summary(items: list[dict] | None = None) -> dict:
     items = load_log() if items is None else items
     res = [x for x in items if x.get("outcome") not in (None, "open")]
-    out = {"all": stats(res), "n_logged": len(items), "n_open": sum(x.get("outcome") == "open" for x in items),
+    out = {"all": stats(res), "sure": stats([x for x in res if x.get("sure")]), "n_logged": len(items), "n_open": sum(x.get("outcome") == "open" for x in items),
            "by_setup": {}, "by_market": {}, "by_grade": {}}
     for k, f in (("by_setup", "setup_key"), ("by_market", "market"), ("by_grade", "grade")):
         keys = sorted({x.get(f) for x in res if x.get(f)})
@@ -473,7 +475,7 @@ def _replay_one(args) -> list[dict]:
             res = simulate(ev, sim_bars, t, market, session_end(market, sd) if market != "crypto" else t + pd.Timedelta(minutes=TRIGGER_WIN + HOLD_MAX + 5))
             trades.append({"date": str(sd), "ts": str(t), "ticker": ticker, "market": market, "setup_key": key, "side": ev["side"],
                            "grade": ev["grade"], "score": ev["score"], "status_at_log": ev["status"], "rr": round(ev["rr"], 2),
-                           "risk_pct": round(ev["risk_pct"], 2), **res})
+                           "risk_pct": round(ev["risk_pct"], 2), "sure": bool(ev.get("sure")), **res})
     return trades
 
 
@@ -541,7 +543,7 @@ def backtest(markets=("kr", "us", "crypto"), days: int = 28, workers: int = 6, o
         eq = np.cumsum([t["r_multiple"] for t in tr_ok]) if tr_ok else np.array([])
         result["markets"][mk] = {
             "universe": len(uni), "n_symbols": len(args), "days": [alld[0], alld[-1]] if alld else [], "n_days": len(alld),
-            "split": split, "overall": _group(trades, split), "by_setup": by_setup, "by_grade": by_grade,
+            "split": split, "overall": _group(trades, split), "sure": _group([t for t in trades if t.get("sure")], split), "by_setup": by_setup, "by_grade": by_grade,
             "equity": [round(float(x), 2) for x in eq[:: max(1, len(eq) // 200)]] if len(eq) else [],
             "recent": trades[-40:], "fetch_s": round(t1 - t0, 1), "replay_s": round(time.time() - t1, 1),
             "data": {"kr": "Yahoo 1분봉 (KRX, 과거 약 4주) · 일봉 Yahoo · RVOL 기준 Yahoo 5분봉 60일",
