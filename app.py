@@ -1699,7 +1699,7 @@ if "_apply_live" in st.session_state:   # 설정 화면에서 저장한 실시�
 st.markdown(MOBILE_CSS, unsafe_allow_html=True)
 with st.sidebar:
     page = render_sidebar()
-    components.html(DRAG_SCROLL_JS + APP_JS, height=0)
+UI.page_helpers(DRAG_SCROLL_JS + APP_JS)   # 부품(틀 없음)으로 설치 — 숨은 iframe 은 방문 기록 칸을 늘려 뒤로가기를 방해한다
 
 mobile_nav()
 PAGES[page]()

@@ -379,6 +379,28 @@ def history_channel(page: str, key: str = "bf_hist") -> str | None:
     return d.get("p") if d and d.get("p") else None
 
 
+# 1-6. 앱 전체 도우미(가로 끌어 이동 · 단축키 · 앱 설치 정보 · Streamlit 배지 숨김) — 예전엔 숨은 iframe 안에서
+#      window.parent 를 고쳤지만, iframe 은 다시 그려질 때 방문 기록 칸을 늘려 뒤로가기를 두 번 눌러야 했다. 이제 본문에서 바로 실행.
+_HELPERS_JS = r"""
+export default function (component) {
+  const src = component.data.src || '';
+  if (!src || window.__bfHelpers === src) return;
+  window.__bfHelpers = src;
+  try { new Function(src)(); } catch (e) { console.warn('bf helpers', e); }
+}
+"""
+_helpers = st.components.v2.component("bf_helpers", js=_HELPERS_JS)
+
+
+def page_helpers(script_html: str, key: str = "bf_helpers"):
+    """<script> 블록(들)을 iframe 없이 본문 문서에서 한 번 실행한다. 스크립트 안의 window.parent → window, window.parent.parent → window.parent."""
+    import re
+    body = "\n".join(re.findall(r"<script>(.*?)</script>", script_html, re.S))
+    body = body.replace("window.parent.parent", "__BF_OUTER__").replace("window.parent", "window").replace("__BF_OUTER__", "window.parent")
+    with _hidden(key):
+        _helpers(key=key, data={"src": body})
+
+
 def nav_channel(key: str = "bf_nav"):
     """반환값 .pick = '티커|시각' (검색창에서 종목을 골랐을 때)."""
     with _hidden(key):
