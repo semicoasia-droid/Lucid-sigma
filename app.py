@@ -1339,6 +1339,19 @@ def _view_mod(mod_name: str):
     """화면 모듈을 불러온다. 사이트에 새 버전을 올리면 파일이 바뀌어도 서버가 옛 모듈을 계속 쓰는 경우가 있어, 파일 시각이 바뀌면 다시 읽는다."""
     import importlib
     import os as _os
+    import sys as _sys
+    # 화면이 쓰는 계산 모듈도 같은 문제 — 파일이 바뀌었으면 먼저 다시 읽는다 (reload 는 같은 모듈 객체를 갱신하므로 다른 모듈의 참조도 새 코드를 봄)
+    for _dn in ("daytrade_data", "daytrade_track", "signals", "sizer"):
+        _dm = _sys.modules.get(f"bottomfinder.{_dn}")
+        if _dm is None:
+            continue
+        try:
+            _dmt = _os.path.getmtime(_dm.__file__)
+            if getattr(_dm, "__bf_mtime__", None) != _dmt:
+                importlib.reload(_dm)
+                _dm.__bf_mtime__ = _dmt
+        except Exception:  # noqa: BLE001
+            pass
     mod = importlib.import_module(f"bottomfinder.views.{mod_name}")
     _mt = _os.path.getmtime(mod.__file__)
     if getattr(mod, "__bf_mtime__", None) != _mt:   # 처음(서버당 1번) 또는 파일이 바뀐 뒤
