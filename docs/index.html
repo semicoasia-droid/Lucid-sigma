@@ -142,12 +142,30 @@
     try { const reg = await navigator.serviceWorker.ready; await reg.showNotification(m.title || 'Lucid-sigma', opt); }
     catch (e) { try { new Notification(m.title || 'Lucid-sigma', opt); } catch (e2) {} }
   }
-  window.addEventListener('message', e => {
+  // 알림 켜기/끄기 (사이트의 🔔 알림 켜기/끄기 버튼과 연동) — 이 앱(기기)에 저장
+  const getOn = () => { const v = localStorage.getItem('ls_notify_on'); return v === null ? (canNotify && Notification.permission === 'granted') : v === '1'; };
+  const granted = () => canNotify && Notification.permission === 'granted';
+  let lastSrc = null;
+  const tell = () => { try { lastSrc && lastSrc.postMessage({type: 'ls-notify-state', on: getOn(), granted: granted()}, '*'); } catch (x) {} };
+  bell.addEventListener('click', () => setTimeout(tell, 1500));
+  window.addEventListener('message', async e => {
     if (!e.data || typeof e.data !== 'object') return;
     if (!(e.origin === SITE || e.origin.endsWith('.streamlit.app') || e.origin.endsWith('.streamlitapp.com'))) return;
-    if (e.data.type === 'ls-notify') show({title: String(e.data.title || '').slice(0, 120), body: String(e.data.body || '').slice(0, 300), tag: String(e.data.tag || '')});
-    else if (e.data.type === 'ls-notify-permission') { bell.style.display = 'block'; bell.classList.add('pulse');
-      inPage({title: '🔔 알림을 켜려면', body: '오른쪽 아래 노란색 "🔔 알림 켜기" 버튼을 눌러 주세요.'}); }
+    const t = e.data.type;
+    if (t === 'ls-notify') {
+      if (!getOn()) return;                                   // 알림 꺼짐
+      show({title: String(e.data.title || '').slice(0, 120), body: String(e.data.body || '').slice(0, 300), tag: String(e.data.tag || '')});
+    } else if (t === 'ls-notify-toggle' || t === 'ls-notify-query' || t === 'ls-notify-permission') {
+      lastSrc = e.source;
+      if (t === 'ls-notify-toggle') localStorage.setItem('ls_notify_on', e.data.on ? '1' : '0');
+      if ((t === 'ls-notify-toggle' && e.data.on) || t === 'ls-notify-permission') {
+        if (canNotify && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (x) {} refreshBell(); }
+        if (granted()) show({title: '🔔 알림이 켜졌습니다', body: '감시 중인 단타 종목이 진입·목표·손절에 닿으면 알려 드려요.', tag: 'ls-test'});
+        else { bell.style.display = 'block'; bell.classList.add('pulse');
+          inPage({title: '🔔 알림 허용이 필요해요', body: '오른쪽 아래 노란 "🔔 알림 켜기"를 누르거나, 휴대폰 설정 → 앱 → Lucid-sigma → 알림을 켜 주세요.'}); }
+      } else if (t === 'ls-notify-toggle') inPage({title: '🔕 알림을 껐습니다', body: '다시 켜려면 단타 화면의 "🔔 알림 켜기"를 누르세요.'});
+      tell();
+    }
   });
 
   // ?install 로 들어오면 안내를 바로 열기

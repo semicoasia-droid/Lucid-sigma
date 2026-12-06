@@ -1398,6 +1398,9 @@ def _remove_watch(ticker: str):
     _watch_save([x for x in _watch_load() if x.get("ticker") != ticker])
 
 
+# 알림 켜기/끄기 — 상태는 이 기기(브라우저)의 localStorage "bf_notify_on" ("1"/"0")에 저장.
+# 설치형 앱(docs/index.html 껍데기 안)에서는 사이트가 직접 알림을 띄우지 않고 껍데기에 넘겨서, 껍데기가 앱 이름으로 알림을 띄운다
+# (사이트가 직접 띄우면 삼성 인터넷 등 브라우저 이름으로 뜬다).
 _NOTIFY_JS = """<script>
 (function () {
   const ev = __EV__;
@@ -1407,11 +1410,16 @@ _NOTIFY_JS = """<script>
     return w;
   }
   const tw = topWin();
-  ev.forEach((e, i) => {
+  let on = null;
+  try { on = tw.localStorage.getItem("bf_notify_on"); } catch (x) {}
+  if (on === "0") return;                                   // 사용자가 알림을 끔
+  const inApp = (function () { try { return window.top !== tw; } catch (x) { return true; } })();   // 앱 껍데기 안
+  ev.forEach((e) => {
     try { window.top.postMessage({type: "ls-notify", title: e.title, body: e.body, tag: e.tag}, "*"); } catch (x) {}
+    if (inApp) return;                                      // 앱 안: 껍데기가 앱 알림으로 띄움
     try {
       const N = tw.Notification;
-      if (N && N.permission === "granted") new N(e.title, {body: e.body, tag: e.tag});
+      if (on === "1" && N && N.permission === "granted") new N(e.title, {body: e.body, tag: e.tag});
     } catch (x) {}
   });
   try {
@@ -1425,17 +1433,45 @@ _NOTIFY_JS = """<script>
 </script><!-- __NONCE__ -->"""
 
 _PERM_HTML = """<div style="font-family:'Pretendard Variable',Pretendard,-apple-system,'Segoe UI',sans-serif">
-<button id="b" style="width:100%;height:36px;border-radius:9px;border:1px solid #2962FF;background:#1E2A4A;color:#fff;font-weight:800;
-font-size:13px;cursor:pointer">🔔 알림 켜기</button><div id="m" style="font-size:11px;color:#8B90A0;margin-top:3px"></div></div>
+<button id="b" style="width:100%;height:36px;border-radius:9px;font-weight:800;font-size:13px;cursor:pointer"></button>
+<div id="m" style="font-size:11px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div></div>
 <script>
 const b = document.getElementById("b"), m = document.getElementById("m");
 function topWin() { let w = window; try { while (w.parent && w.parent !== w) { void w.parent.document; w = w.parent; } } catch (e) {} return w; }
-const N = topWin().Notification;
-if (N && N.permission === "granted") m.textContent = "브라우저 알림 허용됨";
+const tw = topWin();
+const inApp = (function () { try { return window.top !== tw; } catch (e) { return true; } })();
+const N = tw.Notification;
+const get = () => { try { return tw.localStorage.getItem("bf_notify_on"); } catch (e) { return null; } };
+const put = v => { try { tw.localStorage.setItem("bf_notify_on", v); } catch (e) {} };
+// 처음: 브라우저에서 이미 허용해 둔 사람은 켜짐으로 시작
+if (get() === null && !inApp && N && N.permission === "granted") put("1");
+function draw(note) {
+  const on = get() === "1";
+  b.textContent = on ? "🔕 알림 끄기" : "🔔 알림 켜기";
+  b.style.border = on ? "1px solid #3A3F4E" : "1px solid #2962FF";
+  b.style.background = on ? "#1A1E29" : "#2962FF";
+  b.style.color = on ? "#C6CAD6" : "#fff";
+  m.style.color = on ? "#00E676" : "#8B90A0";
+  m.textContent = note || (on ? "● 알림 켜짐" : "○ 알림 꺼짐");
+}
+window.addEventListener("message", e => {                    // 앱 껍데기의 답: 시스템 알림 허용 여부
+  const d = e.data || {};
+  if (d.type !== "ls-notify-state") return;
+  if (get() === "1") draw(d.granted ? "● 알림 켜짐 (앱 알림)" : "⚠ 휴대폰 설정에서 Lucid-sigma 알림을 허용해 주세요");
+});
 b.onclick = async () => {
-  try { window.top.postMessage({type: "ls-notify-permission"}, "*"); } catch (e) {}
-  try { if (N) { const r = await N.requestPermission(); m.textContent = r === "granted" ? "브라우저 알림 허용됨" : "브라우저 알림: " + r; } } catch (e) { m.textContent = "앱(설치형)에서는 앱이 권한을 요청합니다"; }
+  if (get() === "1") { put("0"); try { window.top.postMessage({type: "ls-notify-toggle", on: false}, "*"); } catch (e) {} draw(); return; }
+  put("1"); draw();
+  if (inApp) { try { window.top.postMessage({type: "ls-notify-toggle", on: true}, "*"); } catch (e) {} return; }
+  try {
+    if (N && N.permission !== "granted") {
+      const r = await N.requestPermission();
+      if (r !== "granted") draw("⚠ 브라우저 알림이 차단됨 — 화면 안 알림·소리만");
+    }
+  } catch (e) {}
 };
+draw();
+if (inApp && get() === "1") { try { window.top.postMessage({type: "ls-notify-query"}, "*"); } catch (e) {} }
 </script>"""
 
 
