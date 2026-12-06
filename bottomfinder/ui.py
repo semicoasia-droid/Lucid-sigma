@@ -334,7 +334,25 @@ export default function (component) {
       window.__bfPop = p;
       window.__bfHistSet('back', JSON.stringify({ p, ts: Date.now() }));
     });
+    // Streamlit Cloud 바깥 화면(같은 주소)이 스스로 남기는 방문 기록 칸은 화면이 바뀌지 않으므로 건너뛴다
+    // (안 그러면 뒤로가기를 두 번 눌러야 이전 메뉴로 간다)
+    try {
+      const P = window.parent;
+      if (P && P !== window && P.history && !P.__bfSkipOn) {
+        P.__bfSkipOn = true;
+        P.addEventListener('popstate', e => {
+          const s = e.state || {};
+          if (s.bfPage || typeof s.idx !== 'number') return;
+          const last = P.__bfLastIdx;
+          const dir = typeof last !== 'number' ? -1 : (s.idx <= last ? -1 : 1);
+          P.__bfLastIdx = s.idx;
+          setTimeout(() => { try { dir < 0 ? history.back() : history.forward(); } catch (err) {} }, 0);
+        });
+      }
+    } catch (e) {}
   }
+  try { const P = window.parent; const st = P !== window && P.history.state;   // 바깥 화면의 지금 위치 (뒤로/앞으로 판단용)
+        if (st && typeof st.idx === 'number') P.__bfLastIdx = st.idx; } catch (e) {}
   if (!page || page === window.__bfCur) return;
   try {
     if (window.__bfCur === undefined) history.replaceState({ ...(history.state || {}), bfPage: page }, '');
