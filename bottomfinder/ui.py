@@ -332,6 +332,7 @@ export default function (component) {
       const p = e.state && e.state.bfPage;
       if (!p || p === window.__bfCur) return;
       window.__bfPop = p;
+      try { window.parent.__bfPopAt = Date.now(); } catch (err) {}
       window.__bfHistSet('back', JSON.stringify({ p, ts: Date.now() }));
     });
     // Streamlit Cloud 바깥 화면(같은 주소)이 스스로 남기는 방문 기록 칸은 화면이 바뀌지 않으므로 건너뛴다
@@ -340,6 +341,12 @@ export default function (component) {
       const P = window.parent;
       if (P && P !== window && P.history && !P.__bfSkipOn) {
         P.__bfSkipOn = true;
+        // 뒤로가기 직후 바깥 화면이 새 칸을 쌓으면(앞쪽 기록이 지워지고 빈 칸이 생김) 새 칸 대신 지금 칸을 고쳐 쓰게 한다
+        const H = P.history, push0 = H.pushState.bind(H), repl0 = H.replaceState.bind(H);
+        H.pushState = function (st, t, u) {
+          if (Date.now() - (P.__bfPopAt || 0) < 3000) return repl0(st, t, u);
+          return push0(st, t, u);
+        };
         P.addEventListener('popstate', e => {
           const s = e.state || {};
           if (s.bfPage || typeof s.idx !== 'number') return;
