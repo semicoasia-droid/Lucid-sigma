@@ -4,7 +4,7 @@ data/dt_trades_long.json.gz : 재현 거래 기록 (시장별, 최근 365일만 
 data/dt_backtest_long.json  : 성적표가 읽는 요약 (롱만 · 현재 ✅ 확실 조건을 기록된 RVOL·시장 방향·VWAP 기울기로 다시 판정)
 
 매일(GitHub Actions dt-daily): 최근 3일을 실제 1분봉으로 다시 재현해 그 날짜들을 교체 → 365일 넘는 기록은 버림 → 요약 갱신.
-  코인: 바이낸스 1분봉 / 한국·미국: Yahoo 1분봉. 처음 시드는 코인 1년(1분봉) · 한국/미국 60일(5분봉 근사) — 매일 실제 1분봉으로 바뀌어 간다.
+  코인: 바이낸스 1분봉 / 한국·미국: Yahoo 1분봉. 처음 시드는 코인 1년(1분봉) · 한국 1년(한국투자증권 1분봉) · 미국 60일(5분봉 근사) — 매일 실제 1분봉으로 바뀌어 간다.
 
 python -m bottomfinder.dt_long update [--days 3]
 python -m bottomfinder.dt_long seed <market> <trades.pkl> <src>    (src: 1m | 5m)
@@ -101,7 +101,7 @@ def summarize(data: dict | None = None) -> dict:
         per = _periods(sure)
         ok = sum((p.get("avg_r") or 0) > 0 for p in per if p.get("n"))
         note = (f"{dates[0]} ~ {dates[-1]} · {n_days}거래일" + (f" · 기간을 4등분하면 {ok}/{len(per)}구간 수익" if per else "")
-                + (f" · 일부({src5 / len(lt) * 100:.0f}%)는 5분봉 근사 — 매일 실제 1분봉으로 교체 중" if src5 else ""))
+                + ((" · 5분봉 근사 — 매일 실제 1분봉으로 교체 중" if src5 == len(lt) else f" · 일부({src5 / len(lt) * 100:.0f}%)는 5분봉 근사 — 매일 실제 1분봉으로 교체 중") if src5 else ""))
         res["markets"][mk] = {"period": period, "days": [dates[0], dates[-1]], "n_days": n_days, "split": split, "note": note,
                               "overall": TR._group(lt, split), "sure": TR._group(sure, split), "sure_periods": per}  # noqa: SLF001
     SUMMARY.write_text(json.dumps(res, ensure_ascii=False, indent=1, default=str), encoding="utf-8")

@@ -32,3 +32,4 @@ static/logo_master.png
 앱_서명키_보관(깃허브_업로드_금지)/
 *.keystore
 *.aab
+.kis_token.json

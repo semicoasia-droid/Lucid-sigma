@@ -57,6 +57,7 @@ def simulate(plan: dict, bars: pd.DataFrame, t0: pd.Timestamp, market: str, end_
     long = plan.get("side", "long") == "long"
     e, s, t1, t2 = (float(plan[k]) for k in ("entry", "stop", "t1", "t2"))
     R = abs(e - s)
+    hold = int(plan.get("hold") or DT.exit_rule(market)["hold"])     # 시장별 최대 보유(분)
     out = {"outcome": "open", "triggered": False, "trigger_time": None, "exit_price": None, "r_multiple": None,
            "mfe_r": None, "mae_r": None}
     if not R or bars is None or bars.empty:
@@ -105,14 +106,14 @@ def simulate(plan: dict, bars: pd.DataFrame, t0: pd.Timestamp, market: str, end_
                 if hi >= T2:
                     return done("T2", sgn * T2, half + 0.5 * (T2 - fill) / R)
                 continue
-            if ts >= fill_ts + pd.Timedelta(minutes=TIME_STOP or HOLD_MAX):
+            if ts >= fill_ts + pd.Timedelta(minutes=TIME_STOP or hold):
                 return done("TIME", sgn * C, (C - fill) / R)
         else:
             if lo <= fill:
                 return done("T1", sgn * fill, half)
             if hi >= T2:
                 return done("T2", sgn * T2, half + 0.5 * (T2 - fill) / R)
-            if ts >= fill_ts + pd.Timedelta(minutes=HOLD_MAX):
+            if ts >= fill_ts + pd.Timedelta(minutes=hold):
                 return done("T1", sgn * C, half + 0.5 * (C - fill) / R)
     if not final:
         o2 = {**out, "triggered": fill is not None, "trigger_time": str(fill_ts) if fill_ts is not None else None}
@@ -135,7 +136,7 @@ def stats(trades: list[dict]) -> dict:
     if not n:
         return {"n": 0, "signals": allc, "nofill": (sum(t.get("outcome") == "NOFILL" for t in trades) / allc) if allc else None}
     r = np.array([t["r_multiple"] for t in tr], dtype=float)
-    win = sum(t["outcome"] in ("T1", "T2") for t in tr) / n
+    win = sum(t["outcome"] in ("T1", "T2") or (t["outcome"] == "TIME" and t["r_multiple"] > 0) for t in tr) / n   # 수익으로 끝난 비율
     pos, neg = r[r > 0].sum(), -r[r < 0].sum()
     eq = np.cumsum(r)
     dd = float((np.maximum.accumulate(np.concatenate([[0], eq])) - np.concatenate([[0], eq])).max())

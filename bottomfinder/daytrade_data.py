@@ -1598,26 +1598,44 @@ def source_status() -> list[dict]:
 # 과거 재현으로 정한 보정 규칙 (in-sample 로 결정, hold-out 으로 확인 — 성적표 탭 참고)
 COST_PCT = {"kr": 0.25, "us": 0.05, "crypto": 0.15}      # 왕복 비용 가정 (%) — daytrade_track 와 공유
 MAX_COST_R = 0.2                                          # 비용이 손절폭(1R)의 20% 를 넘으면 거래하지 않음
-# 청산 규칙 (4주 1분봉 재현에서 가장 손실이 작았던 구조): 셋업 기준폭(R0)만큼 오르면 전량 익절, 손절은 R0 의 몇 배로 넓게, 시간 손절 없음(최대 2시간)
-STOP_MULT = {"kr": 1.5, "us": 1.75, "crypto": 1.75}
+# 청산 규칙 — 시장별 (승률 최대 + 평균 R > 0 탐색 결과, 앞 2/3 학습 · 뒤 1/3 검증 · 4분기 중 3개 이상 수익):
+#   tgt  = 목표: 셋업 기준폭(R0)의 몇 배에서 전량 익절 (작게 잡아 자주 맞춤)
+#   sw   = 손절: R0 의 몇 배 (넓을수록 덜 털리지만 1번 손실이 큼)
+#   hold = 최대 보유(분) — 지나면 남은 물량 정리
+EXIT = {"crypto": {"tgt": 0.7, "sw": 1.5, "hold": 120},    # 코인 1년 실제 1분봉
+        "us": {"tgt": 0.3, "sw": 1.0, "hold": 30},         # 미국 60일 (5분봉 근사) · 4분기 모두 수익
+        "kr": {"tgt": 1.0, "sw": 1.5, "hold": 120}}
+STOP_MULT = {k: v["sw"] for k, v in EXIT.items()}
 ALLOW_SHORT = False                                       # 숏(공매도) 추천 제외 — 롱(매수)만
-# ✅ 확실 조건 — 4주 1분봉 재현에서 앞·뒤 두 구간 모두 기대값이 + 였고 비슷한 조건으로 바꿔도 결과가 유지된 것만.
-#   코인: 시장(BTC) 순풍 + RVOL 3배↑  → 승률 77% · +0.14R / 미국: RVOL 3배↑ + VWAP 상승 중 → 승률 59% · +0.05R
-#   한국: 두 구간 모두 + 인 조건을 찾지 못함 → 확실 추천 없음
-SURE_RULE = {"crypto": {"text": "시장 순풍 + 거래량 평소의 3배 이상", "win": 0.77, "avg_r": 0.135, "n": 74},
-             "us": {"text": "거래량 평소의 3배 이상 + VWAP 상승 중", "win": 0.59, "avg_r": 0.05, "n": 256},
+# ✅ 확실 조건 (롱만) — 위 탐색에서 학습·검증 두 구간 모두 수익이고 승률이 가장 높았던 조합
+SURE_RULE = {"crypto": {"text": "거래량 평소의 4배 이상 + 시장 순풍 + VWAP 상승 중", "win": 0.77, "avg_r": 0.063, "n": 74},
+             "us": {"text": "거래량 평소의 4배 이상 + 시장 순풍", "win": 0.867, "avg_r": 0.06, "n": 60},
              "kr": None}
 
 
+def exit_rule(market: str) -> dict:
+    return EXIT.get(market) or {"tgt": 1.0, "sw": 1.5, "hold": 120}
+
+
+def hold_text(market: str) -> str:
+    h = exit_rule(market)["hold"]
+    return f"{h // 60}시간" if h % 60 == 0 else f"{h}분"
+
+
 def is_sure(market: str, side: str, rvol: float | None, bias: str | None, vw_slope: float | None, status: str) -> bool:
-    if status not in ("go", "wait") or not SURE_RULE.get(market):
+    if status not in ("go", "wait") or not SURE_RULE.get(market) or side != "long":
         return False
-    long = side == "long"
     rv = rvol or 0
     if market == "crypto":
-        return rv >= 3 and bias == ("tail" if long else "head")
+        return rv >= 4 and bias == "tail" and (vw_slope or 0) > 0
     if market == "us":
-        return rv >= 3 and (vw_slope or 0) * (1 if long else -1) > 0
+        return rv >= 4 and bias == "tail"
+    if market == "kr":
+        return _kr_sure(rv, bias, vw_slope)
+    return False
+
+
+def _kr_sure(rv, bias, vw_slope) -> bool:
     return False
 KR_LAST_ENTRY = 1000                                      # 한국: 10:00 이후 신규 단타 신호 없음
 
@@ -2096,10 +2114,12 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
         best.pop("base", None)
         best.pop("why", None)
         long = best["side"] == "long"
-        sw = STOP_MULT.get(market, 1.5)                                # 손절만 넓힘 · 목표는 기준폭 1배에서 전량
-        r0 = best["risk"]
+        ex_ = exit_rule(market)                                         # 시장별 목표·손절·보유 (EXIT)
+        sw, r0 = ex_["sw"], best["risk"]
         best["stop"] = round_px(best["entry"] - r0 * sw if long else best["entry"] + r0 * sw, market, up=not long)
+        best["t1"] = round_px(best["entry"] + r0 * ex_["tgt"] if long else best["entry"] - r0 * ex_["tgt"], market, up=long)
         best["t2"] = best["t1"]
+        best["hold"] = ex_["hold"]
         best["risk"] = abs(best["entry"] - best["stop"])
         best["risk_pct"] = best["risk"] / best["entry"] * 100
         best["rr"] = abs(best["t1"] - best["entry"]) / best["risk"] if best["risk"] else 0
@@ -2110,7 +2130,7 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
                     why=_why_now(best, price, rvol, market),
                     grade="A" if best["score"] >= 80 else "B" if best["score"] >= 65 else "C" if best["score"] >= 50 else "D",
                     trail=("목표가에 닿으면 전량 매도 (나눠 팔지 않음)" if long else "목표가에 닿으면 전량 환매 (나눠 사지 않음)"),
-                    time_stop="시간 손절 없음 — 단, 진입 후 2시간이 지나면 남은 물량 정리",
+                    time_stop=f"시간 손절 없음 — 단, 진입 후 {hold_text(market)}이 지나면 남은 물량 정리",
                     others=[{"setup": x["setup"], "status": x["status"], "score": x["score"]} for x in out if x is not best][:3])
         return best
     except Exception as ex:  # noqa: BLE001
