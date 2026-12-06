@@ -1315,23 +1315,17 @@ def _pick_chart(p: dict | None, ticker: str, mk: str):
 
 
 def _size_calc(p: dict):
+    """얼마나 살까 — 공용 계산기 (총 투자금은 기기별 저장, 기본 위험 % 는 시장 신호등)."""
+    from .. import signals as SG
+    from .. import sizer as SZ
     mk = p["market"]
-    cur = _cur(mk)
-    dflt = 10_000_000 if mk == "kr" else 10_000
-    c1, c2 = st.columns(2)
-    acct = c1.number_input("계좌 금액" + (" (원)" if mk == "kr" else " ($)"), min_value=0.0, value=float(dflt),
-                           step=1_000_000.0 if mk == "kr" else 1_000.0, key=f"dt_acct_{mk}")
-    risk_pct = c2.select_slider("1회 허용 손실", options=[0.25, 0.5, 1.0, 1.5, 2.0], value=1.0, key="dt_riskpct",
-                                format_func=lambda x: f"계좌의 {x}%")
-    r = p.get("risk") or 0
-    if r > 0 and acct > 0:
-        q = acct * risk_pct / 100 / r
-        q = math.floor(q) if mk != "crypto" else q
-        cost = q * p["entry"]
-        lim = cost > acct
-        st.markdown(f"<div class='dt-note'>손절 시 손실 = 계좌의 {risk_pct}% ({money(acct * risk_pct / 100, cur)}) 가 되도록 → "
-                    f"<b>{qty(q)}{'주' if mk != 'crypto' else ''}</b> (약 {money(cost, cur)})"
-                    f"{' — 계좌보다 커서 실제로는 계좌 한도까지만' if lim else ''}. 1차 목표에서 절반 매도.</div>", unsafe_allow_html=True)
+    try:
+        lc = (SG.light(mk) or {}).get("code")
+    except Exception:  # noqa: BLE001
+        lc = None
+    st.markdown("<div class='dt-sec'>🧮 얼마나 살까?</div>", unsafe_allow_html=True)
+    SZ.render(p["entry"], p["stop"], p.get("t1"), p.get("ticker", ""), mk, key=f"dt_sz_{mk}", light_color=lc, editable=False)
+    st.caption("1차 목표에서 절반 매도 → 나머지는 손절가를 매수가로 올려 2차 목표까지.")
 
 
 # ---------------------------------------------------------------------------

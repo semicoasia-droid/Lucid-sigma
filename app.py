@@ -668,6 +668,19 @@ def render_plan(a: S.Analysis):
             st.write("현재가 위 의미 있는 저항 없음 (신고가 영역) → 추적 손절로 대응")
         st.markdown("**매도 원칙**: TOP 신호 시 보유분 50% 매도 · 수익 20% 이상부터 최고 종가 − ATR×3.5 추적 손절")
     st.info("매수 가격대 = 매물대(가격대별 거래량) 지지 · 볼린저 하단 · 52주 저가 · 적정가(PER 밴드) · 200주선 중 현재가 아래 4% 이상 간격의 3개")
+    with st.expander("🧮 얼마나 살까? — 손절가 기준 매수 수량 계산"):
+        try:
+            from bottomfinder import signals as SG
+            from bottomfinder import sizer as SZ
+            mk = SZ.market_of(a.ticker)
+            lc = (SG.light(mk) or {}).get("code")
+            ents = [e["가격"] for e in p.get("entries") or [] if e.get("가격")]
+            avg = float(sum(ents) / len(ents)) if ents else float(a.price)
+            tg = (p.get("targets") or [{}])[0].get("가격")
+            st.caption("분할 매수 가격대의 평균(평단)을 매수가로 넣었습니다. 지금 가격에 바로 산다면 매수가를 바꿔 보세요.")
+            SZ.render(avg, float(p["stop"]), tg, a.ticker, mk, key=f"an_sz_{a.ticker}", light_color=lc)
+        except Exception as e:  # noqa: BLE001
+            st.caption(f"계산기를 열지 못했습니다: {e}")
 
 
 def render_backtest(a: S.Analysis):
@@ -1345,7 +1358,7 @@ def _live(fn, every: int):
     return run
 
 
-PAGES = {"🏠 홈": _live(_view("home"), 60), "종목 분석": page_analyze, "⚡ 단타": _view("daytrade"), "📡 실시간 뉴스": _view("newsroom"), "⭐ 관심종목": page_live, "🔔 알림 센터": lambda: V_AL.render(True),
+PAGES = {"🏠 홈": _live(_view("home"), 60), "종목 분석": page_analyze, "⚡ 단타": _view("daytrade"), "📡 실시간 뉴스": _view("newsroom"), "⭐ 관심종목": page_live, "📊 성적표": _view("scorecard"), "🔔 알림 센터": lambda: V_AL.render(True),
          "🏆 시가총액": _view("mcap", live_quotes), "🚀 모멘텀": _view("momentum_view", True), "🔥 바닥권 종목": page_bottoms,
          "⚖️ 종목 비교": lambda: V_CMP.render(cached_analyze), "📅 일정": V_CAL.render,
          "매크로·심리": page_market_all, "스마트머니": _live(_view("smartmoney"), 60), "⚙️ 설정": lambda: V_SET.render(list(PAGES), NAV_LABELS)}
@@ -1363,7 +1376,7 @@ st.session_state.setdefault("ticker", "")
 if "goto" in st.session_state:
     st.session_state["page"], st.session_state["ticker"] = st.session_state.pop("goto")
 
-NAV_LABELS = {"🏠 홈": "🏠  홈", "종목 분석": "📈  종목 분석", "⚡ 단타": "⚡  단타 · 실시간", "📡 실시간 뉴스": "📡  실시간 뉴스 · 속보", "⭐ 관심종목": "⭐  관심종목 · 실시간",
+NAV_LABELS = {"🏠 홈": "🏠  홈", "종목 분석": "📈  종목 분석", "⚡ 단타": "⚡  단타 · 실시간", "📡 실시간 뉴스": "📡  실시간 뉴스 · 속보", "⭐ 관심종목": "⭐  관심종목 · 실시간", "📊 성적표": "📊  신호 성적표",
               "🔔 알림 센터": "🔔  알림 센터", "🏆 시가총액": "🏆  시가총액 · 히트맵", "🚀 모멘텀": "🚀  성장주 매수 타이밍",
               "🔥 바닥권 종목": "🔥  바닥권 종목", "⚖️ 종목 비교": "⚖️  종목 비교",
               "📅 일정": "📅  경제 · 실적 일정", "매크로·심리": "🌐  매크로 · 금리 · 시장 체력", "스마트머니": "🧠  스마트머니", "⚙️ 설정": "⚙️  설정"}
@@ -1664,7 +1677,7 @@ def mobile_nav():
     with st.container(key="mnav"):
         st.segmented_control("메뉴", MOBILE_NAV, key="mnav_pick", on_change=_go, label_visibility="collapsed",
                              format_func=lambda k: {"🏠 홈": "🏠 홈", "종목 분석": "📈 분석", "⚡ 단타": "⚡ 단타", "📡 실시간 뉴스": "📡 뉴스", "⭐ 관심종목": "⭐ 관심", "🏆 시가총액": "🏆 시총", "🚀 모멘텀": "🚀 모멘텀",
-                                                    "🔔 알림 센터": "🔔 알림", "🔥 바닥권 종목": "🔥 바닥권", 
+                                                    "🔔 알림 센터": "🔔 알림", "🔥 바닥권 종목": "🔥 바닥권", "📊 성적표": "📊 성적표", 
                                                     "📅 일정": "📅 일정", "⚙️ 설정": "⚙️ 설정"}[k])
 
 

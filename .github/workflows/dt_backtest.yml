@@ -1,4 +1,5 @@
-# 단타 추천 규칙 '과거 검증'(최근 약 4주 재현)을 매주 다시 계산해 data/dt_backtest.json 을 갱신한다.
+# 단타 추천 규칙 '과거 검증'(최근 약 4주 재현)과 신호 성적표 과거 10년 재현을 매주 다시 계산해
+# data/dt_backtest.json · data/sig_backtest.json 을 갱신한다.
 name: dt-backtest
 
 on:
@@ -28,9 +29,13 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
         run: python -m bottomfinder.daytrade_track backtest --markets kr,us,crypto --days 28 --workers 4
+      - name: 신호 성적표 과거 재현 다시 계산
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python -m bottomfinder.signals backtest
       - name: 결과 저장 (바뀐 경우만)
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/dt_backtest.json
-          git diff --cached --quiet || (git commit -m "단타 과거 검증 결과 주간 갱신" && git push)
+          git add data/dt_backtest.json data/sig_backtest.json
+          git diff --cached --quiet || (git commit -m "단타·신호 과거 검증 결과 주간 갱신" && git push)
