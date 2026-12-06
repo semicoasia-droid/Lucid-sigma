@@ -1,0 +1,48 @@
+# 한국·미국 1분봉을 매일 보관 → 1년치 단타 검증용 데이터 (무료 출처는 약 30일까지만 제공).
+# 앱(main)이 무거워지지 않도록 'm1-archive' 브랜치에 저장한다. 최근 7일을 다시 받아 합치므로 하루 이틀 빠져도 채워진다.
+name: m1-archive
+
+on:
+  schedule:
+    - cron: "30 22 * * 1-5"   # 월~금 22:30 UTC (= 화~토 07:30 KST) · 미국 정규장 마감 후, 한국은 그날 장 포함
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: m1-archive
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: 보관 브랜치 가져오기 (없으면 새로 만듦)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin m1-archive; then
+            git fetch --depth 1 origin m1-archive
+            git worktree add archive origin/m1-archive
+            cd archive && git checkout -B m1-archive
+          else
+            git worktree add --detach archive
+            cd archive && git checkout --orphan m1-archive && git rm -rf . -q && rm -rf ./*
+          fi
+      - name: 1분봉 받기
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python -m bottomfinder.m1_archive --root archive/m1 --days 7
+      - name: 저장
+        run: |
+          cd archive
+          git add m1
+          git diff --cached --quiet || (git commit -q -m "1분봉 보관 $(date -u +%F)" && git push origin m1-archive)

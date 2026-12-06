@@ -475,7 +475,8 @@ def _replay_one(args) -> list[dict]:
             res = simulate(ev, sim_bars, t, market, session_end(market, sd) if market != "crypto" else t + pd.Timedelta(minutes=TRIGGER_WIN + HOLD_MAX + 5))
             trades.append({"date": str(sd), "ts": str(t), "ticker": ticker, "market": market, "setup_key": key, "side": ev["side"],
                            "grade": ev["grade"], "score": ev["score"], "status_at_log": ev["status"], "rr": round(ev["rr"], 2),
-                           "risk_pct": round(ev["risk_pct"], 2), "sure": bool(ev.get("sure")), **res})
+                           "risk_pct": round(ev["risk_pct"], 2), "sure": bool(ev.get("sure")), "rvol": ev.get("rvol"),
+                           "bias": ev.get("bias"), "vw_slope": ev.get("vw_slope"), **res})
     return trades
 
 

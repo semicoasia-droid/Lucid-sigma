@@ -2103,6 +2103,7 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
         best["risk_pct"] = best["risk"] / best["entry"] * 100
         best["rr"] = abs(best["t1"] - best["entry"]) / best["risk"] if best["risk"] else 0
         best["sure"] = is_sure(market, best["side"], rvol, bias, vw_slope, best["status"])
+        best["vw_slope"], best["bias"] = vw_slope, bias
         best.update(ticker=ticker, name=name, market=market, price=price, chg=chg, rvol=rvol, vwap=vw, atr5=atr5, hod=hod, lod=lod,
                     value=val, gap=gap, live=live, n_setups=len(out), bar_time=str(reg.index[-1]),
                     why=_why_now(best, price, rvol, market),
