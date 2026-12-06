@@ -102,9 +102,10 @@ def now_kst() -> datetime:
 
 
 def kr_session() -> str:
-    """'장중' | '장 시작 전' | '장 마감' | '휴장' (주말)."""
+    """'장중' | '장 시작 전' | '장 마감' | '휴장' (주말·공휴일)."""
     n = now_kst()
-    if n.weekday() >= 5:
+    from . import market_hours as MH
+    if not MH.is_trading_day("kr", n.date()):
         return "휴장"
     hm = n.hour * 100 + n.minute
     if hm < 900:

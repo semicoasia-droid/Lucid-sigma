@@ -98,7 +98,9 @@ def rows_html(rows: list[dict], kind: str, limit: int = 8) -> str:
            "border-bottom:1px dashed #1E2433;font-size:13px}.eg-row:last-child{border-bottom:none}"
            ".eg-row .n{color:#E6E8EE;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}"
            ".eg-row .r{color:#9AA0B4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}"
-           "@media(max-width:640px){.eg-row{flex-direction:column;align-items:flex-start;gap:2px}}</style>") if rows else ""
+           "@media(max-width:640px){.eg-row{flex-direction:column;align-items:stretch;gap:2px}"
+           ".eg-row .n,.eg-row .r{max-width:100%}.eg-row .r{white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.45}}"
+           "</style>") if rows else ""
     for r in rows[:limit]:
         px, st_, tg = r.get("price"), r.get("edge_stop"), r.get("edge_target")
         dn = f"{(st_ / px - 1) * 100:+.1f}%" if px and st_ else ""

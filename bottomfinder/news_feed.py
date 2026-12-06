@@ -561,13 +561,15 @@ def _cache_put(src: str, out: str):
 
 def _translate_chunk(lines: list[str]) -> list[str] | None:
     q = "\n".join(lines)
+    if not T.google_ok():
+        return []
     for attempt in range(2):
         try:
             r = requests.post(_TR_URL, params={"client": "gtx", "sl": "auto", "tl": "ko", "dt": "t"}, data={"q": q},
                               headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
-            if r.status_code == 429:
-                time.sleep(1.0 + attempt)
-                continue
+            if r.status_code == 429:                # 막힘 → 10분 쉼 (계속 두드리면 더 오래 막힌다)
+                T.google_blocked()
+                return []
             r.raise_for_status()
             out = "".join(seg[0] for seg in r.json()[0] if seg and seg[0])
             parts = [p.strip() for p in out.split("\n")]
@@ -592,8 +594,16 @@ def _batch_ko(texts: list[str], max_chars: int = 1800, workers: int = 6) -> dict
     if cur:
         chunks.append(cur)
 
+    if todo and T.deepl_key():                   # 1순위 DeepL (한 번에 50문장)
+        for s_, o in T.deepl_many(todo).items():
+            _tr[s_] = o
+        rest = [t for t in todo if _cache_get(t) is None]
+        chunks = [rest[i:i + 25] for i in range(0, len(rest), 25)] if rest else []
+
     def run(ch):
         res = _translate_chunk(ch)
+        if res == []:                            # 구글 막힘 — 이번엔 건너뜀
+            return
         if res is None:
             if len(ch) > 4:                     # 줄 수가 어긋나면 반으로 나눠 다시
                 h = len(ch) // 2
@@ -605,8 +615,8 @@ def _batch_ko(texts: list[str], max_chars: int = 1800, workers: int = 6) -> dict
             if o and o != s:
                 _cache_put(s, o)
 
-    if chunks:
-        with ThreadPoolExecutor(max_workers=min(workers, len(chunks))) as ex:
+    if chunks and T.google_ok():
+        with ThreadPoolExecutor(max_workers=min(2, workers, len(chunks))) as ex:
             list(ex.map(run, chunks))
         try:
             T._save(force=True)
@@ -624,7 +634,8 @@ def translate_items(items: list[dict], limit: int = 60, deadline: float = 4.0) -
     if os.environ.get("BF_NO_SERVER_TR") == "1":   # 테스트용: 서버 번역 끄기(브라우저 번역 확인)
         return 0
     order = sorted(range(len(items)), key=lambda i: (not items[i].get("breaking"), -items[i]["time"].timestamp()))
-    need: list[str] = []
+    titles: list[str] = []
+    sums: list[str] = []
     budget = limit
     for i in order:
         it = items[i]
@@ -633,12 +644,13 @@ def translate_items(items: list[dict], limit: int = 60, deadline: float = 4.0) -
         t = _WS.sub(" ", it["title"]).strip()
         s = _WS.sub(" ", it.get("summary") or "").strip()
         if _cache_get(t) is None and budget > 0:
-            need.append(t)
+            titles.append(t)
             if s:
-                need.append(s)
+                sums.append(s)
             budget -= 1
         elif s and _cache_get(s) is None and budget > 0:
-            need.append(s)
+            sums.append(s)
+    need = titles + sums[:20]                    # 제목 먼저 (번역 한도는 제목에 우선 사용) · 요약은 중요·최신 20개까지
     if need:
         # 번역은 뒤에서 하고 최대 deadline 초만 기다린다 — 번역 서버가 느리거나 막혀도 화면이 멈추지 않게.
         # 못 끝난 번역은 원문으로 보이고, 다음 갱신(1분)에 캐시에서 채워진다.

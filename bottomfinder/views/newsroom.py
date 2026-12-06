@@ -241,7 +241,11 @@ def _feed():
             st.rerun(scope="fragment")
     untrans = sum(1 for i in shown[:n] if i["lang"] == "en" and not i.get("title_ko"))
     if untrans:
-        st.caption(f"번역 대기 {untrans}건은 원문으로 표시됩니다 — 1분마다 갱신되며 차례로 번역됩니다.")
+        from .. import translate as T
+        if not T.deepl_key() and not T.google_ok():
+            st.caption(f"번역 서버가 잠시 응답하지 않아 {untrans}건을 원문으로 표시합니다 — 10분 뒤 다시 번역을 시도합니다.")
+        else:
+            st.caption(f"번역 대기 {untrans}건은 원문으로 표시됩니다 — 1분마다 갱신되며 차례로 번역됩니다.")
 
 
 def render():

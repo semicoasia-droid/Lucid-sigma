@@ -58,13 +58,10 @@ CSS = """<style>
 </style>"""
 
 
-def _sessions() -> list[tuple[str, bool]]:
-    now = datetime.now(KST)
-    wd, hm = now.weekday(), now.hour * 60 + now.minute
-    kr = wd < 5 and 9 * 60 <= hm < 15 * 60 + 30
-    # 미국 정규장(서머타임 무시 근사: 23:30~06:00 KST, 겨울 기준)
-    us = (wd < 5 and hm >= 23 * 60 + 30) or (0 < wd <= 5 and hm < 6 * 60)
-    return [("🇰🇷 한국 정규장", kr), ("🇺🇸 미국 정규장", us), ("₿ 코인 24시간", True)]
+def _sessions() -> list[tuple[str, str]]:
+    """(이름, 상태) — 상태: open · pre(개장 전) · post(장 마감) · holiday(주말·공휴일만). 미국은 뉴욕 시각·서머타임 반영."""
+    from .. import market_hours as MH
+    return [("🇰🇷 한국 정규장", MH.state_kst("kr")), ("🇺🇸 미국 정규장", MH.state_kst("us")), ("₿ 코인 24시간", "open")]
 
 
 @st.cache_data(ttl=60, show_spinner=False)
@@ -261,7 +258,9 @@ def render():
                 pending.append(k)
     ex.shutdown(wait=False)
     strip, news, events = got["strip"], got["news"], got["events"]
-    sess = "".join(f"<span class='{'on' if on else ''}'>{'● ' if on else ''}{nm}{' 진행 중' if on else ' 휴장'}</span>" for nm, on in _sessions())
+    _lab = {"open": "진행 중", "pre": "개장 전", "post": "장 마감", "holiday": "휴장"}
+    sess = "".join(f"<span class='{'on' if s == 'open' else ''}'>{'● ' if s == 'open' else ''}{nm} {_lab[s]}</span>"
+                   for nm, s in _sessions())
     st.markdown(f"<div class='hm-hero'><h1>오늘의 시장 한눈에</h1><div class='s'>{now:%Y년 %m월 %d일 %H:%M} KST · Lucid-sigma</div>"
                 f"<div class='hm-sess'>{sess}</div></div>", unsafe_allow_html=True)
 
