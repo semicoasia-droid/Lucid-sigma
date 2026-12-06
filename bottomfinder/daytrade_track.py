@@ -477,7 +477,8 @@ def _replay_one(args) -> list[dict]:
             trades.append({"date": str(sd), "ts": str(t), "ticker": ticker, "market": market, "setup_key": key, "side": ev["side"],
                            "grade": ev["grade"], "score": ev["score"], "status_at_log": ev["status"], "rr": round(ev["rr"], 2),
                            "risk_pct": round(ev["risk_pct"], 2), "sure": bool(ev.get("sure")), "rvol": ev.get("rvol"),
-                           "bias": ev.get("bias"), "vw_slope": ev.get("vw_slope"), "ext": ev.get("ext"), **res})
+                           "bias": ev.get("bias"), "vw_slope": ev.get("vw_slope"), "ext": ev.get("ext"), "trend": ev.get("trend"), "chg": ev.get("chg"),
+                           "net_rr": ev.get("net_rr"), **res})
     return trades
 
 

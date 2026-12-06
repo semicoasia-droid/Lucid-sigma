@@ -28,7 +28,7 @@ TRADES = ROOT / "dt_trades_long.json.gz"
 SUMMARY = ROOT / "dt_backtest_long.json"
 KEEP_DAYS = 365
 KEEP_FIELDS = ("date", "ts", "ticker", "market", "setup_key", "side", "grade", "score", "status_at_log", "rr", "risk_pct", "rvol",
-               "bias", "vw_slope", "ext", "outcome", "triggered", "r_multiple", "src")
+               "bias", "vw_slope", "ext", "trend", "chg", "net_rr", "outcome", "triggered", "r_multiple", "src")
 
 
 def load() -> dict[str, list[dict]]:
@@ -45,7 +45,7 @@ def save(data: dict[str, list[dict]]):
 def _clean(t: dict, src: str) -> dict:
     x = {k: t.get(k) for k in KEEP_FIELDS}
     x["src"] = t.get("src") or src
-    for k in ("rvol", "vw_slope", "ext", "r_multiple", "score", "rr", "risk_pct"):
+    for k in ("rvol", "vw_slope", "ext", "trend", "chg", "net_rr", "r_multiple", "score", "rr", "risk_pct"):
         if x.get(k) is not None:
             try:
                 x[k] = round(float(x[k]), 4)
@@ -67,7 +67,8 @@ def merge(data: dict, market: str, new: list[dict], src: str) -> dict:
 def sure_now(t: dict) -> bool:
     """지금의 ✅ 확실 조건으로 다시 판정 (조건을 바꾸면 과거 기록에도 바로 반영)."""
     return t.get("side", "long") == "long" and DT.is_sure(t.get("market"), "long", t.get("rvol"), t.get("bias"), t.get("vw_slope"),
-                                                          t.get("status_at_log") or "go", t.get("ext"))
+                                                          t.get("status_at_log") or "go", t.get("ext"), t.get("trend"), t.get("chg"),
+                                                          t.get("net_rr"))
 
 
 def _periods(trades: list[dict], n: int = 4) -> list[dict]:

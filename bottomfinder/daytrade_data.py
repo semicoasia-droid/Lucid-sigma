@@ -1598,19 +1598,21 @@ def source_status() -> list[dict]:
 # 과거 재현으로 정한 보정 규칙 (in-sample 로 결정, hold-out 으로 확인 — 성적표 탭 참고)
 COST_PCT = {"kr": 0.25, "us": 0.05, "crypto": 0.15}      # 왕복 비용 가정 (%) — daytrade_track 와 공유
 MAX_COST_R = 0.2                                          # 비용이 손절폭(1R)의 20% 를 넘으면 거래하지 않음
-# 청산 규칙 — 시장별 (승률 최대 + 평균 R > 0 탐색 결과, 앞 2/3 학습 · 뒤 1/3 검증 · 4분기 중 3개 이상 수익):
-#   tgt  = 목표: 셋업 기준폭(R0)의 몇 배에서 전량 익절 (작게 잡아 자주 맞춤)
-#   sw   = 손절: R0 의 몇 배 (넓을수록 덜 털리지만 1번 손실이 큼)
+# 청산 규칙 — 시장별. 원칙: 수수료를 빼고도 손익비(목표폭 ÷ 손절폭) ≥ 1 인 거래만 (목표가 항상 손절보다 멀다).
+#   그 안에서 승률이 가장 높고, 앞 2/3(학습)·뒤 1/3(검증)·4분기 모두 수수료 뺀 평균이 + 인 조합 (1분봉 재현 탐색).
+#   tgt  = 목표: 셋업 기준폭(R0)의 몇 배에서 전량 익절
+#   sw   = 손절: R0 의 몇 배
 #   hold = 최대 보유(분) — 지나면 남은 물량 정리
-EXIT = {"crypto": {"tgt": 0.3, "sw": 1.5, "hold": 60},     # 코인 1년 실제 1분봉 · 4분기 모두 수익
-        "us": {"tgt": 0.3, "sw": 1.0, "hold": 30},         # 미국 60일 (5분봉 근사) · 4분기 모두 수익
-        "kr": {"tgt": 1.0, "sw": 1.25, "hold": 120}}       # 한국 1년 실제 1분봉 (한국투자증권) · 4분기 모두 수익
+EXIT = {"crypto": {"tgt": 2.0, "sw": 1.25, "hold": 30},     # 코인 1년 실제 1분봉 · 4분기 모두 수익
+        "us": {"tgt": 1.25, "sw": 1.0, "hold": 120},        # 미국 60일 (5분봉 근사) · 1년 검증 후 교체 예정
+        "kr": {"tgt": 2.0, "sw": 1.25, "hold": 120}}        # 한국 1년 실제 1분봉 (한국투자증권) · 4분기 모두 수익
 STOP_MULT = {k: v["sw"] for k, v in EXIT.items()}
 ALLOW_SHORT = False                                       # 숏(공매도) 추천 제외 — 롱(매수)만
-# ✅ 확실 조건 (롱만) — 위 탐색에서 학습·검증 두 구간 모두 수익이고 승률이 가장 높았던 조합
-SURE_RULE = {"crypto": {"text": "거래량 평소의 5배 이상 + 시장 순풍 + VWAP 상승 중", "win": 0.882, "avg_r": 0.047, "n": 51},
-             "us": {"text": "거래량 평소의 4배 이상 + 시장 순풍", "win": 0.783, "avg_r": 0.06, "n": 60},
-             "kr": {"text": "거래량 평소의 4배 이상 + 시장 순풍 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내)", "win": 0.707, "avg_r": 0.221, "n": 41}}
+MIN_NET_RR = 1.0                                          # 수수료 뺀 손익비 최소값
+# ✅ 확실 조건 (롱만)
+SURE_RULE = {"crypto": {"text": "거래량 평소의 5배 이상 + 시장 순풍 + VWAP 상승 중", "win": 0.64, "avg_r": 0.252, "n": 50},
+             "us": {"text": "거래량 평소의 2배 이상 + 시장 순풍 + 일봉 상승 추세 + 전일 종가 위", "win": 0.741, "avg_r": 0.515, "n": 58},
+             "kr": {"text": "거래량 평소의 4배 이상 + 시장 순풍 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내)", "win": 0.585, "avg_r": 0.235, "n": 41}}
 
 
 def exit_rule(market: str) -> dict:
@@ -1623,18 +1625,28 @@ def hold_text(market: str) -> str:
 
 
 def is_sure(market: str, side: str, rvol: float | None, bias: str | None, vw_slope: float | None, status: str,
-            ext: float | None = None) -> bool:
-    """ext = |현재가 − VWAP| ÷ 5분 ATR (VWAP 에서 얼마나 떨어졌나)."""
+            ext: float | None = None, trend: float | None = None, chg: float | None = None, net_rr: float | None = None) -> bool:
+    """ext = |현재가 − VWAP| ÷ 5분 ATR · trend = 전일 종가 > 20일 평균(1/0) · chg = 진입가 ÷ 전일 종가 − 1 · net_rr = 수수료 뺀 손익비."""
     if status not in ("go", "wait") or not SURE_RULE.get(market) or side != "long":
+        return False
+    if net_rr is not None and net_rr < MIN_NET_RR:
         return False
     rv = rvol or 0
     if market == "crypto":
         return rv >= 5 and bias == "tail" and (vw_slope or 0) > 0
     if market == "us":
-        return rv >= 4 and bias == "tail"
+        return rv >= 2 and bias == "tail" and trend == 1 and chg is not None and chg > 0
     if market == "kr":
         return rv >= 4 and bias == "tail" and ext is not None and ext <= 1.5
     return False
+
+
+def net_rr(market: str, entry: float, t1: float, stop: float) -> float | None:
+    """수수료(왕복)를 뺀 손익비 = (목표폭 − 비용) ÷ (손절폭 + 비용)."""
+    c = COST_PCT.get(market, 0.1) / 100 * entry
+    risk = abs(entry - stop)
+    return (abs(t1 - entry) - c) / (risk + c) if risk else None
+
 
 KR_LAST_ENTRY = 1000                                      # 한국: 10:00 이후 신규 단타 신호 없음
 
@@ -2123,7 +2135,11 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
         best["risk_pct"] = best["risk"] / best["entry"] * 100
         best["rr"] = abs(best["t1"] - best["entry"]) / best["risk"] if best["risk"] else 0
         best["ext"] = abs(price - vw) / atr5 if atr5 else None
-        best["sure"] = is_sure(market, best["side"], rvol, bias, vw_slope, best["status"], best["ext"])
+        best["trend"] = (float(pc > float(dd["close"].iloc[-20:].mean())) if pc and len(dd) >= 20 else None)
+        best["chg"] = best["entry"] / pc - 1 if pc else None
+        best["net_rr"] = net_rr(market, best["entry"], best["t1"], best["stop"])
+        best["sure"] = is_sure(market, best["side"], rvol, bias, vw_slope, best["status"], best["ext"], best["trend"], best["chg"],
+                               best["net_rr"])
         best["vw_slope"], best["bias"] = vw_slope, bias
         best.update(ticker=ticker, name=name, market=market, price=price, chg=chg, rvol=rvol, vwap=vw, atr5=atr5, hod=hod, lod=lod,
                     value=val, gap=gap, live=live, n_setups=len(out), bar_time=str(reg.index[-1]),

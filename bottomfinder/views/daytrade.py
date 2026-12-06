@@ -1264,7 +1264,7 @@ def pick_card(p: dict, rank: int, selected: bool) -> str:
     nums = (f"<div><span>진입</span>{px(p['entry'], cur)}</div><div><span>손절 {stop_pct}</span>{px(p['stop'], cur)}</div>"
             f"<div><span>목표 {'+' if p.get('side') == 'long' else '-'}{abs(p['t1'] / p['entry'] - 1) * 100:.1f}% (전량)</span>{px(p['t1'], cur)}</div>"
             f"<div><span>최대 보유</span>{DT.hold_text(mk)}</div>"
-            f"<div><span>손익비</span>1 : {p['rr']:.2f}</div>")
+            f"<div><span>손익비 (수수료 뺀)</span>1 : {(p.get('net_rr') if p.get('net_rr') is not None else p['rr']):.2f}</div>")
     why = " · ".join(esc(x) for x in (p.get("reasons") or [])[:3])
     chg = p.get("chg")
     return (f"<div class='pk-card{' sel' if selected else ''}'><div class='pk-top'><span class='rk'>{rank}</span>"
@@ -1306,7 +1306,7 @@ def plan_box(p: dict) -> str:
         ("목표가", f"<b style='color:{PLAN_COLORS['t1']}'>{px(p['t1'], cur)}</b> — 닿으면 <b>전량</b> 매도"),
         ("청산", esc(p.get("trail", ""))),
         ("보유 시간", esc(p.get("time_stop", ""))),
-        ("손익비 · 점수", f"1 : {p['rr']:.2f} · <b style='color:{_grade_color(p['score'])}'>{p['grade']} {p['score']}점</b>"),
+        ("손익비(수수료 뺀) · 점수", f"1 : {(p.get('net_rr') if p.get('net_rr') is not None else p['rr']):.2f} · <b style='color:{_grade_color(p['score'])}'>{p['grade']} {p['score']}점</b>"),
         ("근거", "<br>".join("• " + esc(x) for x in p.get("reasons") or [])),
     ]
     if p.get("fails"):
@@ -1741,8 +1741,8 @@ GUIDE = """
 2. 수량 = (계좌 × 1%) ÷ (진입가 − 손절가). 손절에 걸려도 계좌의 1%만 잃게 — 아래 계산기 사용.
 3. 진입과 동시에 손절 주문(또는 알림)을 걸고, 손절가에 오면 **망설이지 말고** 정리.
 4. **목표가** 에 닿으면 **전량** 매도 (나눠 팔지 않음). 손절은 셋업 기준폭보다 넓게 잡아 잡음에 덜 털리게 함.
-5. 시간 손절 없음 — 최대 보유 시간(한국 2시간 · 코인 1시간 · 미국 30분)이 지나면 남은 물량 정리.
-※ 목표가 작고(손절폭의 약 0.2~0.8배) 손절이 넓어서 **자주 맞추지만, 한 번 손절이 몇 번의 익절과 맞먹습니다.** 손절을 지키지 않으면 이 승률은 의미가 없습니다.
+5. 시간 손절 없음 — 최대 보유 시간(한국·미국 2시간 · 코인 30분)이 지나면 남은 물량 정리.
+※ ✅ 확실 추천은 **수수료를 빼고도 목표폭이 손절폭보다 큰(손익비 1 이상) 거래만** 냅니다. 이기면 지는 것보다 많이 벌고, 승률은 대략 60~75%입니다. 손절은 반드시 지키세요.
 6. 하루 손실 한도(예: 계좌의 3%)에 닿으면 그날은 종료.
 
 **데이터 한계** — 한국·코인은 실시간, 미국은 Yahoo 분봉(지연 가능 — 화면 상단 배너에 측정값 표시)이라 미국 신호는 모니터링용입니다.
@@ -1980,9 +1980,9 @@ def scorecard_body():
     s = TR.live_summary()
     cards.append(_sure_card("📒 실제 확실 추천 기록", s.get("sure") or {}, "배포 이후 앱이 낸 ✅ 추천의 실제 결과"))
     st.markdown("<div class='dt-grid'>" + "".join(cards) + "</div>", unsafe_allow_html=True)
-    st.markdown("<div class='dt-note'>규칙: 진입가 터치 시 매수 → <b>목표가 닿으면 전량 매도 · 손절가 닿으면 전량 손절 · 최대 보유(한국 2시간 · 코인 1시간 · 미국 30분)</b>. "
-                "목표를 작게 잡아 승률을 높이되, <b>앞 기간(학습)에서 고르고 뒤 기간(검증)에서 수수료 빼고도 손해가 아닌지 확인</b>했습니다 (카드의 ✔ / ⚠️ 참고). "
-                "대신 한 번 손절이 여러 번의 익절과 맞먹으므로 손절은 꼭 지켜야 합니다. "
+    st.markdown("<div class='dt-note'>규칙: 진입가 터치 시 매수 → <b>목표가 닿으면 전량 매도 · 손절가 닿으면 전량 손절 · 최대 보유(한국·미국 2시간 · 코인 30분)</b>. "
+                "<b>수수료를 빼고도 목표폭이 손절폭보다 큰(손익비 1 이상) 거래만</b> 넣었고, 그 안에서 승률이 가장 높은 조건을 "
+                "앞 기간(학습)에서 고르고 뒤 기간(검증)과 4개 분기에서 확인했습니다 (카드의 ✔ / ⚠️ 참고). "
                 "과거 성적이 미래 수익을 보장하지 않습니다.</div>", unsafe_allow_html=True)
     with st.expander("📖 성적표 읽는 법", expanded=False):
         st.markdown(SC_GUIDE)
@@ -1993,7 +1993,7 @@ def scorecard_body():
 def _scorecard_detail(TR, s: dict):
     st.markdown("<div class='dt-note'>추천이 <b>실제로 맞았는지</b> 숨김없이 보여 줍니다. 판정 규칙은 모두 같고 보수적입니다 — "
                 "기록 후 30분 안에 진입가를 터치해야 체결, 한 봉에서 손절·목표가 동시에 나오면 손절로 계산, 목표가 도달 시 전량 익절, "
-                "시간 손절 없이 최대 보유 시간(한국 2시간 · 코인 1시간 · 미국 30분) 후 정리, 왕복 비용(한국 0.25% · 미국 0.05% · 코인 0.15%) 차감. "
+                "시간 손절 없이 최대 보유 시간(한국·미국 2시간 · 코인 30분) 후 정리, 왕복 비용(한국 0.25% · 미국 0.05% · 코인 0.15%) 차감. "
                 "R = 손절폭 대비 손익 (예: +0.5R = 손절폭의 절반만큼 이익).</div>", unsafe_allow_html=True)
 
     # ① 라이브 기록
