@@ -1610,10 +1610,12 @@ STOP_MULT = {k: v["sw"] for k, v in EXIT.items()}
 ALLOW_SHORT = False                                       # 숏(공매도) 추천 제외 — 롱(매수)만
 MIN_NET_RR = 1.0                                          # 수수료 뺀 손익비 최소값
 # ✅ 확실 조건 (롱만)
-SURE_RULE = {"crypto": {"text": "거래량 평소의 5배 이상 + 시장 순풍 + VWAP 상승 중", "win": 0.64, "avg_r": 0.252, "n": 50},
+SURE_RULE = {"crypto": {"text": "거래량 평소의 5배 이상 + 시장 순풍 + VWAP 상승 중 + 과거 ✅ 신호에서 손해 본 종목 제외",
+                        "win": 0.644, "avg_r": 0.254, "n": 45},
              "us": {"text": "갭앤고 셋업 + 거래량 평소의 2배 이상 + 일봉 상승 추세 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내)",
                     "win": 0.711, "avg_r": 0.344, "n": 45},
-             "kr": {"text": "거래량 평소의 4배 이상 + 시장 순풍 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내)", "win": 0.585, "avg_r": 0.235, "n": 41}}
+             "kr": {"text": "거래량 평소의 4배 이상 + 시장 순풍 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내) + 과거 ✅ 신호에서 손해 본 종목 제외",
+                    "win": 0.605, "avg_r": 0.261, "n": 38}}
 
 
 def exit_rule(market: str) -> dict:
@@ -1641,6 +1643,23 @@ def is_sure(market: str, side: str, rvol: float | None, bias: str | None, vw_slo
     if market == "kr":
         return rv >= 4 and bias == "tail" and ext is not None and ext <= 1.5
     return False
+
+
+_LOSER_CACHE: dict = {"t": 0.0, "data": None}
+
+
+def _loser(market: str, ticker: str) -> bool:
+    """dt_long 기록(최근 1년)으로 판정 · 기록은 10분마다 다시 읽음. 실패하면 제외하지 않음."""
+    try:
+        import time as _t
+        from . import dt_long as _L
+        if market not in _L.SKIP_LOSERS:
+            return False
+        if _LOSER_CACHE["data"] is None or _t.time() - _LOSER_CACHE["t"] > 600:
+            _LOSER_CACHE["data"], _LOSER_CACHE["t"] = _L.load(), _t.time()
+        return _L.is_loser(market, ticker, _LOSER_CACHE["data"])
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def net_rr(market: str, entry: float, t1: float, stop: float) -> float | None:
@@ -2142,6 +2161,8 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
         best["net_rr"] = net_rr(market, best["entry"], best["t1"], best["stop"])
         best["sure"] = is_sure(market, best["side"], rvol, bias, vw_slope, best["status"], best["ext"], best["trend"], best["chg"],
                                best["net_rr"], best.get("setup"))
+        if best["sure"] and _loser(market, ticker):          # 안전장치: 과거 ✅ 신호에서 평균 손해 본 종목은 ✅ 제외
+            best["sure"], best["sure_block"] = False, "이 종목은 최근 1년 ✅ 신호에서 평균 손해 → 확실 추천에서 제외"
         best["vw_slope"], best["bias"] = vw_slope, bias
         best.update(ticker=ticker, name=name, market=market, price=price, chg=chg, rvol=rvol, vwap=vw, atr5=atr5, hod=hod, lod=lod,
                     value=val, gap=gap, live=live, n_setups=len(out), bar_time=str(reg.index[-1]),

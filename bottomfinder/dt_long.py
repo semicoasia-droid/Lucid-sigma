@@ -71,6 +71,40 @@ def sure_now(t: dict) -> bool:
                                                           t.get("net_rr"), t.get("setup_key"))
 
 
+# 안전장치: 한국·코인은 그 종목의 '이전' ✅ 거래(체결된 것)가 2번 이상이고 평균이 손해면 ✅ 에서 뺀다 (그 날 이전 기록만 사용).
+SKIP_LOSERS = ("kr", "crypto")
+LOSER_MIN_N = 2
+
+
+def loser_filter(trades: list[dict]) -> list[dict]:
+    """✅ 거래 목록에서 '과거 ✅ 성적이 손해인 종목'의 거래를 뺀다. 날짜 순으로, 그 날 이전 기록만 본다."""
+    hist: dict[str, list[tuple[str, float]]] = {}
+    out = []
+    for t in sorted(trades, key=lambda x: (x["date"], str(x.get("ts")))):
+        mk, tk = t.get("market"), t.get("ticker")
+        prev = [r for d, r in hist.get(tk, []) if d < t["date"]]
+        if not (mk in SKIP_LOSERS and len(prev) >= LOSER_MIN_N and sum(prev) / len(prev) <= 0):
+            out.append(t)
+        if t.get("triggered") and t.get("r_multiple") is not None:
+            hist.setdefault(tk, []).append((t["date"], float(t["r_multiple"])))
+    return out
+
+
+def ticker_record(market: str, ticker: str, data: dict | None = None) -> tuple[int, float | None]:
+    """그 종목의 지금까지(최근 1년) ✅ 체결 거래 수 · 평균 R."""
+    data = load() if data is None else data
+    rs = [float(t["r_multiple"]) for t in data.get(market, []) if t.get("ticker") == ticker and sure_now(t)
+          and t.get("triggered") and t.get("r_multiple") is not None]
+    return len(rs), (sum(rs) / len(rs) if rs else None)
+
+
+def is_loser(market: str, ticker: str, data: dict | None = None) -> bool:
+    if market not in SKIP_LOSERS:
+        return False
+    n, avg = ticker_record(market, ticker, data)
+    return n >= LOSER_MIN_N and avg is not None and avg <= 0
+
+
 def _periods(trades: list[dict], n: int = 4) -> list[dict]:
     dates = sorted({t["date"] for t in trades})
     if len(dates) < n:
@@ -94,7 +128,7 @@ def summarize(data: dict | None = None) -> dict:
             continue
         dates = sorted({t["date"] for t in lt})
         split = dates[int(len(dates) * 2 / 3)] if len(dates) >= 3 else None
-        sure = [t for t in lt if sure_now(t)]
+        sure = loser_filter([t for t in lt if sure_now(t)])
         n_days = len(dates)
         span = (datetime.fromisoformat(dates[-1]) - datetime.fromisoformat(dates[0])).days + 1
         src5 = sum(t.get("src") == "5m" for t in lt)
