@@ -197,6 +197,17 @@ export default function (component) {
 _nav = st.components.v2.component("bf_nav", js=_NAV_JS)
 
 
+# 화면에 보이지 않는 도우미(기기 ID · 별 통로 · 번역 · 이동) 자리.
+# 사이드바는 휴대폰·일부 버전에서 아예 그려지지 않아 그 안의 도우미가 동작하지 않으므로 본문에 두고,
+# 감싸는 칸까지 통째로 숨겨 본문 간격에 영향이 없게 한다.
+def _hidden(key: str):
+    box = st.container(key=f"{key}_hid")
+    k = f".st-key-{key}_hid"
+    box.markdown(f"<style>{k}, [data-testid='stLayoutWrapper']:has(> {k}), [data-testid='stElementContainer']:has(> {k})"
+                 f"{{display:none!important}}</style>", unsafe_allow_html=True)
+    return box
+
+
 # 1-2. 기기 ID — 브라우저 localStorage 에 보관하고 서버로 알려 준다.
 #      (Streamlit Cloud 는 브라우저 쿠키를 앱에 넘겨 주지 않아 쿠키만으로는 기기를 알아볼 수 없다)
 _UID_JS = r"""
@@ -223,8 +234,7 @@ _uid = st.components.v2.component("bf_uid", js=_UID_JS)
 
 def device_uid(current: str | None, force: str | None = None, key: str = "bf_uid") -> str | None:
     """브라우저가 알려 준 기기 ID (아직이면 None). force 를 주면 그 ID 로 바꿔 저장한다(기기 연결·새로 시작)."""
-    with st.sidebar, st.container(key=f"{key}_box"):   # 사이드바에 숨겨 본문 간격에 영향 없게
-        st.markdown(f"<style>.st-key-{key}_box{{display:none!important}}</style>", unsafe_allow_html=True)
+    with _hidden(key):
         res = _uid(key=key, data={"current": current or "", "force": force or ""}, on_uid_change=lambda: None)
     v = getattr(res, "uid", None)
     return v if v and len(v) <= 64 and v.replace("-", "").isalnum() else None
@@ -282,8 +292,7 @@ _tr = st.components.v2.component("bf_tr", js=_TR_JS)
 
 
 def browser_translate(key: str = "bf_tr"):
-    with st.sidebar, st.container(key=f"{key}_box"):   # 사이드바에 숨겨 본문 간격에 영향 없게
-        st.markdown(f"<style>.st-key-{key}_box{{display:none!important}}</style>", unsafe_allow_html=True)
+    with _hidden(key):
         _tr(key=key, data={})
 
 
@@ -300,8 +309,7 @@ _star = st.components.v2.component("bf_star", js=_STAR_JS)
 def star_channel(key: str = "bf_star") -> dict | None:
     """반환: {"t": 티커, "on": bool, "n": 이름} (별을 눌렀을 때) 또는 None."""
     import json
-    with st.sidebar, st.container(key=f"{key}_box"):
-        st.markdown(f"<style>.st-key-{key}_box{{display:none!important}}</style>", unsafe_allow_html=True)
+    with _hidden(key):
         res = _star(key=key, data={}, on_star_change=lambda: None)
     v = getattr(res, "star", None)
     try:
@@ -313,8 +321,7 @@ def star_channel(key: str = "bf_star") -> dict | None:
 
 def nav_channel(key: str = "bf_nav"):
     """반환값 .pick = '티커|시각' (검색창에서 종목을 골랐을 때)."""
-    with st.sidebar, st.container(key=f"{key}_box"):   # 사이드바에 숨겨 본문 간격에 영향 없게
-        st.markdown(f"<style>.st-key-{key}_box{{display:none!important}}</style>", unsafe_allow_html=True)
+    with _hidden(key):
         return _nav(key=key, data={}, on_pick_change=lambda: None)
 
 
