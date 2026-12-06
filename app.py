@@ -1266,7 +1266,7 @@ def _is_local() -> bool:
 def device_id() -> str | None:
     """기기(브라우저)마다 하나씩 붙는 익명 ID — 쿠키 ls_uid. 아직 없으면 이번 접속 동안만 쓰는 임시 ID."""
     try:
-        uid = (st.context.cookies.get("ls_uid") or "").strip()
+        uid = "" if os.environ.get("BF_NO_COOKIE") == "1" else (st.context.cookies.get("ls_uid") or "").strip()   # 시험용: 클라우드처럼 쿠키 없음
     except Exception:
         uid = ""
     if uid and len(uid) <= 64 and uid.replace("-", "").isalnum():
@@ -1281,8 +1281,35 @@ def auth_gate():
     if _is_local():
         W.set_user(None)
         return
-    uid = device_id()
-    W.set_user(f"dev:{uid}" if uid else f"dev:{st.session_state['_tmp_uid']}")
+    # 기기 ID: 브라우저 localStorage → (없으면) 쿠키 → (그래도 없으면) 이번 접속 동안만 쓰는 임시 ID
+    force = st.session_state.pop("_uid_force", None)
+    known = st.session_state.get("_dev_uid")
+    ret = UI.device_uid(known, force=force)
+    if force:
+        uid = force
+    elif ret and ret != st.session_state.get("_uid_ret_seen"):   # 브라우저가 새로 알려 준 값
+        uid = ret
+    else:
+        uid = known or ret or device_id()
+    st.session_state["_uid_ret_seen"] = ret
+    if uid:
+        st.session_state["_dev_uid"] = uid
+    user = f"dev:{uid}" if uid else f"dev:{st.session_state['_tmp_uid']}"
+    prev = st.session_state.get("_bf_user") or ""
+    if prev.startswith("dev:tmp-") and user != prev and not force:
+        # 기기를 알아보기 전(첫 1초) 임시 ID 에 저장한 관심종목은 진짜 기기 쪽으로 옮긴다
+        try:
+            W.set_user(prev)
+            tmp_items = W.load()
+            if tmp_items:
+                W.set_user(user)
+                have = {d["ticker"].upper() for d in W.load()}
+                for d in tmp_items:
+                    if d["ticker"].upper() not in have:
+                        W.add(d["ticker"], d.get("name", ""))
+        except Exception:
+            pass
+    W.set_user(user)
 
 
 def _view(mod_name: str, *args):
@@ -1600,18 +1627,7 @@ APP_JS = """<script>
   const doc = window.parent.document, head = doc.head;
   if (!doc.__bfApp) {
     doc.__bfApp = true;
-    // 기기별 저장용 익명 ID (쿠키) — 없으면 만들고 한 번만 새로고침해서 서버가 알 수 있게 한다
-    try {
-      if (!/(?:^|; )ls_uid=/.test(doc.cookie)) {
-        const id = (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2))).replace(/[^a-zA-Z0-9-]/g, '');
-        const attrs = '; max-age=63072000; path=/; SameSite=None; Secure';
-        doc.cookie = 'ls_uid=' + id + attrs + '; Partitioned';
-        if (!/(?:^|; )ls_uid=/.test(doc.cookie)) doc.cookie = 'ls_uid=' + id + attrs;
-        if (/(?:^|; )ls_uid=/.test(doc.cookie) && !sessionStorage.getItem('ls_uid_reload')) {
-          sessionStorage.setItem('ls_uid_reload', '1'); window.parent.location.reload();
-        }
-      }
-    } catch (e) {}
+    // 기기 ID 는 bf_uid 부품(ui.device_uid)이 localStorage 에 보관하고 서버로 알려 준다
     const add = (tag, attrs) => { const e = doc.createElement(tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); head.appendChild(e); };
     add('link', {rel: 'manifest', href: 'app/static/manifest.json'});
     add('link', {rel: 'apple-touch-icon', href: 'app/static/icon-192.png'});
@@ -1653,6 +1669,16 @@ def mobile_nav():
 
 
 auth_gate()
+_star_hit = UI.star_channel()   # 어느 화면의 ☆ 이든 — 화면 계산을 기다리지 않고 바로 저장
+if _star_hit and st.session_state.get("_star_last") != _star_hit.get("ts"):
+    st.session_state["_star_last"] = _star_hit.get("ts")
+    _t, _on = str(_star_hit["t"]), bool(_star_hit.get("on"))
+    _nm = (_star_hit.get("n") or "").strip() or _t
+    try:
+        W.toggle(_t, _nm, want=_on)
+        st.toast(f"⭐ {_nm} 관심종목 등록" if _on else f"{_nm} 관심종목 해제")
+    except Exception as _e:  # noqa: BLE001
+        st.toast(f"관심종목 저장 실패: {_e}")
 if not st.session_state.get("_prefs_loaded"):   # 계정별 설정 (시작 화면 · 실시간 주기)
     st.session_state["_prefs_loaded"] = True
     _s = US.get("settings", {}) or {}

@@ -17,6 +17,7 @@ Streamlit 을 쓰지 않는 순수 데이터 모듈.
 from __future__ import annotations
 
 import hashlib
+import os
 import html as _html
 import re
 import threading
@@ -620,6 +621,8 @@ _tr_job: list = [None]
 
 def translate_items(items: list[dict], limit: int = 60, deadline: float = 4.0) -> int:
     """중요·최신 순으로 limit 개까지 새로 번역. 이미 번역된(캐시) 항목은 모두 채운다. 새로 번역한 개수 반환."""
+    if os.environ.get("BF_NO_SERVER_TR") == "1":   # 테스트용: 서버 번역 끄기(브라우저 번역 확인)
+        return 0
     order = sorted(range(len(items)), key=lambda i: (not items[i].get("breaking"), -items[i]["time"].timestamp()))
     need: list[str] = []
     budget = limit

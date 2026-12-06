@@ -133,7 +133,9 @@ export default function (component) {
       const st = e.target.closest('.star');
       if (st) { e.stopPropagation(); st.classList.toggle('on'); const on = st.classList.contains('on'); st.textContent = on ? '★' : '☆';
                 const s = st.dataset.s.toUpperCase(); if (on) root.__starred.add(s); else root.__starred.delete(s);
-                send('star', st.dataset.s + '|' + (on ? 1 : 0) + '|' + Date.now()); return; }
+                const nm = (st.closest('.row')?.querySelector('.nm')?.textContent || '').split(' · ').pop();
+                if (typeof window.__bfStar === 'function') window.__bfStar(st.dataset.s, on, nm);
+                else send('star', st.dataset.s + '|' + (on ? 1 : 0) + '|' + Date.now()); return; }
       const r = e.target.closest('.row'); if (r) pick(r.dataset.s);
     });
     function paint(rows) { rows.forEach((r, i) => r.classList.toggle('hi', i === root.__hi)); if (rows[root.__hi]) rows[root.__hi].scrollIntoView({block: 'nearest'}); }
@@ -195,9 +197,123 @@ export default function (component) {
 _nav = st.components.v2.component("bf_nav", js=_NAV_JS)
 
 
+# 1-2. 기기 ID — 브라우저 localStorage 에 보관하고 서버로 알려 준다.
+#      (Streamlit Cloud 는 브라우저 쿠키를 앱에 넘겨 주지 않아 쿠키만으로는 기기를 알아볼 수 없다)
+_UID_JS = r"""
+export default function (component) {
+  const { data, setStateValue } = component;
+  const clean = s => String(s || '').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 64);
+  let id = '';
+  try {
+    if (data.force) localStorage.setItem('ls_uid', clean(data.force));
+    id = clean(localStorage.getItem('ls_uid'));
+    if (!id) {
+      const m = document.cookie.match(/(?:^|; )ls_uid=([^;]+)/);
+      id = clean(m ? m[1] : (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)));
+      localStorage.setItem('ls_uid', id);
+    }
+    const attrs = '; max-age=63072000; path=/; SameSite=None; Secure';
+    if (!document.cookie.includes('ls_uid=' + id)) { document.cookie = 'ls_uid=' + id + attrs + '; Partitioned'; }
+  } catch (e) {}
+  if (id && data.current !== id) setStateValue('uid', id);
+}
+"""
+_uid = st.components.v2.component("bf_uid", js=_UID_JS)
+
+
+def device_uid(current: str | None, force: str | None = None, key: str = "bf_uid") -> str | None:
+    """브라우저가 알려 준 기기 ID (아직이면 None). force 를 주면 그 ID 로 바꿔 저장한다(기기 연결·새로 시작)."""
+    with st.sidebar, st.container(key=f"{key}_box"):   # 사이드바에 숨겨 본문 간격에 영향 없게
+        st.markdown(f"<style>.st-key-{key}_box{{display:none!important}}</style>", unsafe_allow_html=True)
+        res = _uid(key=key, data={"current": current or "", "force": force or ""}, on_uid_change=lambda: None)
+    v = getattr(res, "uid", None)
+    return v if v and len(v) <= 64 and v.replace("-", "").isalnum() else None
+
+
+# 1-3. 브라우저 번역 — 서버가 번역하지 못한 영어 뉴스(.bf-tr)를 사용자 브라우저에서 번역해 바꿔 끼운다.
+#      (클라우드 서버에서는 번역 서비스가 느리거나 막히는 일이 많다) 번역 결과는 기기에 저장해 다시 요청하지 않는다.
+_TR_JS = r"""
+export default function () {
+  if (window.__bfTr) { window.__bfTr(); return; }
+  const KEY = 'bf_tr_cache_v1';
+  let cache = {};
+  try { cache = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { cache = {}; }
+  const save = () => { try { const ks = Object.keys(cache); if (ks.length > 4000) ks.slice(0, ks.length - 4000).forEach(k => delete cache[k]);
+                             localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) {} };
+  let busy = false, timer = null;
+  const apply = el => { const src = el.dataset.src || el.textContent; const t = cache[src];
+    if (t && t !== src) { el.textContent = t; el.title = src; el.dataset.tr = '1'; } };
+  async function run() {
+    const els = [...document.querySelectorAll('.bf-tr:not([data-tr])')];
+    els.forEach(el => { if (!el.dataset.src) el.dataset.src = el.textContent.trim(); apply(el); });
+    if (busy) return;
+    const todo = [...new Set(els.filter(el => !el.dataset.tr).map(el => el.dataset.src).filter(s => s && !(s in cache)))];
+    if (!todo.length) return;
+    busy = true;
+    try {
+      const chunks = []; let cur = [], n = 0;
+      for (const s of todo.slice(0, 120)) { if (cur.length && n + s.length > 1500) { chunks.push(cur); cur = []; n = 0; } cur.push(s.replace(/\n/g, ' ')); n += s.length + 1; }
+      if (cur.length) chunks.push(cur);
+      for (const ch of chunks) {
+        try {
+          const r = await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ko&dt=t&q=' + encodeURIComponent(ch.join('\n')));
+          if (!r.ok) break;
+          const j = await r.json();
+          const parts = (j[0] || []).map(x => x && x[0] || '').join('').split('\n').map(x => x.trim());
+          if (parts.length === ch.length) ch.forEach((s, i) => { if (parts[i]) cache[s] = parts[i]; });
+          else for (const s of ch) {                               // 줄이 어긋나면 한 줄씩
+            const r1 = await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ko&dt=t&q=' + encodeURIComponent(s));
+            if (!r1.ok) break;
+            const t = ((await r1.json())[0] || []).map(x => x && x[0] || '').join('').trim();
+            if (t) cache[s] = t;
+          }
+        } catch (e) { break; }
+      }
+      save();
+      document.querySelectorAll('.bf-tr:not([data-tr])').forEach(apply);
+    } finally { busy = false; }
+  }
+  window.__bfTr = () => { clearTimeout(timer); timer = setTimeout(run, 300); };
+  new MutationObserver(() => window.__bfTr()).observe(document.body, {childList: true, subtree: true});
+  window.__bfTr();
+}
+"""
+_tr = st.components.v2.component("bf_tr", js=_TR_JS)
+
+
+def browser_translate(key: str = "bf_tr"):
+    with st.sidebar, st.container(key=f"{key}_box"):   # 사이드바에 숨겨 본문 간격에 영향 없게
+        st.markdown(f"<style>.st-key-{key}_box{{display:none!important}}</style>", unsafe_allow_html=True)
+        _tr(key=key, data={})
+
+
+# 1-4. 관심종목 별 통로 — 어느 화면의 ☆ 이든 여기로 보낸다. fragment 밖이라 화면이 계산 중이어도 바로 저장된다.
+_STAR_JS = r"""
+export default function (component) {
+  const { setTriggerValue } = component;
+  window.__bfStar = (sym, on, name) => setTriggerValue('star', JSON.stringify({t: sym, on: !!on, n: name || '', ts: Date.now()}));
+}
+"""
+_star = st.components.v2.component("bf_star", js=_STAR_JS)
+
+
+def star_channel(key: str = "bf_star") -> dict | None:
+    """반환: {"t": 티커, "on": bool, "n": 이름} (별을 눌렀을 때) 또는 None."""
+    import json
+    with st.sidebar, st.container(key=f"{key}_box"):
+        st.markdown(f"<style>.st-key-{key}_box{{display:none!important}}</style>", unsafe_allow_html=True)
+        res = _star(key=key, data={}, on_star_change=lambda: None)
+    v = getattr(res, "star", None)
+    try:
+        d = json.loads(v) if v else None
+    except Exception:
+        d = None
+    return d if d and d.get("t") else None
+
+
 def nav_channel(key: str = "bf_nav"):
     """반환값 .pick = '티커|시각' (검색창에서 종목을 골랐을 때)."""
-    with st.container(key=f"{key}_box"):
+    with st.sidebar, st.container(key=f"{key}_box"):   # 사이드바에 숨겨 본문 간격에 영향 없게
         st.markdown(f"<style>.st-key-{key}_box{{display:none!important}}</style>", unsafe_allow_html=True)
         return _nav(key=key, data={}, on_pick_change=lambda: None)
 
@@ -242,7 +358,8 @@ export default function (component) {
     tb.addEventListener('click', e => {
       const s = e.target.closest('.star');
       if (s) { e.stopPropagation(); s.classList.toggle('on'); const on = s.classList.contains('on'); s.textContent = on ? '★' : '☆';
-               root.__set('star', s.dataset.t + '|' + (on ? 1 : 0) + '|' + Date.now()); }
+               if (typeof window.__bfStar === 'function') window.__bfStar(s.dataset.t, on, s.dataset.n || '');
+               else root.__set('star', s.dataset.t + '|' + (on ? 1 : 0) + '|' + Date.now()); }
     });
     tb.addEventListener('dblclick', e => { if (e.target.closest('.star')) return; const tr = e.target.closest('tr'); if (tr) root.__set('open', tr.dataset.t + '|' + Date.now()); });
     root.querySelector('thead').addEventListener('click', e => {
@@ -267,7 +384,7 @@ export default function (component) {
       const tcol = v => v >= 70 ? '#FF1744' : v >= 55 ? '#FF9100' : v >= 40 ? '#FFD600' : '#78909C';
       const cell = (c, r) => { const v = r[c.k];
         switch (c.t) {
-          case 'star': return `<td class="c"><button class="star ${r._star ? 'on' : ''}" data-t="${esc(r._t)}" title="관심종목">${r._star ? '★' : '☆'}</button></td>`;
+          case 'star': return `<td class="c"><button class="star ${r._star ? 'on' : ''}" data-t="${esc(r._t)}" data-n="${esc(r.name || r._n || '')}" title="관심종목">${r._star ? '★' : '☆'}</button></td>`;
           case 'logo': return `<td class="c">${v ? `<img class="logo" src="${esc(v)}" loading="lazy">` : ''}</td>`;
           case 'name': return `<td class="l"><span class="nm">${esc(v)}</span></td>`;
           case 'tk': return `<td class="l tk">${esc(v)}</td>`;
@@ -366,7 +483,7 @@ _CARD_CSS = f"""
 .m {{ font-size:12px; color:#8C92A6; line-height:1.55; margin-top:auto; }}
 .foot {{ display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding-top:9px; border-top:1px solid #1E2230; }}
 .open {{ font-size:12px; font-weight:700; color:#5B9CFF; }}
-.star {{ width:30px; height:30px; border-radius:8px; border:1px solid #2A2E39; background:#0E1117; color:#6B7085; font-size:15px; cursor:pointer; }}
+.star {{ width:40px; height:40px; border-radius:10px; border:1px solid #2A2E39; background:#0E1117; color:#6B7085; font-size:15px; cursor:pointer; }}
 .star:hover {{ border-color:#FFD600; color:#FFD600; }} .star.on {{ color:#FFD600; border-color:#5c5320; background:#1d1b10; }}
 """
 
@@ -379,7 +496,8 @@ export default function (component) {
     root.addEventListener('click', e => {
       const s = e.target.closest('.star');
       if (s) { e.stopPropagation(); s.classList.toggle('on'); const on = s.classList.contains('on'); s.textContent = on ? '★' : '☆';
-               root.__set('star', s.dataset.t + '|' + (on ? 1 : 0) + '|' + Date.now()); return; }
+               if (typeof window.__bfStar === 'function') window.__bfStar(s.dataset.t, on, s.dataset.n || '');
+               else root.__set('star', s.dataset.t + '|' + (on ? 1 : 0) + '|' + Date.now()); return; }
       const c = e.target.closest('.card'); if (c) root.__set('open', c.dataset.t + '|' + Date.now());
     });
   }
@@ -396,7 +514,7 @@ export default function (component) {
      <div class="sp">${spark(c.spark, '#5B9CFF')}</div>
      <div class="m">${esc(c.line1)}<br>${esc(c.line2)}</div>
      <div class="foot"><span class="open">상세 분석 →</span>
-       <button class="star ${c.starred ? 'on' : ''}" data-t="${esc(c.t)}" title="관심종목">${c.starred ? '★' : '☆'}</button></div>
+       <button class="star ${c.starred ? 'on' : ''}" data-t="${esc(c.t)}" data-n="${esc(c.name || '')}" title="관심종목">${c.starred ? '★' : '☆'}</button></div>
    </div>`).join('');
 }
 """

@@ -52,15 +52,12 @@ def render(pages: list[str], labels: dict):
     st.markdown("`/` 검색창으로 이동 · `W` 지금 종목 관심종목 등록/해제 · `1`~`9` 메뉴 이동 · `?` 단축키 도움말")
 
 
-def _set_cookie_and_reload(uid: str):
-    import streamlit.components.v1 as components
-    components.html(f"""<script>
-      const id = {uid!r}; const doc = window.parent.document;
-      const attrs = '; max-age=63072000; path=/; SameSite=None; Secure';
-      doc.cookie = 'ls_uid=' + id + attrs + '; Partitioned';
-      if (!doc.cookie.includes('ls_uid=' + id)) doc.cookie = 'ls_uid=' + id + attrs;
-      setTimeout(() => window.parent.location.reload(), 600);
-    </script>""", height=0)
+def _switch_device(uid: str):
+    """이 기기가 쓸 ID 를 바꾼다 (브라우저 localStorage 에 저장되고 바로 그 데이터로 다시 그린다)."""
+    st.session_state["_uid_force"] = uid
+    st.session_state["_prefs_loaded"] = False
+    st.session_state.pop("_link_code", None)
+    st.rerun()
 
 
 def _link_section():
@@ -73,8 +70,13 @@ def _link_section():
     if W.current_user() == W.LOCAL:
         st.info("내 PC 프로그램(run.bat)은 이 PC 파일(watchlist.json 등)에 저장합니다. 기기 연결은 사이트·앱에서 사용할 수 있어요.")
         return
+    msg = st.session_state.get("_link_msg")   # 기기 ID 를 바꾸면 화면이 두어 번 다시 그려지므로 10초 동안 보여 준다
+    if msg and time.time() - msg[1] < 10:
+        st.success(msg[0])
     if not US.can_link():
-        st.info("이 기기를 아직 알아보는 중입니다. 화면을 한 번 새로고침한 뒤 다시 열어 주세요.")
+        st.info("이 기기를 알아보는 중입니다… (1~2초 뒤 자동으로 바뀝니다)")
+        if st.button("🔄 다시 확인", key="link_retry"):
+            st.rerun()
         return
 
     st.markdown("**① 이 기기의 데이터를 다른 기기에서 쓰기** — 연결 코드를 만들어 다른 기기에 입력하세요.")
@@ -103,12 +105,12 @@ def _link_section():
         if not uid:
             st.error("코드를 찾지 못했습니다. 코드가 맞는지, 30분이 지나지 않았는지 확인하고 다른 기기에서 새로 만들어 주세요.")
         else:
-            st.success("연결했습니다. 화면을 새로 불러옵니다…")
-            _set_cookie_and_reload(uid)
+            st.session_state["_link_msg"] = ("✅ 연결했습니다. 이제 이 기기도 연결한 기기와 같은 관심종목·설정을 씁니다.", time.time())
+            _switch_device(uid)
 
     with st.expander("🔓 연결 끊기 · 이 기기 새로 시작"):
         st.caption("이 기기를 다른 기기와 분리하고 빈 상태(관심종목·설정 없음)로 새로 시작합니다. 다른 기기의 데이터는 그대로 남습니다.")
         sure = st.checkbox("이 기기를 새로 시작합니다", key="link_reset_ok")
         if st.button("새로 시작", key="link_reset", disabled=not sure):
-            st.session_state.pop("_link_code", None)
-            _set_cookie_and_reload(uuid.uuid4().hex)
+            st.session_state["_link_msg"] = ("✅ 이 기기를 새로 시작했습니다 (빈 관심종목).", time.time())
+            _switch_device(uuid.uuid4().hex)

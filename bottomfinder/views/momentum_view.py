@@ -45,7 +45,7 @@ _CSS = f"""
 .m {{ font-size:12px; color:{MUTED}; line-height:1.5; margin-top:auto; padding-top:4px; }}
 .foot {{ display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding-top:9px; border-top:1px solid #1E2230; }}
 .open {{ font-size:12px; font-weight:700; color:#5B9CFF; }}
-.star {{ width:30px; height:30px; border-radius:8px; border:1px solid #2A2E39; background:#0E1117; color:#6B7085; font-size:15px; cursor:pointer; }}
+.star {{ width:40px; height:40px; border-radius:10px; border:1px solid #2A2E39; background:#0E1117; color:#6B7085; font-size:15px; cursor:pointer; }}
 .star:hover {{ border-color:#FFD600; color:#FFD600; }} .star.on {{ color:#FFD600; border-color:#5c5320; background:#1d1b10; }}
 """
 
@@ -57,8 +57,9 @@ export default function (component) {
     root = document.createElement('div'); root.className = 'grid'; parentElement.appendChild(root);
     root.addEventListener('click', e => {
       const s = e.target.closest('.star');
-      if (s) { e.stopPropagation(); s.classList.toggle('on'); s.textContent = s.classList.contains('on') ? '★' : '☆';
-               root.__set('star', s.dataset.t + '|' + Date.now()); return; }
+      if (s) { e.stopPropagation(); e.preventDefault(); s.classList.toggle('on'); const on = s.classList.contains('on'); s.textContent = on ? '★' : '☆';
+               if (typeof window.__bfStar === 'function') window.__bfStar(s.dataset.t, on, s.dataset.n || '');
+               else root.__set('star', s.dataset.t + '|' + (on ? 1 : 0) + '|' + Date.now()); return; }
       const c = e.target.closest('.card'); if (c) root.__set('open', c.dataset.t + '|' + Date.now());
     });
   }
@@ -77,7 +78,7 @@ export default function (component) {
      <div class="lv"><div><span>진입 구간</span><b>${esc(c.entry)}</b></div><div><span>손절</span><b style="color:#5B9CFF">${esc(c.stop)}</b></div><div><span>1차 목표</span><b style="color:#EF5350">${esc(c.target)}</b></div></div>
      <div class="m">${esc(c.reason)}</div>
      <div class="foot"><span class="open">상세 분석 →</span>
-       <button class="star ${c.starred ? 'on' : ''}" data-t="${esc(c.t)}" title="관심종목">${c.starred ? '★' : '☆'}</button></div>
+       <button class="star ${c.starred ? 'on' : ''}" data-t="${esc(c.t)}" data-n="${esc(c.name || '')}" title="관심종목">${c.starred ? '★' : '☆'}</button></div>
    </div>`).join('');
 }
 """

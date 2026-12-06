@@ -9,6 +9,7 @@ import streamlit as st
 
 from .. import deepscan as DS
 from .. import momentum as MO
+from .. import ui as UI
 from .. import watchlist as W
 from ..common import UP, DOWN, fmt_px
 
@@ -82,6 +83,7 @@ def _go(page: str, ticker: str | None = None):
 
 def render():
     st.markdown(CSS, unsafe_allow_html=True)
+    UI.browser_translate()
     now = datetime.now(KST)
     # 지수 · 뉴스 · 일정을 동시에 받되, 오래 걸리는 것은 기다리지 않고 먼저 화면을 보여 준 뒤 다음 갱신 때 채운다
     # (서버가 막 깨어난 직후엔 뉴스 수집·번역이 1분 넘게 걸릴 수 있음)
@@ -119,7 +121,8 @@ def render():
     nh = "".join(
         f"<a href='{html.escape(n.get('url') or '#')}' target='_blank'><div class='t'>"
         f"{'<span class=hm-badge style=background:#EF535033;color:#FF8A80>속보</span>' if n.get('breaking') else ''}"
-        f"{html.escape(n.get('title_ko') or n.get('title') or '')}</div>"
+        + (html.escape(n['title_ko']) if n.get('title_ko') else
+           f"<span class='{'bf-tr' if n.get('lang') != 'ko' else ''}'>{html.escape(n.get('title') or '')}</span>") + "</div>"
         f"<div class='m'>{html.escape(str(n.get('source', '')))}</div></a>" for n in news[:6]) or "<div class='small'>뉴스를 불러오지 못했습니다.</div>"
     eh = "".join(
         f"<div class='hm-row'><span class='n'>{'📊' if e.get('kind') == 'earnings' else '🏛'} {html.escape(str(e.get('title', '')))}</span>"

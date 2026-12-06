@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import streamlit as st
 
 from .. import news_feed as NF
+from .. import ui as UI
 from .. import watchlist as W
 
 PAGE = 60          # 처음 보여줄 뉴스 수 (더 보기로 늘림)
@@ -123,10 +124,15 @@ def _headline(it: dict) -> tuple[str, str]:
     return ko, it["title"]
 
 
-def _link(it: dict, text: str) -> str:
+def _tx(text: str, en: bool) -> str:
+    """영어 원문이면 브라우저 번역 대상(.bf-tr)으로 표시."""
+    return f'<span class="bf-tr">{_e(text)}</span>' if en and text else _e(text)
+
+
+def _link(it: dict, text: str, en: bool = False) -> str:
     if it.get("url"):
-        return f'<a class="t" href="{_e(it["url"])}" target="_blank" rel="noopener noreferrer">{_e(text)}</a>'
-    return f'<a class="t">{_e(text)}</a>'
+        return f'<a class="t" href="{_e(it["url"])}" target="_blank" rel="noopener noreferrer">{_tx(text, en)}</a>'
+    return f'<a class="t">{_tx(text, en)}</a>'
 
 
 def _top_cards(items: list[dict], watch_names: dict) -> str:
@@ -134,7 +140,7 @@ def _top_cards(items: list[dict], watch_names: dict) -> str:
     for it in items:
         main, sub = _headline(it)
         cls = "nr-tc brk" if it.get("breaking") else "nr-tc"
-        cards.append(f'<div class="{cls}"><div class="nr-meta">{_chips(it, watch_names)}</div>{_link(it, main)}'
+        cards.append(f'<div class="{cls}"><div class="nr-meta">{_chips(it, watch_names)}</div>{_link(it, main, not sub and it["lang"] != "ko")}'
                      + (f'<div class="nr-en">{_e(sub)}</div>' if sub else "") + "</div>")
     return f'<div class="nr-top">{"".join(cards)}</div>'
 
@@ -142,12 +148,12 @@ def _top_cards(items: list[dict], watch_names: dict) -> str:
 def _item(it: dict, watch_names: dict) -> str:
     main, sub = _headline(it)
     cls = "nr-it" + (" brk" if it.get("breaking") else " imp" if it["importance"] >= 45 else "") + (" w" if it["tickers"] else "")
-    body = f'<div class="nr-meta">{_chips(it, watch_names)}</div>{_link(it, main)}'
+    body = f'<div class="nr-meta">{_chips(it, watch_names)}</div>{_link(it, main, not sub and it["lang"] != "ko")}'
     if sub:
         body += f'<div class="nr-en">{_e(sub)}</div>'
     s_ko, s_en = it.get("summary_ko") or "", it.get("summary") or ""
     if s_en or s_ko:
-        inner = _e(s_ko or s_en)
+        inner = _e(s_ko) if s_ko else _tx(s_en, it["lang"] != "ko")
         if s_ko and s_en and s_ko != s_en:
             inner += f'<div class="nr-en">{_e(s_en)}</div>'
         body += f'<details><summary>요약 보기</summary><div class="nr-sum">{inner}</div></details>'
@@ -243,5 +249,6 @@ def render():
     st.markdown("## 📡 실시간 뉴스")
     st.caption("CNBC · WSJ · MarketWatch · 연준 · SEC · 코인 · 한국경제/매일경제/연합뉴스 + 관심종목 뉴스를 모아 "
                "한국어로 번역합니다. 1분마다 자동 갱신.")
+    UI.browser_translate()
     _market_strip()
     _feed()
