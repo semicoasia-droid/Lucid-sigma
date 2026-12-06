@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import subprocess
@@ -376,18 +377,23 @@ def symbol_search(key: str = "sym_search", mode: str = "open",
     q = st.session_state.get(qk, "")
     found = SR.search(q) if q else []
     results = [{"symbol": x["symbol"], "name": x["name"], "type": x["type"], "exchange": x["exchange"],
-                "region": SR._REGION.get(x["flag"], ""), "starred": W.has(x["symbol"])} for x in found]
-    res = UI.search_box(key, results, q, placeholder, clear=st.session_state.get(ck, 0))
+                "region": SR._REGION.get(x["flag"], "")} for x in found]
+    res = UI.search_box(key, results, q, placeholder, clear=st.session_state.get(ck, 0), mode=mode, starred=W.tickers())
     newq = getattr(res, "query", None)
     if newq is not None and newq != q:
         st.session_state[qk] = newq
         st.rerun(scope="fragment")
     star = getattr(res, "star", None)
     if star:
-        sym = star.split("|")[0]
+        parts = star.split("|")
+        sym = parts[0]
         nm = next((r["name"] for r in results if r["symbol"] == sym), sym)
-        on = W.toggle(sym, nm)
-        st.toast(f"⭐ {nm} 관심종목 등록" if on else f"{nm} 관심종목 해제")
+        want = parts[1] == "1" if len(parts) >= 3 else not W.has(sym)   # 화면에 보이는 별 상태 그대로 저장
+        if want:
+            W.add(sym, nm)
+        else:
+            W.remove(sym)
+        st.toast(f"⭐ {nm} 관심종목 등록" if want else f"{nm} 관심종목 해제")
     pick = getattr(res, "pick", None)
     if pick:
         nm = next((r["name"] for r in results if r["symbol"] == pick), pick)
@@ -445,6 +451,11 @@ def auto_recalc(key: str):
 
 
 def page_analyze():
+    nav = UI.nav_channel()   # 검색에서 고른 종목 — 계산 중인 화면을 끊고 바로 연다
+    pk = getattr(nav, "pick", None)
+    if pk:
+        st.session_state["ticker"] = pk.split("|")[0]
+        st.session_state["sym_search_q"] = ""   # 입력창은 브라우저에서 이미 비웠다
     symbol_search()  # 검색창은 한 줄 전체 폭 (오른쪽이 잘리지 않도록)
     raw = (st.session_state.get("ticker") or "").strip()
     if not raw:
@@ -899,7 +910,7 @@ def page_bottoms():
     cres = UI.card_grid("bottom_cards", cards)
     if getattr(cres, "star", None):
         t = cres.star.split("|")[0]
-        on = W.toggle(t, next((c["name"] for c in cards if c["t"] == t), t))
+        on = W.toggle(t, next((c["name"] for c in cards if c["t"] == t), t), want=W.want(cres.star))
         st.toast(f"⭐ {t} 관심종목 등록" if on else f"{t} 관심종목 해제")
     if getattr(cres, "open", None):
         st.session_state["goto"] = ("종목 분석", cres.open.split("|")[0])
@@ -922,7 +933,7 @@ def page_bottoms():
                           hint="☆ = 관심종목 등록/해제 · 더블클릭 = 상세 분석 열기 · 머리글 클릭 = 정렬")
     if getattr(tres, "star", None):
         t = tres.star.split("|")[0]
-        on = W.toggle(t, next((r.get("name") or t for r in trows if r["ticker"] == t), t))
+        on = W.toggle(t, next((r.get("name") or t for r in trows if r["ticker"] == t), t), want=W.want(tres.star))
         st.toast(f"⭐ {t} 관심종목 등록" if on else f"{t} 관심종목 해제")
     if getattr(tres, "open", None):
         st.session_state["goto"] = ("종목 분석", tres.open.split("|")[0])
@@ -1243,6 +1254,8 @@ def is_admin() -> bool:
 
 def _is_local() -> bool:
     """내 PC 에서 run.bat 으로 켠 경우 (localhost) → 이 PC 의 파일(watchlist.json 등)을 그대로 쓴다."""
+    if os.environ.get("BF_FORCE_SITE") == "1":   # 시험용: 내 PC 에서 사이트처럼(기기별 저장) 동작
+        return False
     try:
         host = (st.context.headers.get("Host") or "").split(":")[0].lower()
     except Exception:

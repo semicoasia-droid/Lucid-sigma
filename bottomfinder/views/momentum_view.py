@@ -231,7 +231,7 @@ def render(is_admin: bool = True):
             continue
         if getattr(rr, "star", None):
             t = rr.star.split("|")[0]
-            on = W.toggle(t, next((x.get("name") or t for x in rows if x["ticker"] == t), t))
+            on = W.toggle(t, next((x.get("name") or t for x in rows if x["ticker"] == t), t), want=W.want(rr.star))
             st.toast(f"⭐ {t} 관심종목 등록" if on else f"{t} 관심종목 해제")
         if getattr(rr, "open", None):
             CM.goto(rr.open.split("|")[0])

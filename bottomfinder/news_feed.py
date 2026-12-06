@@ -614,7 +614,11 @@ def _batch_ko(texts: list[str], max_chars: int = 1800, workers: int = 6) -> dict
     return {t: _cache_get(t) for t in todo}
 
 
-def translate_items(items: list[dict], limit: int = 60) -> int:
+_TR_POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="newstr")
+_tr_job: list = [None]
+
+
+def translate_items(items: list[dict], limit: int = 60, deadline: float = 4.0) -> int:
     """중요·최신 순으로 limit 개까지 새로 번역. 이미 번역된(캐시) 항목은 모두 채운다. 새로 번역한 개수 반환."""
     order = sorted(range(len(items)), key=lambda i: (not items[i].get("breaking"), -items[i]["time"].timestamp()))
     need: list[str] = []
@@ -633,7 +637,13 @@ def translate_items(items: list[dict], limit: int = 60) -> int:
         elif s and _cache_get(s) is None and budget > 0:
             need.append(s)
     if need:
-        _batch_ko(need)
+        # 번역은 뒤에서 하고 최대 deadline 초만 기다린다 — 번역 서버가 느리거나 막혀도 화면이 멈추지 않게.
+        # 못 끝난 번역은 원문으로 보이고, 다음 갱신(1분)에 캐시에서 채워진다.
+        with _lock:
+            job = _tr_job[0]
+            if job is None or job.done():
+                job = _tr_job[0] = _TR_POOL.submit(_batch_ko, need)
+        wait([job], timeout=deadline)
     for it in items:
         if it["lang"] == "ko":
             continue

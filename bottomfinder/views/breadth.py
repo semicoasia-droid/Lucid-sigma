@@ -414,7 +414,7 @@ def render():
                 st.dataframe(pt, width="stretch", hide_index=True)
             if tres is not None and getattr(tres, "star", None) and W is not None:
                 t = tres.star.split("|")[0]
-                on = W.toggle(t, SECTOR_ETF.get(t) or STYLE_ETF.get(t) or t)
+                on = W.toggle(t, SECTOR_ETF.get(t) or STYLE_ETF.get(t) or t, want=W.want(tres.star))
                 st.toast(f"{t} 관심종목 {'등록' if on else '해제'}")
                 st.rerun(scope="app")
             if tres is not None and getattr(tres, "open", None):

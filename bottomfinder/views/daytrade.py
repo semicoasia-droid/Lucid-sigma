@@ -459,7 +459,7 @@ def _search():
     results = [{"symbol": x["symbol"], "name": x["name"], "type": x["type"], "exchange": x["exchange"],
                 "region": SR._REGION.get(x["flag"], ""), "starred": x["symbol"].upper() in wl} for x in found]
     res = UI.search_box("dt_search", results, q, "단타 종목 검색 — NVDA, 삼성전자, 000660, BTC, ETHUSDT …",
-                        clear=st.session_state.get(ck, 0))
+                        clear=st.session_state.get(ck, 0), mode="dt", starred=list(wl))
     newq = getattr(res, "query", None)
     if newq is not None and newq != q:
         st.session_state[qk] = newq
@@ -469,7 +469,7 @@ def _search():
         sym = star.split("|")[0]
         nm = next((r["name"] for r in results if r["symbol"] == sym), sym)
         try:
-            on = W.toggle(sym, nm)
+            on = W.toggle(sym, nm, want=W.want(star))
             st.toast(f"⭐ {nm} 관심종목 등록" if on else f"{nm} 관심종목 해제")
         except Exception as e:  # noqa: BLE001
             st.toast(f"관심종목 저장 실패: {e}")
@@ -971,7 +971,7 @@ def _table(key: str, cols: list[dict], rows: list[dict], names: dict, hint: str 
         t = res.star.split("|")[0]
         nm = names.get(t, t)
         try:
-            on = W.toggle(t, nm)
+            on = W.toggle(t, nm, want=W.want(res.star))
             st.toast(f"⭐ {nm} 관심종목 등록" if on else f"{nm} 관심종목 해제")
         except Exception as e:  # noqa: BLE001
             st.toast(f"관심종목 저장 실패: {e}")
@@ -1681,11 +1681,26 @@ GUIDE = """
 """
 
 
+def _auto_market(key: str) -> str:
+    """시장 선택 기본값 = 지금 열린 시장 (한국 정규장 → 한국, 미국 프리·정규장 → 미국, 그 밖·주말 → 코인).
+    사용자가 직접 바꾸지 않았다면 장이 열리고 닫힐 때 기본값도 따라 바뀐다."""
+    dm = DT.default_pick_market()
+    mk = f"_{key}_auto"
+    prev = st.session_state.get(mk)
+    if prev != dm:
+        if st.session_state.get(key) in (None, prev):
+            st.session_state[key] = dm
+        st.session_state[mk] = dm
+    elif st.session_state.get(key) is None:
+        st.session_state[key] = dm
+    return dm
+
+
 def render_picks():
     st.markdown(_PK_CSS, unsafe_allow_html=True)
     c1, c2, c3 = st.columns([1.6, 1.6, 1])
-    dm = DT.default_pick_market()
-    market = c1.segmented_control("시장", list(PICK_MARKETS), default=dm, key="dt_pk_mkt", format_func=lambda k: PICK_MARKETS[k],
+    dm = _auto_market("dt_pk_mkt")
+    market = c1.segmented_control("시장", list(PICK_MARKETS), key="dt_pk_mkt", format_func=lambda k: PICK_MARKETS[k],
                                   label_visibility="collapsed") or dm
     every = c2.segmented_control("갱신", [5, 20, 30, 60], default=20, key="dt_pk_every", format_func=lambda x: f"{x}초마다",
                                  label_visibility="collapsed") or 20
@@ -1722,8 +1737,8 @@ def render_picks():
 
 
 def render_data():
-    if "dt_sym" not in st.session_state:
-        st.session_state["dt_sym"] = st.session_state.get("ticker") or "SPY"
+    if "dt_sym" not in st.session_state:   # 처음엔 지금 열린 시장의 대표 종목
+        st.session_state["dt_sym"] = st.session_state.get("ticker") or {"kr": "005930.KS", "us": "SPY"}.get(DT.default_pick_market(), "BTC-USD")
     sym = st.session_state["dt_sym"]
     info = DT.resolve(sym)
     c1, c2 = st.columns([4, 1.3])

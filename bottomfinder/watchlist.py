@@ -33,11 +33,35 @@ def configure_supabase(url: str | None, key: str | None):
         _cfg.update(url=url.rstrip("/"), key=key)
 
 
+def _session():
+    """지금 화면을 그리는 Streamlit 접속(세션)의 session_state. 화면 밖(작업 스레드·서버 알림)이면 None."""
+    try:
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+        ctx = get_script_run_ctx(suppress_warning=True)
+        return ctx.session_state if ctx else None
+    except Exception:
+        return None
+
+
 def set_user(user: str | None):
-    _ctx.user = (user or LOCAL).strip().lower()
+    u = (user or LOCAL).strip().lower()
+    _ctx.user = u
+    ss = _session()
+    if ss is not None:
+        ss["_bf_user"] = u
 
 
 def current_user() -> str:
+    # 화면 일부만 다시 그리는 fragment(검색창·시가총액 표·실시간 갱신)는 새 스레드에서 돌아
+    # 스레드별 값이 비어 있다 → 접속(세션)에 저장해 둔 사용자를 먼저 쓴다. 그렇지 않으면 서버 공용 파일에 섞인다.
+    ss = _session()
+    if ss is not None:
+        try:
+            u = ss["_bf_user"] if "_bf_user" in ss else None
+        except Exception:
+            u = None
+        if u:
+            return u
     return getattr(_ctx, "user", LOCAL)
 
 
@@ -137,8 +161,20 @@ def remove(ticker: str):
     save([d for d in load() if d["ticker"].upper() != ticker.upper()])
 
 
-def toggle(ticker: str, name: str = "") -> bool:
-    """별 토글. 등록되면 True."""
+def want(star_value: str | None) -> bool | None:
+    """화면 별 버튼이 보낸 값 '티커|1|시각'(켬) · '티커|0|시각'(끔) → True/False. 예전 형식 '티커|시각' 이면 None."""
+    parts = str(star_value or "").split("|")
+    return (parts[1] == "1") if len(parts) >= 3 and parts[1] in ("0", "1") else None
+
+
+def toggle(ticker: str, name: str = "", want: bool | None = None) -> bool:
+    """별 토글. 등록되면 True. want 를 주면 토글 대신 그 상태로 맞춘다 (화면과 저장이 어긋나도 화면대로)."""
+    if want is not None:
+        if want:
+            add(ticker, name)
+        else:
+            remove(ticker)
+        return want
     if has(ticker):
         remove(ticker)
         return False

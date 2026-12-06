@@ -507,7 +507,7 @@ def rs_tab(data: dict):
     if getattr(res, "star", None):
         t = res.star.split("|")[0]
         try:
-            on = W.toggle(t, names.get(t, t))
+            on = W.toggle(t, names.get(t, t), want=W.want(res.star))
             st.toast(f"⭐ {names.get(t, t)} 관심종목 등록" if on else f"{names.get(t, t)} 관심종목 해제")
         except Exception as e:  # noqa: BLE001
             st.toast(f"관심종목 저장 실패: {e}")

@@ -206,7 +206,7 @@ def table(key: str, cols: list[dict], rows: list[dict], names: dict, hint: str =
         t = res.star.split("|")[0]
         nm = names.get(t, t)
         try:
-            on = W.toggle(t, nm)
+            on = W.toggle(t, nm, want=W.want(res.star))
             st.toast(f"⭐ {nm} 관심종목 등록" if on else f"{nm} 관심종목 해제")
         except Exception as e:  # noqa: BLE001
             st.toast(f"관심종목 저장 실패: {e}")

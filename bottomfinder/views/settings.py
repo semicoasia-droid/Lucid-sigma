@@ -9,7 +9,9 @@ from .. import watchlist as W
 
 def render(pages: list[str], labels: dict):
     st.markdown("## ⚙️ 설정")
-    st.caption("설정은 내 PC 에서는 이 PC 파일에, 사이트에서는 Supabase(설정한 경우)에 저장됩니다.")
+    _link_section()
+    st.divider()
+    st.caption("설정은 내 PC 에서는 이 PC 파일에, 사이트·앱에서는 이 기기(또는 연결한 기기들)에만 저장됩니다.")
     s = US.get("settings", {}) or {}
     c1, c2 = st.columns(2)
     start = c1.selectbox("시작 화면", pages, index=pages.index(s.get("start_page", pages[0])) if s.get("start_page") in pages else 0,
@@ -33,8 +35,6 @@ def render(pages: list[str], labels: dict):
         else:
             st.rerun()
     st.divider()
-    _link_section()
-    st.divider()
     st.markdown("### 📱 휴대폰 · PC 앱으로 설치")
     st.markdown("""
 아래 **앱 설치 페이지**를 열고 오른쪽 아래 **⬇ 앱 설치**를 누르세요. 앱스토어 없이 무료로 설치되고, 홈 화면에 웃는 얼굴 아이콘이 생깁니다.
@@ -52,21 +52,48 @@ def render(pages: list[str], labels: dict):
     st.markdown("`/` 검색창으로 이동 · `W` 지금 종목 관심종목 등록/해제 · `1`~`9` 메뉴 이동 · `?` 단축키 도움말")
 
 
-def _link_section():
-    """기기 연결 코드: 로그인 없이 휴대폰·PC 가 같은 관심종목·알림·단타 감시를 쓰게 한다."""
+def _set_cookie_and_reload(uid: str):
     import streamlit.components.v1 as components
+    components.html(f"""<script>
+      const id = {uid!r}; const doc = window.parent.document;
+      const attrs = '; max-age=63072000; path=/; SameSite=None; Secure';
+      doc.cookie = 'ls_uid=' + id + attrs + '; Partitioned';
+      if (!doc.cookie.includes('ls_uid=' + id)) doc.cookie = 'ls_uid=' + id + attrs;
+      setTimeout(() => window.parent.location.reload(), 600);
+    </script>""", height=0)
+
+
+def _link_section():
+    """기기 연결: 기본은 기기(휴대폰·PC 브라우저·앱)마다 따로 저장. 연결 코드로 연결한 기기끼리만 같은 데이터를 쓴다."""
+    import time
+    import uuid
     st.markdown("### 🔗 기기 연결 (휴대폰 ↔ PC 같은 데이터 쓰기)")
+    st.caption("관심종목 · 알림 규칙 · 설정 · 단타 감시는 **기기마다 따로** 저장됩니다. 새로 설치한 앱은 빈 상태로 시작해요. "
+               "다른 기기와 같은 목록을 쓰고 싶을 때만 아래에서 연결하세요.")
     if W.current_user() == W.LOCAL:
-        st.caption("내 PC 프로그램(run.bat)은 이 PC 파일에 저장합니다. 기기 연결은 사이트·앱에서 사용할 수 있어요.")
+        st.info("내 PC 프로그램(run.bat)은 이 PC 파일(watchlist.json 등)에 저장합니다. 기기 연결은 사이트·앱에서 사용할 수 있어요.")
         return
-    code = US.link_code()
-    if not code:
-        st.info("처음 접속한 기기는 한 번 새로고침된 뒤에 연결 코드가 생깁니다. 잠시 후 다시 열어 주세요.")
-    else:
-        st.markdown(f"이 기기의 연결 코드: <span style='font-size:26px;font-weight:800;letter-spacing:.18em;color:#FFD54F'>{code}</span>",
+    if not US.can_link():
+        st.info("이 기기를 아직 알아보는 중입니다. 화면을 한 번 새로고침한 뒤 다시 열어 주세요.")
+        return
+
+    st.markdown("**① 이 기기의 데이터를 다른 기기에서 쓰기** — 연결 코드를 만들어 다른 기기에 입력하세요.")
+    if st.button("🔑 연결 코드 만들기", key="link_new", type="primary"):
+        res = US.new_link_code()
+        if res:
+            st.session_state["_link_code"] = res
+        else:
+            st.error("연결 코드를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.")
+    lc = st.session_state.get("_link_code")
+    if lc and lc[1] > time.time():
+        left = int((lc[1] - time.time()) // 60)
+        st.markdown(f"이 기기의 연결 코드: <span style='font-size:28px;font-weight:800;letter-spacing:.18em;color:#FFD54F'>{lc[0]}</span>",
                     unsafe_allow_html=True)
-        st.caption("다른 휴대폰·PC 의 설정 화면에서 이 코드를 넣으면, 그 기기도 지금 이 기기의 관심종목·알림 규칙·단타 감시를 그대로 씁니다. "
-                   "코드는 남에게 알려 주지 마세요 (코드를 아는 사람은 내 목록을 보고 바꿀 수 있어요).")
+        st.caption(f"약 {left}분 동안 한 번만 쓸 수 있습니다. 다른 휴대폰·PC 의 ⚙️ 설정 → ② 에 입력하면 그 기기도 이 기기와 같은 데이터를 씁니다. "
+                   "코드는 남에게 알려 주지 마세요.")
+
+    st.markdown("**② 다른 기기의 데이터를 이 기기에서 쓰기** — 다른 기기에서 만든 코드를 입력하세요.")
+    st.caption("⚠️ 연결하면 이 기기의 지금 관심종목·설정 대신 그 기기의 데이터를 씁니다.")
     with st.form("link_form", clear_on_submit=True, border=False):
         c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
         entered = c1.text_input("다른 기기의 연결 코드 6자리", max_chars=8, placeholder="예: K7P2QM")
@@ -74,13 +101,14 @@ def _link_section():
     if go:
         uid = US.resolve_code(entered)
         if not uid:
-            st.error("코드를 찾지 못했습니다. 다른 기기의 설정 화면에 보이는 6자리를 정확히 넣어 주세요.")
+            st.error("코드를 찾지 못했습니다. 코드가 맞는지, 30분이 지나지 않았는지 확인하고 다른 기기에서 새로 만들어 주세요.")
         else:
             st.success("연결했습니다. 화면을 새로 불러옵니다…")
-            components.html(f"""<script>
-              const id = {uid!r}; const doc = window.parent.document;
-              const attrs = '; max-age=63072000; path=/; SameSite=None; Secure';
-              doc.cookie = 'ls_uid=' + id + attrs + '; Partitioned';
-              if (!doc.cookie.includes('ls_uid=' + id)) doc.cookie = 'ls_uid=' + id + attrs;
-              setTimeout(() => window.parent.location.reload(), 600);
-            </script>""", height=0)
+            _set_cookie_and_reload(uid)
+
+    with st.expander("🔓 연결 끊기 · 이 기기 새로 시작"):
+        st.caption("이 기기를 다른 기기와 분리하고 빈 상태(관심종목·설정 없음)로 새로 시작합니다. 다른 기기의 데이터는 그대로 남습니다.")
+        sure = st.checkbox("이 기기를 새로 시작합니다", key="link_reset_ok")
+        if st.button("새로 시작", key="link_reset", disabled=not sure):
+            st.session_state.pop("_link_code", None)
+            _set_cookie_and_reload(uuid.uuid4().hex)

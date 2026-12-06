@@ -847,7 +847,7 @@ def _star_open(res, df: pd.DataFrame):
     if getattr(res, "star", None):
         t = res.star.split("|")[0]
         nm = next(iter(df.loc[df["ticker"] == t, "name"]), t)
-        on = W.toggle(t, nm)
+        on = W.toggle(t, nm, want=W.want(res.star))
         st.toast(f"⭐ {nm} 관심종목 등록" if on else f"{nm} 관심종목 해제")
     if getattr(res, "open", None):
         t = res.open.split("|")[0]

@@ -64,6 +64,31 @@ _SEARCH_JS = r"""
 export default function (component) {
   const { data, parentElement, setTriggerValue } = component;
   let root = parentElement.querySelector('.sbx');
+  // 즉시 검색 색인 (static/search_index.json) — 한 번만 받아 둔다
+  if (!window.__bfIdx) {
+    window.__bfIdx = fetch('app/static/search_index.json', {cache: 'force-cache'}).then(r => r.ok ? r.json() : {rows: []})
+      .then(j => (j.rows || []).map((r, i) => ({s: r[0], n: r[1], a: r[2], t: r[3], e: r[4], g: r[5], i,
+                                             S: r[0].toUpperCase(), B: r[0].toUpperCase().split(/[.\-=]/)[0].replace('^', ''),
+                                             N: (r[1] + ' ' + r[2]).toLowerCase().replace(/\s+/g, ' ')})))
+      .catch(() => []);
+    window.__bfIdx.then(rows => { window.__bfRows = rows; });
+  }
+  const local = q => {
+    const rows = window.__bfRows || []; if (!rows.length) return [];
+    const Q = q.toUpperCase(), ql = q.toLowerCase().replace(/\s+/g, ' '), qn = ql.replace(/\s/g, '');
+    const out = [];
+    for (const r of rows) {
+      let sc = -1;
+      if (r.S === Q || r.B === Q) sc = 0;
+      else if (r.S.startsWith(Q)) sc = 1;
+      else if (r.N.startsWith(ql) || r.N.replace(/\s/g, '').startsWith(qn)) sc = 2;
+      else if (q.length >= 2 && r.N.includes(ql)) sc = 3;
+      if (sc >= 0) out.push([sc, r.i, r]);
+    }
+    out.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    return out.slice(0, 12).map(x => ({symbol: x[2].s, name: x[2].a && /[가-힣]/.test(x[2].a) ? x[2].a + ' · ' + x[2].n : x[2].n,
+                                       type: x[2].t, exchange: x[2].e, region: x[2].g}));
+  };
   if (!root) {
     root = document.createElement('div');
     root.className = 'sbx';
@@ -74,18 +99,31 @@ export default function (component) {
     root.__hi = 0;
     let timer = null;
     const send = (k, v) => root.__set(k, v);
+    const pick = sym => {
+      // 화면 전체가 계산 중이어도 바로 열리도록, 페이지에 있는 '열기' 통로(bf_nav)가 있으면 그쪽으로 보낸다
+      inp.value = ''; clr.style.display = 'none'; list.style.display = 'none'; inp.blur(); root.__picked = true;
+      if (root.__mode === 'open' && typeof window.__bfNav === 'function') window.__bfNav(sym);
+      else send('pick', sym);
+    };
+    root.__showLocal = q => {           // 서버 결과가 오기 전에 색인 결과를 바로 보여 준다
+      const res = local(q);
+      if (res.length) root.__draw(res, true);
+      else if (!(window.__bfRows || []).length || root.__srvq !== q) { list.innerHTML = `<div class="empty">검색 중…</div>`; list.style.display = 'block'; }
+    };
     inp.addEventListener('input', () => {
       clr.style.display = inp.value ? 'block' : 'none';
       clearTimeout(timer);
       const q = inp.value.trim();
       if (!q) { list.style.display = 'none'; root.__q = ''; send('query', ''); return; }
+      root.__showLocal(q);
+      if (!window.__bfRows) window.__bfIdx.then(() => { if (inp.value.trim() === q && root.__srvq !== q) root.__showLocal(q); });
       timer = setTimeout(() => { root.__q = q; send('query', q); }, 220);
     });
     inp.addEventListener('keydown', e => {
       const rows = [...list.querySelectorAll('.row')];
       if (e.key === 'ArrowDown') { root.__hi = Math.min(rows.length - 1, root.__hi + 1); paint(rows); e.preventDefault(); }
       else if (e.key === 'ArrowUp') { root.__hi = Math.max(0, root.__hi - 1); paint(rows); e.preventDefault(); }
-      else if (e.key === 'Enter') { if (rows[root.__hi]) send('pick', rows[root.__hi].dataset.s); e.preventDefault(); }
+      else if (e.key === 'Enter') { if (rows[root.__hi]) pick(rows[root.__hi].dataset.s); e.preventDefault(); }
       else if (e.key === 'Escape') { list.style.display = 'none'; }
     });
     inp.addEventListener('focus', () => { if (list.children.length && inp.value) list.style.display = 'block'; });
@@ -93,40 +131,75 @@ export default function (component) {
     list.addEventListener('mousedown', e => e.preventDefault());   // 입력창 포커스 유지
     list.addEventListener('click', e => {
       const st = e.target.closest('.star');
-      if (st) { e.stopPropagation(); st.classList.toggle('on'); st.textContent = st.classList.contains('on') ? '★' : '☆';
-                send('star', st.dataset.s + '|' + Date.now()); return; }
-      const r = e.target.closest('.row'); if (r) send('pick', r.dataset.s);
+      if (st) { e.stopPropagation(); st.classList.toggle('on'); const on = st.classList.contains('on'); st.textContent = on ? '★' : '☆';
+                const s = st.dataset.s.toUpperCase(); if (on) root.__starred.add(s); else root.__starred.delete(s);
+                send('star', st.dataset.s + '|' + (on ? 1 : 0) + '|' + Date.now()); return; }
+      const r = e.target.closest('.row'); if (r) pick(r.dataset.s);
     });
     function paint(rows) { rows.forEach((r, i) => r.classList.toggle('hi', i === root.__hi)); if (rows[root.__hi]) rows[root.__hi].scrollIntoView({block: 'nearest'}); }
     root.__paint = paint;
+    root.__draw = (res, quick) => {
+      const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+      const on = r => root.__starred.has(String(r.symbol).toUpperCase());
+      list.innerHTML = res.length ? res.map(r => `<div class="row" data-s="${esc(r.symbol)}">
+          <button class="star ${on(r) ? 'on' : ''}" data-s="${esc(r.symbol)}" title="관심종목 ${on(r) ? '해제' : '등록'}">${on(r) ? '★' : '☆'}</button>
+          <span class="sym">${esc(r.symbol)}</span><span class="nm">${esc(r.name)}</span>
+          <span class="meta">${esc(r.type)} · ${esc(r.exchange)}</span><span class="tag">${esc(r.region)}</span></div>`).join('')
+          + `<div class="hint">☆ = 관심종목 등록 · 줄 클릭/Enter = 종목 열기 · ↑↓ 이동${quick ? ' · 전체 검색 중…' : ''}</div>`
+        : `<div class="empty">검색 결과가 없습니다</div>`;
+      root.__hi = 0; root.__paint([...list.querySelectorAll('.row')]);
+      list.style.display = 'block';
+    };
   }
   root.__set = setTriggerValue;
+  root.__mode = data.mode || 'open';
+  if (!root.__starred || data.starred_v !== root.__starred_v) {   // 서버가 아는 관심종목 (별 표시)
+    root.__starred = new Set((data.starred || []).map(s => String(s).toUpperCase())); root.__starred_v = data.starred_v;
+  }
   const inp = root.querySelector('.inp'), list = root.querySelector('.list'), clr = root.querySelector('.clr');
   inp.placeholder = data.placeholder || '';
   if (data.clear && root.__clear !== data.clear) {   // 선택 후 입력창 비우기
-    root.__clear = data.clear; inp.value = ''; clr.style.display = 'none'; list.style.display = 'none'; return;
+    root.__clear = data.clear;
+    if (root.__picked) { root.__picked = false; }    // 고를 때 이미 비웠다 — 그 사이 새로 입력한 글자는 지우지 않는다
+    else { inp.value = ''; clr.style.display = 'none'; list.style.display = 'none'; return; }
   }
+  const q = inp.value.trim();
+  if (!q) { list.style.display = 'none'; return; }
+  if (data.query !== q) return;                      // 서버 결과가 지금 입력과 다르면(아직 타이핑 중) 그대로 둔다
+  if (root.__srvq === q && root.__srvn === (data.results || []).length && list.style.display === 'block') return;
+  root.__srvq = q; root.__srvn = (data.results || []).length;
   const res = data.results || [];
-  if (!inp.value.trim() || data.query !== inp.value.trim()) { if (!inp.value.trim()) list.style.display = 'none'; return; }
-  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-  list.innerHTML = res.length ? res.map(r => `<div class="row" data-s="${esc(r.symbol)}">
-      <button class="star ${r.starred ? 'on' : ''}" data-s="${esc(r.symbol)}" title="관심종목 ${r.starred ? '해제' : '등록'}">${r.starred ? '★' : '☆'}</button>
-      <span class="sym">${esc(r.symbol)}</span><span class="nm">${esc(r.name)}</span>
-      <span class="meta">${esc(r.type)} · ${esc(r.exchange)}</span><span class="tag">${esc(r.region)}</span></div>`).join('')
-      + `<div class="hint">☆ = 관심종목 등록 · 줄 클릭/Enter = 종목 열기 · ↑↓ 이동</div>`
-    : `<div class="empty">검색 결과가 없습니다</div>`;
-  root.__hi = 0; root.__paint([...list.querySelectorAll('.row')]);
-  if (document.activeElement === inp || parentElement.activeElement === inp) list.style.display = 'block';
-  else list.style.display = 'block';
+  if (res.length || !local(q).length) root.__draw(res, false);
 }
 """
 
 _search = st.components.v2.component("bf_search", css=_SEARCH_CSS, js=_SEARCH_JS)
 
 
-def search_box(key: str, results: list[dict], query: str, placeholder: str, clear: int = 0):
-    return _search(key=key, data=_clean({"results": results, "query": query, "placeholder": placeholder, "clear": clear}),
+def search_box(key: str, results: list[dict], query: str, placeholder: str, clear: int = 0, mode: str = "open",
+               starred: list[str] | None = None):
+    st_list = sorted({str(t).upper() for t in (starred or [])})
+    return _search(key=key, data=_clean({"results": results, "query": query, "placeholder": placeholder, "clear": clear, "mode": mode,
+                                         "starred": st_list, "starred_v": "|".join(st_list)}),
                    on_query_change=lambda: None, on_pick_change=lambda: None, on_star_change=lambda: None)
+
+
+# 1-1. 열기 통로 — fragment 밖에 두어, 검색에서 고른 종목이 '계산 중인 화면'을 끊고 바로 열리게 한다.
+#      (fragment 안 위젯은 화면 전체 계산이 끝날 때까지 기다리므로)
+_NAV_JS = r"""
+export default function (component) {
+  const { setTriggerValue } = component;
+  window.__bfNav = sym => setTriggerValue('pick', sym + '|' + Date.now());
+}
+"""
+_nav = st.components.v2.component("bf_nav", js=_NAV_JS)
+
+
+def nav_channel(key: str = "bf_nav"):
+    """반환값 .pick = '티커|시각' (검색창에서 종목을 골랐을 때)."""
+    with st.container(key=f"{key}_box"):
+        st.markdown(f"<style>.st-key-{key}_box{{display:none!important}}</style>", unsafe_allow_html=True)
+        return _nav(key=key, data={}, on_pick_change=lambda: None)
 
 
 # ---------------------------------------------------------------------------
@@ -168,8 +241,8 @@ export default function (component) {
     const tb = root.querySelector('tbody');
     tb.addEventListener('click', e => {
       const s = e.target.closest('.star');
-      if (s) { e.stopPropagation(); s.classList.toggle('on'); s.textContent = s.classList.contains('on') ? '★' : '☆';
-               root.__set('star', s.dataset.t + '|' + Date.now()); }
+      if (s) { e.stopPropagation(); s.classList.toggle('on'); const on = s.classList.contains('on'); s.textContent = on ? '★' : '☆';
+               root.__set('star', s.dataset.t + '|' + (on ? 1 : 0) + '|' + Date.now()); }
     });
     tb.addEventListener('dblclick', e => { if (e.target.closest('.star')) return; const tr = e.target.closest('tr'); if (tr) root.__set('open', tr.dataset.t + '|' + Date.now()); });
     root.querySelector('thead').addEventListener('click', e => {
@@ -305,8 +378,8 @@ export default function (component) {
     root = document.createElement('div'); root.className = 'grid'; parentElement.appendChild(root);
     root.addEventListener('click', e => {
       const s = e.target.closest('.star');
-      if (s) { e.stopPropagation(); s.classList.toggle('on'); s.textContent = s.classList.contains('on') ? '★' : '☆';
-               root.__set('star', s.dataset.t + '|' + Date.now()); return; }
+      if (s) { e.stopPropagation(); s.classList.toggle('on'); const on = s.classList.contains('on'); s.textContent = on ? '★' : '☆';
+               root.__set('star', s.dataset.t + '|' + (on ? 1 : 0) + '|' + Date.now()); return; }
       const c = e.target.closest('.card'); if (c) root.__set('open', c.dataset.t + '|' + Date.now());
     });
   }

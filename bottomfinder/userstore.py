@@ -155,35 +155,52 @@ LINK_USER = "sys:links"
 _ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # 헷갈리는 글자(0·O·1·I) 제외
 
 
-def link_code() -> str | None:
-    """현재 기기의 연결 코드 (없으면 만든다). 내 PC(로그인 없는 로컬)나 임시 접속이면 None."""
+LINK_TTL = 30 * 60   # 연결 코드 유효 시간 (초) — 한 번 쓰면 바로 사라진다
+
+
+def _live_codes(codes: dict) -> dict:
+    now = time.time()
+    return {c: v for c, v in (codes or {}).items() if isinstance(v, dict) and v.get("exp", 0) > now}
+
+
+def can_link() -> bool:
+    u = W.current_user()
+    return u.startswith("dev:") and not u.startswith("dev:tmp-")
+
+
+def new_link_code() -> tuple[str, float] | None:
+    """이 기기의 새 연결 코드(6자리, 30분 동안 한 번만 사용)를 만든다 → (코드, 만료 시각). 이전 코드는 지운다."""
     import secrets
     u = W.current_user()
-    if not u.startswith("dev:") or u.startswith("dev:tmp-"):
+    if not can_link():
         return None
     try:
         with _lock:
-            codes = _read(LINK_USER, "codes", {}) or {}
-            for c, v in codes.items():
-                if v == u:
-                    return c
+            codes = {c: v for c, v in _live_codes(_read(LINK_USER, "codes", {})).items() if v.get("u") != u}
             c = "".join(secrets.choice(_ALPH) for _ in range(6))
             while c in codes:
                 c = "".join(secrets.choice(_ALPH) for _ in range(6))
-            codes[c] = u
+            exp = time.time() + LINK_TTL
+            codes[c] = {"u": u, "exp": exp}
             _write(LINK_USER, "codes", codes)
-            return c
+            return c, exp
     except Exception:
         return None
 
 
 def resolve_code(code: str) -> str | None:
-    """연결 코드 → 그 기기의 ID (dev:... 에서 dev: 를 뗀 값). 없으면 None."""
+    """연결 코드 → 그 기기의 ID (dev:... 에서 dev: 를 뗀 값). 쓰고 나면 코드는 사라진다. 없거나 만료면 None."""
     code = "".join(ch for ch in (code or "").upper() if ch.isalnum())
     if len(code) != 6:
         return None
     try:
-        u = (_read(LINK_USER, "codes", {}) or {}).get(code)
+        with _lock:
+            codes = _live_codes(_read(LINK_USER, "codes", {}))
+            v = codes.pop(code, None)
+            _write(LINK_USER, "codes", codes)
     except Exception:
         return None
-    return u[4:] if u and u.startswith("dev:") else None
+    u = (v or {}).get("u")
+    if not u or not u.startswith("dev:") or u == W.current_user():
+        return None
+    return u[4:]
