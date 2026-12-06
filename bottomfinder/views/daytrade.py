@@ -373,6 +373,20 @@ function legend(root) {
 
 _chart = st.components.v2.component("dt_chart", css=_CHART_CSS, js=_CHART_JS, isolate_styles=False)
 
+# 휴대폰: 카드에서 '차트 · 매매 계획 보기'를 누르면 그 카드 아래에 펼쳐진 차트 머리로 화면을 옮긴다
+_SCROLL_JS = r"""
+export default function (component) {
+  const { data } = component;
+  if (!data.ts || window.__dtScrolled === data.ts) return;
+  window.__dtScrolled = data.ts;
+  let n = 0;
+  const go = () => { const el = document.getElementById(data.id);
+    if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); else if (n++ < 30) setTimeout(go, 150); };
+  setTimeout(go, 250);
+}
+"""
+_scroll = st.components.v2.component("dt_scroll", js=_SCROLL_JS)
+
 
 def _epoch(idx: pd.DatetimeIndex, shift_h: float = 0) -> list[int]:
     i = pd.DatetimeIndex(idx)
@@ -1525,6 +1539,37 @@ def _bt_market_banner(market: str, where: str = "picks"):
                 f"자세히: 「📊 단타 성적표」 탭</span></div>", unsafe_allow_html=True)
 
 
+def _is_mobile() -> bool:
+    try:
+        ua = st.context.headers.get("User-Agent") or ""
+    except Exception:
+        return False
+    return any(k in ua for k in ("Mobi", "Android", "iPhone", "iPad"))
+
+
+def _pick_detail(sel: str, picks: list, r: dict, mf: dict, market: str):
+    """선택한 추천 종목의 차트 · 매매 계획 · 감시 · 수량 계산."""
+    p = next((x for x in picks + (r.get("void") or []) if x["ticker"] == sel), None)
+    if p is None:
+        p = DT.pick_for(sel, mf)
+    name = (p or {}).get("name") or sel
+    st.markdown(f"<div class='dt-sec' id='dt-pick-detail' style='scroll-margin-top:64px'>📈 {esc(name)} "
+                f"<span class='src'>{esc(sel)} · 매매 계획 선이 그려진 장중 차트</span></div>", unsafe_allow_html=True)
+    ts = st.session_state.pop("_dt_scroll", None)
+    if ts and _is_mobile():
+        with UI._hidden("dt_scroll"):  # noqa: SLF001
+            _scroll(key="dt_scroll", data={"id": "dt-pick-detail", "ts": ts})
+    ok_plan = p and "entry" in p
+    _pick_chart(p if ok_plan else None, sel, market)
+    if ok_plan:
+        watch_toggle(p, f"dt_wp_{market}", label="🔔 이 계획 감시 (ENTRY·T1·T2·STOP 알림)")
+        st.markdown(plan_box(p), unsafe_allow_html=True)
+        _size_calc(p)
+    else:
+        st.markdown(f"<div class='dt-note'>이 종목은 지금 유효한 단타 셋업이 없습니다 ({esc((p or {}).get('skip', '계산 불가'))}). "
+                    "차트로 흐름만 참고하세요.</div>", unsafe_allow_html=True)
+
+
 def picks_body(market: str, paused: bool, every: int | None):
     # 전체 스캔(후보 22개 분봉 재평가)은 20초 이상 간격, 그 사이 빠른 갱신(5초)은 현재가로 상태만 갱신
     ck = f"dt_pk_res_{market}"
@@ -1574,26 +1619,37 @@ def picks_body(market: str, paused: bool, every: int | None):
     if st.session_state.get(sel_key) is None and tickers:
         st.session_state[sel_key] = tickers[0]
     sel = st.session_state.get(sel_key)
-    left, right = st.columns([1.05, 1])
+    mobile = _is_mobile()   # 휴대폰: 한 줄로 쌓이므로 선택한 카드 바로 아래에 차트·계획을 펼친다
+    if mobile:
+        left, right = st.container(), None
+    else:
+        left, right = st.columns([1.05, 1])
     with left:
         nact = sum(p["status"] in ("go", "wait") for p in picks)
         st.markdown(f"<div class='dt-sec'>🏆 추천 순위 <span class='src'>지금 행동 가능(🟢·🟡) {nact}개 · 진행 중(🔵) {len(picks) - nact}개 · "
-                    f"카드의 버튼 = 오른쪽에 차트·매매 계획</span></div>", unsafe_allow_html=True)
+                    f"카드의 버튼 = 차트·매매 계획 보기</span></div>", unsafe_allow_html=True)
         if not picks:
             sk = r.get("skipped") or {}
             reason = " · ".join(f"{k} {v}" for k, v in sk.items())
             st.markdown("<div class='dt-note'>지금 조건(RVOL·유동성·VWAP·손절폭·손익비)을 모두 통과한 셋업이 없습니다. "
                         "억지로 매매하지 않는 것도 프로의 규칙입니다. "
                         f"<br><span style='font-size:11px'>제외 사유: {esc(reason) or '-'}</span></div>", unsafe_allow_html=True)
+        shown = [p["ticker"] for p in picks[:8]]
+        if mobile and sel and sel not in shown:     # 스캐너에서 고른 종목 등 → 목록 맨 위에 펼친다
+            _pick_detail(sel, picks, r, mf, market)
         for i, p in enumerate(picks[:8]):
             st.markdown(pick_card(p, i + 1, p["ticker"] == sel), unsafe_allow_html=True)
             b1, b2 = st.columns([2.3, 1])
-            if b1.button("📈 차트 · 매매 계획 보기" if p["ticker"] != sel else "✔ 선택됨 — 오른쪽(모바일은 아래) 계획 참고",
+            done = "✔ 선택됨 — 아래 차트·계획 참고" if mobile else "✔ 선택됨 — 오른쪽 차트·계획 참고"
+            if b1.button("📈 차트 · 매매 계획 보기" if p["ticker"] != sel else done,
                          key=f"dt_pkbtn_{market}_{i}", width="stretch", disabled=p["ticker"] == sel):
                 st.session_state[sel_key] = p["ticker"]
+                st.session_state["_dt_scroll"] = datetime.now(timezone.utc).timestamp()
                 st.rerun(scope="fragment")
             with b2:
                 watch_toggle(p, f"dt_w_{market}_{i}")
+            if mobile and p["ticker"] == sel:
+                _pick_detail(sel, picks, r, mf, market)
         void = r.get("void") or []
         sk = r.get("skipped") or {}
         if void or len(picks) > 8 or sk:
@@ -1604,25 +1660,12 @@ def picks_body(market: str, paused: bool, every: int | None):
                     st.markdown(f"- **{esc(p['name'])}** {esc(p['setup'])} · {DT.STATUS_KO[p['status']]} · {p['score']}점")
                 for p in void[:12]:
                     st.markdown(f"- ⚪ **{esc(p['name'])}** {esc(p['setup'])} — {esc(' · '.join(p.get('fails') or []))}")
-    with right:
-        if sel:
-            p = next((x for x in picks + (r.get("void") or []) if x["ticker"] == sel), None)
-            if p is None:
-                p = DT.pick_for(sel, mf)
-            name = (p or {}).get("name") or sel
-            st.markdown(f"<div class='dt-sec'>📈 {esc(name)} <span class='src'>{esc(sel)} · 매매 계획 선이 그려진 장중 차트</span></div>",
-                        unsafe_allow_html=True)
-            ok_plan = p and "entry" in p
-            _pick_chart(p if ok_plan else None, sel, market)
-            if ok_plan:
-                watch_toggle(p, f"dt_wp_{market}", label="🔔 이 계획 감시 (ENTRY·T1·T2·STOP 알림)")
-                st.markdown(plan_box(p), unsafe_allow_html=True)
-                _size_calc(p)
+    if right is not None:
+        with right:
+            if sel:
+                _pick_detail(sel, picks, r, mf, market)
             else:
-                st.markdown(f"<div class='dt-note'>이 종목은 지금 유효한 단타 셋업이 없습니다 ({esc((p or {}).get('skip', '계산 불가'))}). "
-                            "차트로 흐름만 참고하세요.</div>", unsafe_allow_html=True)
-        else:
-            st.markdown("<div class='dt-note'>추천 종목을 고르면 여기에 차트와 매매 계획이 표시됩니다.</div>", unsafe_allow_html=True)
+                st.markdown("<div class='dt-note'>추천 종목을 고르면 여기에 차트와 매매 계획이 표시됩니다.</div>", unsafe_allow_html=True)
 
     st.markdown("<div class='dt-sec'>🔎 스캐너 <span class='src'>행 더블클릭 → 위 차트·계획으로 · ☆ 관심종목</span></div>",
                 unsafe_allow_html=True)
