@@ -379,10 +379,10 @@ export default function (component) {
   const { data } = component;
   if (!data.ts || window.__dtScrolled === data.ts) return;
   window.__dtScrolled = data.ts;
-  let n = 0;
-  const go = () => { const el = document.getElementById(data.id);
-    if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); else if (n++ < 30) setTimeout(go, 150); };
-  setTimeout(go, 250);
+  // 화면이 다 그려지는 동안 스크롤이 끊기지 않도록 즉시 이동을 몇 번 반복 (1.6초 이내)
+  const go = () => { const el = document.getElementById(data.id); if (!el) return;
+    const t = el.getBoundingClientRect().top; if (t < 40 || t > 120) el.scrollIntoView({ block: 'start', behavior: 'auto' }); };
+  [200, 500, 900, 1600].forEach(ms => setTimeout(go, ms));
 }
 """
 _scroll = st.components.v2.component("dt_scroll", js=_SCROLL_JS)
