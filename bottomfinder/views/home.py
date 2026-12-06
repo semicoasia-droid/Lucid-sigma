@@ -309,16 +309,24 @@ def render():
                 f"<div class='hm-card'><h5>⭐ 관심종목</h5>{wh}</div></div>", unsafe_allow_html=True)
 
     # ② 매수 타이밍 · 바닥권 상위
-    picks = []
+    from .. import edge as EG
+    picks, pedge = [], []
     for mk in ("us", "kr"):
         res = MO.load(mk) or {}
-        picks += [dict(r, _mk=mk) for r in res.get("rows", []) if r.get("label_key") == "buy"][:4]
-    ph = "".join(f"<div class='hm-row'><span class='n'>{html.escape(str(r.get('name') or r['ticker']))[:22]}</span>"
-                 f"<span class='r'>{r['ticker']} · {r.get('score', 0):.0f}점</span></div>" for r in picks[:8]) or "<div class='small'>지금 '매수 적기' 종목이 없습니다.</div>"
+        rows_ = res.get("rows", [])
+        pedge += [dict(r, _mk=mk, market=mk) for r in rows_ if r.get("edge")]
+        picks += [dict(r, _mk=mk) for r in rows_ if r.get("label_key") == "buy" and not r.get("edge")][:4]
+    ph = EG.rows_html(pedge, "pull", 4) + "".join(
+        f"<div class='hm-row'><span class='n'>{html.escape(str(r.get('name') or r['ticker']))[:22]}</span>"
+        f"<span class='r'>{r['ticker']} · {r.get('score', 0):.0f}점</span></div>" for r in picks[:max(0, 8 - min(4, len(pedge)))])         or "<div class='small'>지금 '매수 적기' 종목이 없습니다.</div>"
     res = DS.load() or {}
-    bots = sorted([r for r in res.get("rows", []) if r.get("total") is not None], key=lambda r: -r["total"])[:8]
-    bh = "".join(f"<div class='hm-row'><span class='n'>{html.escape(str(r.get('name') or r['ticker']))[:22]}</span>"
-                 f"<span class='r'>{r['ticker']} · {r['total']:.0f}점</span></div>" for r in bots) or "<div class='small'>바닥권 스캔 결과가 없습니다.</div>"
+    bedge = [r for r in res.get("rows", []) if r.get("edge")]
+    bots = sorted([r for r in res.get("rows", []) if r.get("total") is not None and not r.get("edge")], key=lambda r: -r["total"])
+    bh = EG.rows_html(bedge, "bf", 4) + "".join(
+        f"<div class='hm-row'><span class='n'>{html.escape(str(r.get('name') or r['ticker']))[:22]}</span>"
+        f"<span class='r'>{r['ticker']} · {r['total']:.0f}점</span></div>" for r in bots[:max(0, 8 - min(4, len(bedge)))])         or "<div class='small'>바닥권 스캔 결과가 없습니다.</div>"
+    if pedge or bedge:
+        bh += "<div class='small' style='margin-top:4px'>✅ = 과거 10년 재현에서 승률·수익이 확인된 조건 통과 (📊 성적표에서 근거 확인)</div>"
     st.markdown(f"<div class='hm-grid'><div class='hm-card'><h5>🚀 성장주 매수 적기 (미국·한국)</h5>{ph}</div>"
                 f"<div class='hm-card'><h5>🔥 바닥권 상위</h5>{bh}</div>"
                 f"<div class='hm-card'><h5>🧭 오늘 이렇게 써 보세요</h5>"

@@ -898,6 +898,15 @@ def page_bottoms():
     if only_sig:
         df = df[df["signal_days"].fillna(99) <= 5]
 
+    # ✅ 검증 조건 (과거 10년 재현으로 승률·수익이 확인된 바닥 신호 조건)
+    from bottomfinder import edge as EG
+    er = df[df["edge"].fillna(False).astype(bool)] if "edge" in df else df.iloc[0:0]
+    st.markdown("#### ✅ 검증 조건 통과 — 바닥 신호")
+    st.markdown("".join(EG.rule_html("bf", x) for x in ("kr", "us") if (m in (None, x)))
+                + (EG.box(EG.rows_html(er.to_dict('records'), 'bf', 12)) if len(er) else
+                   "<div class='small'>오늘은 검증 조건을 통과한 종목이 없습니다. 조건이 맞을 때만 사는 것도 규칙입니다.</div>"),
+                unsafe_allow_html=True)
+
     if (view or "종합 점수") == "종합 점수":
         d = df[df["total"].notna()].sort_values("total", ascending=False)
         key = "total"
@@ -1341,7 +1350,7 @@ def _view_mod(mod_name: str):
     import os as _os
     import sys as _sys
     # 화면이 쓰는 계산 모듈도 같은 문제 — 파일이 바뀌었으면 먼저 다시 읽는다 (reload 는 같은 모듈 객체를 갱신하므로 다른 모듈의 참조도 새 코드를 봄)
-    for _dn in ("daytrade_data", "daytrade_track", "signals", "sizer"):
+    for _dn in ("daytrade_data", "daytrade_track", "signals", "sizer", "edge", "momentum", "deepscan"):
         _dm = _sys.modules.get(f"bottomfinder.{_dn}")
         if _dm is None:
             continue

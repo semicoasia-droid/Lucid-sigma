@@ -125,6 +125,11 @@ def _screen_one(t: str, df: pd.DataFrame) -> dict | None:
         "dd52": float(c.iloc[-1] / hi52 - 1) * 100, "dist200": float(c.iloc[-1] / last["ema200"] - 1) * 100,
         "z": float(last["z"]), "signal_days": None if days_since is None else int(days_since),
         "knife": bool(last["knife"]), "uptrend": up,
+        # ✅ 검증 조건 판정용 (오늘 종가 기준 · edge.bf_ok)
+        "bf_sc": None if pd.isna(last["score_sm"]) else float(last["score_sm"]),
+        "bf_trig": bool(last["hammer"] or last["engulf"] or last["bull_div"] or last["pullback"]),
+        "atr": float(np.nan_to_num(T.atr(df, 14).iloc[-1])),
+        "near252": float(c.iloc[-1] / df["high"].iloc[-252:].max() - 1) * 100,
         "spark": [round(float(x), 4) for x in c.iloc[-60:].values],
     }
 
@@ -234,11 +239,29 @@ def run(stage2_n: int = 40, chunk: int = 300, refresh_universe: bool = False) ->
     t_s1 = time.time() - t1
     _progress("1단계 차트 계산", len(tickers), len(tickers))
 
+    # ✅ 검증 조건 (edge.SWING) — 시장 신호등은 시장별로 한 번만
+    from . import edge as EG
+    from . import signals as SG
+    lights = {}
+    for m in ("us", "kr"):
+        try:
+            lights[m] = (SG.light(m) or {}).get("score")
+        except Exception:  # noqa: BLE001
+            lights[m] = None
+    for r in rows:
+        m = r.get("market")
+        ok = m in lights and EG.bf_ok(m, r.get("bf_sc"), r.get("bf_trig"), r.get("near252"), lights.get(m))
+        r["edge"] = bool(ok)
+        if ok:
+            p = EG.plan("bf", m, r["price"], r.get("atr") or 0) or {}
+            r.update(edge_stop=p.get("stop"), edge_target=p.get("target"), edge_hold=p.get("hold"))
+
     df = pd.DataFrame(rows)
     # 후보: 차트 점수 상위 + 최근 BOTTOM 신호 + 깊은 낙폭·과매도
     df["pre"] = df["tech_max5"] + np.where(df["signal_days"].fillna(99) <= 5, 15, 0) + np.clip(-df["dd52"] - 20, 0, 30) * 0.3 \
         + np.clip(35 - df["rsi"], 0, 15)
     cand = df.sort_values("pre", ascending=False).head(stage2_n)["ticker"].tolist()
+    cand += [t for t in df.loc[df["edge"], "ticker"] if t not in cand]       # 검증 조건 통과 종목은 항상 정밀 분석
 
     from . import scoring as S  # 지연 import (무거움)
     regime = S.get_regime()

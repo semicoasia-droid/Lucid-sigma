@@ -255,6 +255,8 @@ def _tech(df: pd.DataFrame) -> dict | None:
         "d20": (px - float(e20.iloc[-1])) / a, "d50": (px - float(e50.iloc[-1])) / a,
         "rsi": float(rsi.iloc[-1]), "rsi_max40": float(rsi.iloc[-40:].max()),
         "e200_up": bool(e200.iloc[-1] > e200.iloc[-21]), "e50_up": bool(e50.iloc[-1] > e50.iloc[-11]),
+        "e50_up20": bool(e50.iloc[-1] > e50.iloc[-21]),
+        "vr20": float(v.iloc[-1] / v.iloc[-20:].mean()) if float(v.iloc[-20:].mean()) > 0 else None,
         "e50_gt_200": bool(e50.iloc[-1] > e200.iloc[-1]),
         "vcp": float(tr.iloc[-10:].mean() / tr.iloc[-50:].mean()),
         "voldry": vdown / v50 if v50 and np.isfinite(v50) else 1.0,
@@ -394,6 +396,12 @@ def compute(market: str, progress=None) -> dict:
     bdf = px.get(bench)
     bc = bdf["close"].dropna() if bdf is not None else pd.Series(dtype=float)
     b12 = float(bc.iloc[-1] / bc.iloc[-252] - 1) * 100 if len(bc) > 252 else 0.0
+    b6 = float(bc.iloc[-1] / bc.iloc[-126] - 1) * 100 if len(bc) > 126 else None
+    try:                                                        # ✅ 검증 조건용 시장 신호등
+        from . import signals as SG
+        light_sc = (SG.light(market) or {}).get("score")
+    except Exception:  # noqa: BLE001
+        light_sc = None
     say("점수 계산 중…")
     rows = []
     for u in uni:
@@ -407,7 +415,8 @@ def compute(market: str, progress=None) -> dict:
         if not tch:
             continue
         f = fund.get(u["ticker"]) or {}
-        r = {**u, **tch, "rs12": tch["r12"] - b12, "sector": f.get("sector")}
+        r = {**u, **tch, "rs12": tch["r12"] - b12, "sector": f.get("sector"),
+             "rs6": (tch["r6"] - b6) / 100 if b6 is not None else None}
         r["fpe"] = _f(r.get("fpe"))
         r["fpe"] = r["fpe"] if r["fpe"] and r["fpe"] > 0 else None
         for k_out, k_in in (("rev_g", "revenueGrowth"), ("op_m", "operatingMargins"), ("roe", "returnOnEquity"),
@@ -441,12 +450,17 @@ def compute(market: str, progress=None) -> dict:
     base = sum(df[k] * v for k, v in PILLAR_W.items()) / w
     short = sum((PASS - df[k]).clip(lower=0) for k in PILLAR_W)
     df["score"] = (base - 0.4 * short).clip(0, 100).round(1)
+    from . import edge as EG
     recs = _recs(df)
     for r in recs:
         r["label_key"] = _label(r)
         r["label"] = LABELS[r["label_key"]]
         r.update(_levels(r))
         r["reason"] = _reason(r)
+        r["edge"] = bool(EG.pull_ok(market, r, light_sc))                   # ✅ 검증 조건 (edge.SWING)
+        if r["edge"]:
+            p = EG.plan("pull", market, r["price"], r["atr"]) or {}
+            r.update(edge_stop=p.get("stop"), edge_target=p.get("target"), edge_hold=p.get("hold"))
         r["dd_high"] = r["near_high"]
     df = pd.DataFrame(recs).drop(columns=["_hot"])
     df = df.sort_values("score", ascending=False).reset_index(drop=True)

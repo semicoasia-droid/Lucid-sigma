@@ -99,6 +99,12 @@ def _backtest_tab():
     if not bt:
         st.info("과거 재현 결과를 준비하는 중입니다. (data/sig_backtest.json 이 아직 없음)")
         return
+    from .. import edge as EG
+    st.markdown("#### ✅ 검증된 조건 — 이렇게 걸러서 살 때 가장 좋았습니다")
+    st.markdown(EG.box("".join(EG.rule_html(k, m) for k in ("bf", "pull") for m in ("kr", "us"))
+                       + f"<div class='small' style='opacity:.7'>{EG.NOTE} 승률 = 수수료 빼고 수익으로 끝난 비율.</div>"),
+                unsafe_allow_html=True)
+    st.caption("홈 · 🔥 바닥권 · 🚀 모멘텀 화면의 ✅ 표시 = 오늘 이 조건을 통과한 종목. 아래는 조건 없이 신호만 따랐을 때의 성적입니다.")
     K = bt["kinds"]
     base = K["any"]["all"]
     p0, p1 = bt.get("period") or ["?", "?"]

@@ -182,6 +182,15 @@ def render(is_admin: bool = True):
                         key=f"mo2_lab_{m}") or list(MO.LABELS.values())
     ok = lambda r: all((r.get(k) or 0) >= v for k, v in mins.items())
 
+    # --- ✅ 검증 조건 (과거 10년 재현으로 확인된 조건) ------------------------
+    from .. import edge as EG
+    if EG.rule("pull", m):
+        er = [dict(r, market=m) for r in rows if r.get("edge")]
+        st.markdown("#### ✅ 검증 조건 통과 — 추세 눌림 매수", unsafe_allow_html=True)
+        st.markdown(EG.rule_html("pull", m) + (EG.box(EG.rows_html(er, 'pull', 12)) if er else
+                    "<div class='small'>오늘은 검증 조건을 통과한 종목이 없습니다. 조건이 맞을 때만 사는 것도 규칙입니다.</div>"),
+                    unsafe_allow_html=True)
+
     # --- 상위 카드 --------------------------------------------------------
     picks = [r for r in rows if r.get("label_key") == "buy" and ok(r)][:12]
     if picks:
