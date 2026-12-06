@@ -1125,12 +1125,12 @@ def _g1(jobs: dict, timeout: float):
 # 6. 시장 내부 지표 (fragment)
 # ---------------------------------------------------------------------------
 
-def internals_body(paused: bool, every: int):
+def internals_body(paused: bool, every: int, macro_dupes: bool = True):
     d, age = DT.gather({"us": (DT.internals_us,), "kr": (DT.internals_kr,), "spy": (DT.vwap_state, "SPY"),
                         "qqq": (DT.vwap_state, "QQQ")}, 5)
     us, kr = d.get("us") or {}, d.get("kr") or {}
     cards = []
-    order = ["ES=F", "NQ=F", "RTY=F", "^VIX", "^VIX9D", "DX-Y.NYB", "^TNX", "BTC-USD"]
+    order = ["ES=F", "NQ=F", "RTY=F"] + (["^VIX", "^VIX9D", "DX-Y.NYB", "^TNX", "BTC-USD"] if macro_dupes else [])
     for t in order:
         x = us.get(t)
         if not x:
@@ -1141,7 +1141,7 @@ def internals_body(paused: bool, every: int):
         cards.append(f"<div class='dt-card'><div class='l'><span>{esc(x['name'])}</span><span style='color:{c}'>{pct(x['chg'])}</span></div>"
                      f"<div class='v'>{px(x['price'])}</div>{spark_svg(x.get('spark'), 140, 22)}<div class='sub'>{sub}</div></div>")
     vix, vix9 = (us.get("^VIX") or {}).get("price"), (us.get("^VIX9D") or {}).get("price")
-    if _ok(vix) and _ok(vix9):
+    if macro_dupes and _ok(vix) and _ok(vix9):
         ratio = vix9 / vix
         cards.append(card("VIX9D / VIX", f"{ratio:.2f}", "1 초과 = 단기 공포 확대(역전)" if ratio > 1 else "1 미만 = 정상(콘탱고)",
                           "#FF1744" if ratio > 1 else TEXT))
@@ -1150,7 +1150,7 @@ def internals_body(paused: bool, every: int):
             cards.append(card(f"{nm} vs VWAP", "위 ▲" if v["above"] else "아래 ▼",
                               f"{px(v['price'])} / VWAP {px(v['vwap'])} ({v['dist_pct']:+.2f}%)<br>{v['asof']:%m/%d %H:%M} ET",
                               UP if v["above"] else DOWN))
-    for code in ("KOSPI", "KOSDAQ", "FUT"):
+    for code in (("KOSPI", "KOSDAQ", "FUT") if macro_dupes else ("FUT",)):
         x = kr.get(code)
         if not x:
             continue
@@ -1161,7 +1161,7 @@ def internals_body(paused: bool, every: int):
     if ff:
         cards.append(card("외국인 선물 순매수", money(ff["외국인"], "KRW", True), f"개인 {money(ff['개인'], 'KRW', True)} · 기관 {money(ff['기관'], 'KRW', True)}<br>"
                           f"{ff['date'][4:6]}/{ff['date'][6:]} {ff['time']} · 잠정", col(ff["외국인"])))
-    kf = kr.get("kospi_flow")
+    kf = kr.get("kospi_flow") if macro_dupes else None
     if kf:
         cards.append(card("코스피 외국인 현물", money(kf.get("외국인"), "KRW", True), f"기관 {money(kf.get('기관'), 'KRW', True)} · 개인 "
                           f"{money(kf.get('개인'), 'KRW', True)}<br>{kf.get('date', '')[5:]} {kf.get('time', '')} · 잠정", col(kf.get("외국인"))))
@@ -1768,63 +1768,43 @@ def render_picks():
                 "실제 주문 전 증권사 실시간 시세·호가로 다시 확인하세요.</div>", unsafe_allow_html=True)
 
 
-def render_data():
-    if "dt_sym" not in st.session_state:   # 처음엔 지금 열린 시장의 대표 종목
-        st.session_state["dt_sym"] = st.session_state.get("ticker") or {"kr": "005930.KS", "us": "SPY"}.get(DT.default_pick_market(), "BTC-USD")
-    sym = st.session_state["dt_sym"]
-    info = DT.resolve(sym)
-    c1, c2 = st.columns([4, 1.3])
-    with c1:
-        _search()
-    if c2.button("📊 전체 분석 열기", key="dt_goto", width="stretch", help="이 종목을 '종목 분석' 화면에서 엽니다"):
-        C.goto(info["ticker"])
-    st.pills("빠른 선택", list(CHIPS), selection_mode="single", default=None, key="dt_chip", on_change=_chip_cb,
-             label_visibility="collapsed")
-
-    s1, s2, s3, s4 = st.columns([1.6, 1.4, 1.2, 1])
+def render_live(ticker: str):
+    """종목 분석 화면의 「📡 실시간 시세」 탭 — 이 종목의 장중 시세·핵심 가격대·분봉 차트·주문 흐름 (N초마다 그 부분만 갱신)."""
+    st.markdown(_CSS, unsafe_allow_html=True)
+    s1, s2, s3 = st.columns([1.6, 1.2, 1])
     every = s1.segmented_control("시세 갱신(초)", REFRESH, default=5, key="dt_every", format_func=lambda x: f"{x}초") or 5
-    scan_every = s2.segmented_control("스캐너 갱신", [30, 60], default=30, key="dt_scan_every", format_func=lambda x: f"{x}초") or 30
-    s3.segmented_control("시가범위(OR)", [5, 15, 30], default=15, key="dt_or", format_func=lambda x: f"{x}분")
-    paused = s4.toggle("⏸ 일시정지", key="dt_pause")
-    if paused and s4.button("🔄 지금 갱신", key="dt_now"):
-        DT.quote.cache_clear()
-        DT.bars.cache_clear()
-
+    s2.segmented_control("시가범위(OR)", [5, 15, 30], default=15, key="dt_or", format_func=lambda x: f"{x}분")
+    paused = s3.toggle("⏸ 일시정지", key="dt_pause")
     run_live = None if paused else int(every)
-    run_scan = None if paused else int(scan_every)
-    run_int = None if paused else max(10, int(every) * 2)
 
     @st.fragment(run_every=run_live)
     def _live():
         try:
-            live_body(st.session_state.get("dt_sym", sym), paused, run_live)
+            live_body(ticker, paused, run_live)
         except Exception as e:  # noqa: BLE001
             st.warning(f"실시간 구역 오류: {e}")
 
-    @st.fragment(run_every=run_int)
-    def _internals():
+    _live()
+    st.markdown("<div class='dt-disc'>⚠️ 무료 공개 데이터라 출처별로 지연·누락이 있을 수 있습니다 — 각 구역의 배지(실시간/지연/추정)와 체결 시각을 확인하세요. "
+                "미국 주식 호가·체결 테이프, 한국 틱 단위 체결강도는 무료 출처가 없어 추정치로 대신합니다.</div>", unsafe_allow_html=True)
+
+
+def render_internals():
+    """매크로 화면의 「⏱️ 장중 선물·수급」 탭 — 매크로 화면에 이미 있는 VIX·달러·금리·지수·현물 수급은 빼고 장중 전용 지표만."""
+    st.markdown(_CSS, unsafe_allow_html=True)
+    sec("⏱️ 장중 선물 · 수급", "Yahoo(미국 지수 선물, 약 10분 지연) · 네이버(코스피200 선물·외국인 선물, 실시간/잠정)")
+    paused = st.toggle("⏸ 일시정지", key="mi_pause")
+    every = None if paused else 20
+
+    @st.fragment(run_every=every)
+    def _body():
         try:
-            internals_body(paused, run_int)
+            internals_body(paused, every or 20, macro_dupes=False)
         except Exception as e:  # noqa: BLE001
             st.warning(f"시장 지표 오류: {e}")
 
-    @st.fragment(run_every=run_scan)
-    def _scan():
-        st.session_state["_dt_tbl_pick"] = None
-        try:
-            scanners_body(info["market"] if info["market"] in ("us", "kr", "crypto") else "us", paused, run_scan)
-        except Exception as e:  # noqa: BLE001
-            st.warning(f"스캐너 오류: {e}")
-
-    sec("🧭 시장 내부 지표", "Yahoo(선물·VIX·DXY·금리, 거래소별 지연) · 네이버(코스피·코스닥·K200 선물·외국인 선물, 실시간/잠정)")
-    _internals()
-    sec("💹 시세", "")
-    _live()
-    sec("🔎 스캐너", "자동 갱신 · 행 더블클릭 → 이 화면 종목 변경")
-    _scan()
-    st.markdown("<div class='dt-disc'>⚠️ 참고용 정보이며 투자 권유가 아닙니다. 단타(초단기 매매)는 손실 위험이 매우 큽니다 — 손절 기준과 포지션 크기를 먼저 정하세요. "
-                "무료 공개 데이터라 출처별로 지연·누락이 있을 수 있으며, 각 구역의 배지(실시간/지연/추정)와 체결 시각을 확인하세요. "
-                "미국 주식 호가·체결 테이프, 한국 틱 단위 체결강도는 무료 출처가 없어 추정치로 대신합니다.</div>", unsafe_allow_html=True)
+    _body()
+    st.caption("VIX·VIX9D·달러인덱스·금리·코스피/코스닥 지수·투자자별 현물 순매수는 「🌡️ 매크로 · 심리」 탭에 있어 여기서는 뺐습니다.")
 
 
 # ---------------------------------------------------------------------------
@@ -1967,17 +1947,17 @@ def render_scorecard():
     scorecard_body()
 
 
-TABS = ["🎯 지금 단타 추천", "📊 단타 성적표", "📡 실시간 데이터"]
+TABS = ["🎯 지금 단타 추천", "📊 단타 성적표"]
 
 
 def render():
     st.markdown(_CSS, unsafe_allow_html=True)
     now = DT.now_kst()
-    st.markdown(f"<div class='dt-head'><h2>⚡ 단타 · 실시간</h2><span class='s'>{now:%m/%d %H:%M} KST · "
+    st.markdown(f"<div class='dt-head'><h2>⚡ 단타</h2><span class='s'>{now:%m/%d %H:%M} KST · "
                 f"미국 {DT.SESSION_KO[DT.us_session()]} · 한국 {DT.SESSION_KO[DT.kr_session()]} · 코인 24시간</span></div>",
                 unsafe_allow_html=True)
     tabs = st.tabs(TABS, key="dt_tab", on_change="rerun")
-    fns = (render_picks, render_scorecard, render_data)
+    fns = (render_picks, render_scorecard)
     for i, tab in enumerate(tabs):
         if getattr(tab, "open", True) is False:       # 선택된 탭만 계산 (숨은 탭은 갱신도 안 함)
             continue

@@ -459,37 +459,40 @@ def page_analyze():
     symbol_search()  # 검색창은 한 줄 전체 폭 (오른쪽이 잘리지 않도록)
     raw = (st.session_state.get("ticker") or "").strip()
     if not raw:
-        st.markdown("<div class='hero'><span class='sym'>무엇을 분석할까요?</span><br>"
-                    "<span class='small'>위 검색창에 티커·한글 종목명·코드를 입력하고 목록에서 선택하세요. 아래는 빠른 선택입니다.</span></div>",
-                    unsafe_allow_html=True)
-        quick = [("NVDA", "엔비디아"), ("AAPL", "애플"), ("TSLA", "테슬라"), ("SMH", "반도체 ETF"), ("QQQ", "나스닥100"), ("SPY", "S&P500"),
-                 ("005930.KS", "삼성전자"), ("000660.KS", "SK하이닉스"), ("BTC-USD", "비트코인"), ("ETH-USD", "이더리움"), ("SOL-USD", "솔라나"),
-                 ("^KS11", "코스피")]
-        cols = st.columns(6)
-        for i, (t, nm) in enumerate(quick):
-            if cols[i % 6].button(f"{nm}\n\n{t}", key=f"q_{t}", width="stretch"):
-                st.session_state["ticker"] = t
-                st.rerun()
-        rec = US.get("recent", []) or []
-        if rec:
-            st.markdown("#### 🕘 최근 본 종목")
-            cols = st.columns(min(6, len(rec)))
-            for i, r in enumerate(rec[:6]):
-                if cols[i].button(f"{(r.get('n') or r['t'])[:14]}\n\n{r['t']}", key=f"rc_{r['t']}", width="stretch"):
-                    st.session_state["ticker"] = r["t"]
+        with st.container(key="an_home"):   # 빠른 선택 화면 (종목을 고르면 아래 CSS 로 바로 숨김)
+            st.markdown("<div class='hero'><span class='sym'>무엇을 분석할까요?</span><br>"
+                        "<span class='small'>위 검색창에 티커·한글 종목명·코드를 입력하고 목록에서 선택하세요. 아래는 빠른 선택입니다.</span></div>",
+                        unsafe_allow_html=True)
+            quick = [("NVDA", "엔비디아"), ("AAPL", "애플"), ("TSLA", "테슬라"), ("SMH", "반도체 ETF"), ("QQQ", "나스닥100"), ("SPY", "S&P500"),
+                     ("005930.KS", "삼성전자"), ("000660.KS", "SK하이닉스"), ("BTC-USD", "비트코인"), ("ETH-USD", "이더리움"), ("SOL-USD", "솔라나"),
+                     ("^KS11", "코스피")]
+            cols = st.columns(6)
+            for i, (t, nm) in enumerate(quick):
+                if cols[i % 6].button(f"{nm}\n\n{t}", key=f"q_{t}", width="stretch"):
+                    st.session_state["ticker"] = t
                     st.rerun()
-        res = DS.load()
-        if res:
-            df = pd.DataFrame(res["rows"])
-            d = df[df["total"].notna()].sort_values("total", ascending=False).head(6)
-            if len(d):
-                st.markdown(f"#### 🔥 지금 바닥권 상위 <span class='small'>(스캔 {res['time'][:16].replace('T', ' ')})</span>", unsafe_allow_html=True)
-                cols = st.columns(6)
-                for i, (_, r) in enumerate(d.iterrows()):
-                    if cols[i].button(f"{(r['name'] or r['ticker'])[:14]}\n\n{r['ticker']} · {r['total']:.0f}점", key=f"qb_{r['ticker']}", width="stretch"):
-                        st.session_state["ticker"] = r["ticker"]
+            rec = US.get("recent", []) or []
+            if rec:
+                st.markdown("#### 🕘 최근 본 종목")
+                cols = st.columns(min(6, len(rec)))
+                for i, r in enumerate(rec[:6]):
+                    if cols[i].button(f"{(r.get('n') or r['t'])[:14]}\n\n{r['t']}", key=f"rc_{r['t']}", width="stretch"):
+                        st.session_state["ticker"] = r["t"]
                         st.rerun()
+            res = DS.load()
+            if res:
+                df = pd.DataFrame(res["rows"])
+                d = df[df["total"].notna()].sort_values("total", ascending=False).head(6)
+                if len(d):
+                    st.markdown(f"#### 🔥 지금 바닥권 상위 <span class='small'>(스캔 {res['time'][:16].replace('T', ' ')})</span>", unsafe_allow_html=True)
+                    cols = st.columns(6)
+                    for i, (_, r) in enumerate(d.iterrows()):
+                        if cols[i].button(f"{(r['name'] or r['ticker'])[:14]}\n\n{r['ticker']} · {r['total']:.0f}점", key=f"qb_{r['ticker']}", width="stretch"):
+                            st.session_state["ticker"] = r["ticker"]
+                            st.rerun()
         return
+    # 빠른 선택에서 종목을 누르면 분석이 끝날 때까지 이전 화면의 버튼들이 화면에 남아 섞여 보이므로 즉시 숨긴다
+    st.markdown("<style>.st-key-an_home{display:none!important}</style>", unsafe_allow_html=True)
     from concurrent.futures import ThreadPoolExecutor
     _tk = K.resolve(raw)
     _pre = ThreadPoolExecutor(max_workers=4)   # 분석하는 동안 실적일·차트 이벤트·기업 정보를 미리 받아 둔다
@@ -538,8 +541,15 @@ def page_analyze():
 
     render_tv_chart(a)
 
-    names = [f"{S.TITLES[k]}" for k in a.weights] + ["🔴 고점 신호", "🎯 매매 플랜", "🧪 시스템 백테스트", "📅 계절성", "📰 뉴스·공시", "🧾 실적·재무"]
-    tabs = st.tabs(names)
+    names = [f"{S.TITLES[k]}" for k in a.weights] + ["🔴 고점 신호", "🎯 매매 플랜", "🧪 시스템 백테스트", "📅 계절성", "📰 뉴스·공시", "🧾 실적·재무",
+                                                     "📡 실시간 시세"]
+    tabs = st.tabs(names, key=f"an_tabs_{a.ticker}", on_change="rerun")
+    if getattr(tabs[-1], "open", False):   # 실시간 시세는 그 탭을 연 동안만 받아서 갱신 (나머지 탭은 기존처럼 모두 그림)
+        with tabs[-1]:
+            try:
+                _view_mod("daytrade").render_live(a.ticker)
+            except Exception as e:  # noqa: BLE001
+                st.warning(f"실시간 시세 오류: {e}")
     for tab, k in zip(tabs, a.weights):
         with tab:
             render_block(a, k)
@@ -1325,18 +1335,23 @@ def auth_gate():
     W.set_user(user)
 
 
+def _view_mod(mod_name: str):
+    """화면 모듈을 불러온다. 사이트에 새 버전을 올리면 파일이 바뀌어도 서버가 옛 모듈을 계속 쓰는 경우가 있어, 파일 시각이 바뀌면 다시 읽는다."""
+    import importlib
+    import os as _os
+    mod = importlib.import_module(f"bottomfinder.views.{mod_name}")
+    _mt = _os.path.getmtime(mod.__file__)
+    if getattr(mod, "__bf_mtime__", None) != _mt:   # 처음(서버당 1번) 또는 파일이 바뀐 뒤
+        mod = importlib.reload(mod)
+        mod.__bf_mtime__ = _mt
+    return mod
+
+
 def _view(mod_name: str, *args):
     """추가 화면 모듈을 불러와 그린다. 모듈이 없거나 오류가 나도 앱 전체가 멈추지 않게."""
     def run():
-        import importlib
         try:
-            mod = importlib.import_module(f"bottomfinder.views.{mod_name}")
-            # 사이트에 새 버전을 올리면 화면 모듈 파일이 바뀌어도 서버가 옛 모듈을 계속 쓰는 경우가 있어, 파일 시각이 바뀌면 다시 읽는다
-            import os as _os
-            _mt = _os.path.getmtime(mod.__file__)
-            if getattr(mod, "__bf_mtime__", None) != _mt:   # 처음(서버당 1번) 또는 파일이 바뀐 뒤
-                mod = importlib.reload(mod)
-                mod.__bf_mtime__ = _mt
+            mod = _view_mod(mod_name)
         except Exception as e:  # noqa: BLE001
             st.error(f"이 화면을 불러오지 못했습니다: {e}")
             return
@@ -1346,8 +1361,8 @@ def _view(mod_name: str, *args):
 
 def page_market_all():
     """매크로 한 곳에서: 레짐·심리 / 금리 확률·증시 자금·경기·청산·상대강도 / 시장 체력."""
-    tabs = st.tabs(["🌡️ 매크로 · 심리", "🏦 금리 · 자금 · 경기", "🌊 시장 체력 · 섹터 순환"], key="macro_tab", on_change="rerun")
-    for tab, fn in zip(tabs, (page_market, _view("pro_indicators"), _view("breadth"))):
+    tabs = st.tabs(["🌡️ 매크로 · 심리", "⏱️ 장중 선물 · 수급", "🏦 금리 · 자금 · 경기", "🌊 시장 체력 · 섹터 순환"], key="macro_tab", on_change="rerun")
+    for tab, fn in zip(tabs, (page_market, lambda: _view_mod("daytrade").render_internals(), _view("pro_indicators"), _view("breadth"))):
         if getattr(tab, "open", True) is False:   # 선택된 탭만 계산해서 빠르게
             continue
         with tab:
@@ -1382,7 +1397,7 @@ st.session_state.setdefault("ticker", "")
 if "goto" in st.session_state:
     st.session_state["page"], st.session_state["ticker"] = st.session_state.pop("goto")
 
-NAV_LABELS = {"🏠 홈": "🏠  홈", "종목 분석": "📈  종목 분석", "⚡ 단타": "⚡  단타 · 실시간", "📡 실시간 뉴스": "📡  실시간 뉴스 · 속보", "⭐ 관심종목": "⭐  관심종목 · 실시간", "📊 성적표": "📊  신호 성적표",
+NAV_LABELS = {"🏠 홈": "🏠  홈", "종목 분석": "📈  종목 분석", "⚡ 단타": "⚡  단타", "📡 실시간 뉴스": "📡  실시간 뉴스 · 속보", "⭐ 관심종목": "⭐  관심종목 · 실시간", "📊 성적표": "📊  신호 성적표",
               "🔔 알림 센터": "🔔  알림 센터", "🏆 시가총액": "🏆  시가총액 · 히트맵", "🚀 모멘텀": "🚀  성장주 매수 타이밍",
               "🔥 바닥권 종목": "🔥  바닥권 종목", "⚖️ 종목 비교": "⚖️  종목 비교",
               "📅 일정": "📅  경제 · 실적 일정", "매크로·심리": "🌐  매크로 · 금리 · 시장 체력", "스마트머니": "🧠  스마트머니", "⚙️ 설정": "⚙️  설정"}
