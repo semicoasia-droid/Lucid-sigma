@@ -1604,13 +1604,13 @@ MAX_COST_R = 0.2                                          # 비용이 손절폭(
 #   hold = 최대 보유(분) — 지나면 남은 물량 정리
 EXIT = {"crypto": {"tgt": 0.7, "sw": 1.5, "hold": 120},    # 코인 1년 실제 1분봉
         "us": {"tgt": 0.3, "sw": 1.0, "hold": 30},         # 미국 60일 (5분봉 근사) · 4분기 모두 수익
-        "kr": {"tgt": 1.0, "sw": 1.5, "hold": 120}}
+        "kr": {"tgt": 1.0, "sw": 1.5, "hold": 120}}        # 한국 1년 실제 1분봉 (한국투자증권) · 4분기 모두 수익
 STOP_MULT = {k: v["sw"] for k, v in EXIT.items()}
 ALLOW_SHORT = False                                       # 숏(공매도) 추천 제외 — 롱(매수)만
 # ✅ 확실 조건 (롱만) — 위 탐색에서 학습·검증 두 구간 모두 수익이고 승률이 가장 높았던 조합
 SURE_RULE = {"crypto": {"text": "거래량 평소의 4배 이상 + 시장 순풍 + VWAP 상승 중", "win": 0.77, "avg_r": 0.063, "n": 74},
              "us": {"text": "거래량 평소의 4배 이상 + 시장 순풍", "win": 0.867, "avg_r": 0.06, "n": 60},
-             "kr": None}
+             "kr": {"text": "거래량 평소의 4배 이상 + 시장 순풍", "win": 0.674, "avg_r": 0.135, "n": 46}}
 
 
 def exit_rule(market: str) -> dict:
@@ -1636,7 +1636,7 @@ def is_sure(market: str, side: str, rvol: float | None, bias: str | None, vw_slo
 
 
 def _kr_sure(rv, bias, vw_slope) -> bool:
-    return False
+    return rv >= 4 and bias == "tail"
 KR_LAST_ENTRY = 1000                                      # 한국: 10:00 이후 신규 단타 신호 없음
 
 STATUS_KO = {"go": "🟢 지금 진입 가능", "wait": "🟡 트리거 대기", "run": "🔵 진행 중 (추격 금지)", "void": "⚪ 무효"}
