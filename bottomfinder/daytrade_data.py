@@ -1602,15 +1602,15 @@ MAX_COST_R = 0.2                                          # 비용이 손절폭(
 #   tgt  = 목표: 셋업 기준폭(R0)의 몇 배에서 전량 익절 (작게 잡아 자주 맞춤)
 #   sw   = 손절: R0 의 몇 배 (넓을수록 덜 털리지만 1번 손실이 큼)
 #   hold = 최대 보유(분) — 지나면 남은 물량 정리
-EXIT = {"crypto": {"tgt": 0.7, "sw": 1.5, "hold": 120},    # 코인 1년 실제 1분봉
+EXIT = {"crypto": {"tgt": 0.3, "sw": 1.5, "hold": 60},     # 코인 1년 실제 1분봉 · 4분기 모두 수익
         "us": {"tgt": 0.3, "sw": 1.0, "hold": 30},         # 미국 60일 (5분봉 근사) · 4분기 모두 수익
-        "kr": {"tgt": 1.0, "sw": 1.5, "hold": 120}}        # 한국 1년 실제 1분봉 (한국투자증권) · 4분기 모두 수익
+        "kr": {"tgt": 1.0, "sw": 1.25, "hold": 120}}       # 한국 1년 실제 1분봉 (한국투자증권) · 4분기 모두 수익
 STOP_MULT = {k: v["sw"] for k, v in EXIT.items()}
 ALLOW_SHORT = False                                       # 숏(공매도) 추천 제외 — 롱(매수)만
 # ✅ 확실 조건 (롱만) — 위 탐색에서 학습·검증 두 구간 모두 수익이고 승률이 가장 높았던 조합
-SURE_RULE = {"crypto": {"text": "거래량 평소의 4배 이상 + 시장 순풍 + VWAP 상승 중", "win": 0.77, "avg_r": 0.063, "n": 74},
-             "us": {"text": "거래량 평소의 4배 이상 + 시장 순풍", "win": 0.867, "avg_r": 0.06, "n": 60},
-             "kr": {"text": "거래량 평소의 4배 이상 + 시장 순풍", "win": 0.674, "avg_r": 0.135, "n": 46}}
+SURE_RULE = {"crypto": {"text": "거래량 평소의 5배 이상 + 시장 순풍 + VWAP 상승 중", "win": 0.882, "avg_r": 0.047, "n": 51},
+             "us": {"text": "거래량 평소의 4배 이상 + 시장 순풍", "win": 0.783, "avg_r": 0.06, "n": 60},
+             "kr": {"text": "거래량 평소의 4배 이상 + 시장 순풍 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내)", "win": 0.707, "avg_r": 0.221, "n": 41}}
 
 
 def exit_rule(market: str) -> dict:
@@ -1622,21 +1622,20 @@ def hold_text(market: str) -> str:
     return f"{h // 60}시간" if h % 60 == 0 else f"{h}분"
 
 
-def is_sure(market: str, side: str, rvol: float | None, bias: str | None, vw_slope: float | None, status: str) -> bool:
+def is_sure(market: str, side: str, rvol: float | None, bias: str | None, vw_slope: float | None, status: str,
+            ext: float | None = None) -> bool:
+    """ext = |현재가 − VWAP| ÷ 5분 ATR (VWAP 에서 얼마나 떨어졌나)."""
     if status not in ("go", "wait") or not SURE_RULE.get(market) or side != "long":
         return False
     rv = rvol or 0
     if market == "crypto":
-        return rv >= 4 and bias == "tail" and (vw_slope or 0) > 0
+        return rv >= 5 and bias == "tail" and (vw_slope or 0) > 0
     if market == "us":
         return rv >= 4 and bias == "tail"
     if market == "kr":
-        return _kr_sure(rv, bias, vw_slope)
+        return rv >= 4 and bias == "tail" and ext is not None and ext <= 1.5
     return False
 
-
-def _kr_sure(rv, bias, vw_slope) -> bool:
-    return rv >= 4 and bias == "tail"
 KR_LAST_ENTRY = 1000                                      # 한국: 10:00 이후 신규 단타 신호 없음
 
 STATUS_KO = {"go": "🟢 지금 진입 가능", "wait": "🟡 트리거 대기", "run": "🔵 진행 중 (추격 금지)", "void": "⚪ 무효"}
@@ -2123,7 +2122,8 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
         best["risk"] = abs(best["entry"] - best["stop"])
         best["risk_pct"] = best["risk"] / best["entry"] * 100
         best["rr"] = abs(best["t1"] - best["entry"]) / best["risk"] if best["risk"] else 0
-        best["sure"] = is_sure(market, best["side"], rvol, bias, vw_slope, best["status"])
+        best["ext"] = abs(price - vw) / atr5 if atr5 else None
+        best["sure"] = is_sure(market, best["side"], rvol, bias, vw_slope, best["status"], best["ext"])
         best["vw_slope"], best["bias"] = vw_slope, bias
         best.update(ticker=ticker, name=name, market=market, price=price, chg=chg, rvol=rvol, vwap=vw, atr5=atr5, hod=hod, lod=lod,
                     value=val, gap=gap, live=live, n_setups=len(out), bar_time=str(reg.index[-1]),

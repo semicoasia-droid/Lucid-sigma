@@ -136,7 +136,7 @@ def stats(trades: list[dict]) -> dict:
     if not n:
         return {"n": 0, "signals": allc, "nofill": (sum(t.get("outcome") == "NOFILL" for t in trades) / allc) if allc else None}
     r = np.array([t["r_multiple"] for t in tr], dtype=float)
-    win = sum(t["outcome"] in ("T1", "T2") or (t["outcome"] == "TIME" and t["r_multiple"] > 0) for t in tr) / n   # 수익으로 끝난 비율
+    win = sum(t["r_multiple"] > 0 for t in tr) / n          # 수수료 빼고 수익으로 끝난 비율
     pos, neg = r[r > 0].sum(), -r[r < 0].sum()
     eq = np.cumsum(r)
     dd = float((np.maximum.accumulate(np.concatenate([[0], eq])) - np.concatenate([[0], eq])).max())
@@ -477,7 +477,7 @@ def _replay_one(args) -> list[dict]:
             trades.append({"date": str(sd), "ts": str(t), "ticker": ticker, "market": market, "setup_key": key, "side": ev["side"],
                            "grade": ev["grade"], "score": ev["score"], "status_at_log": ev["status"], "rr": round(ev["rr"], 2),
                            "risk_pct": round(ev["risk_pct"], 2), "sure": bool(ev.get("sure")), "rvol": ev.get("rvol"),
-                           "bias": ev.get("bias"), "vw_slope": ev.get("vw_slope"), **res})
+                           "bias": ev.get("bias"), "vw_slope": ev.get("vw_slope"), "ext": ev.get("ext"), **res})
     return trades
 
 
