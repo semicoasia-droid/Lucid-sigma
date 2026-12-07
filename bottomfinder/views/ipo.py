@@ -195,15 +195,16 @@ def _coin():
                 f"{esc(', '.join(r['symbols'][:4]) or r['title'][:30])}</a> <span class='small'>({mk})</span></span>"
                 f"<span class='r'>{p or '<span class=small>-</span>'}</span></div>") if r.get("time") else ""
     st.markdown("#### 🆕 업비트 신규 상장")
-    st.markdown(f"<div class='ipo-card'>{''.join(line(r) for r in d['listings'])}</div>", unsafe_allow_html=True)
-    st.caption("오른쪽 % = 원화 마켓 상장 첫날 시가 대비 지금 가격. 공지 제목을 누르면 업비트 공지로 가요.")
+    rows = "".join(line(r) for r in d["listings"])
+    st.markdown(f"<div class='ipo-card'>{rows}</div>" if rows else "<div class='small'>최근 신규 상장이 없어요.</div>", unsafe_allow_html=True)
+    st.caption("오른쪽 % = 원화 마켓 상장 첫날 시가 대비 지금 가격. 이름을 누르면 업비트로 가요."
+               + (" (지금은 업비트 공지를 받을 수 없어 시세 기록으로 찾은 원화 마켓 상장만 보여 드려요)" if d.get("source") == "price" else ""))
     if d.get("warnings"):
-        st.markdown("#### 🚨 거래 유의 종목 지정 (상장 폐지 위험)")
-        st.markdown("<div class='ipo-card'>" + "".join(
-            f"<div class='ipo-row'><span class='d'>{w['time']:%m/%d}</span><span class='n'>{esc(', '.join(w['symbols']) or w['title'][:30])}</span>"
-            f"<span class='r'><a href='{esc(w['url'])}' target='_blank' style='color:#FF8A80'>공지 보기</a></span></div>"
-            for w in d["warnings"] if w.get("time")) + "</div>", unsafe_allow_html=True)
-        st.caption("가지고 있는 코인이 여기 있으면 공지를 꼭 확인하세요. 빗썸은 자동 조회를 막아 두어 업비트만 보여 드려요.")
+        st.markdown(f"#### 🚨 지금 거래 유의 종목 {len(d['warnings'])}개 (상장 폐지 위험)")
+        chips = "".join(f"<a href='{esc(w['url'])}' target='_blank' style='text-decoration:none'><span>{esc(w.get('name') or '')} "
+                        f"<b>{esc(w['symbols'][0])}</b></span></a>" for w in d["warnings"])
+        st.markdown(f"<div class='ipo-br'>{chips}</div>", unsafe_allow_html=True)
+        st.caption("가지고 있는 코인이 여기 있으면 업비트 공지를 꼭 확인하세요. 빗썸은 자동 조회를 막아 두어 업비트만 보여 드려요.")
 
 
 def render():

@@ -394,36 +394,68 @@ def _since_listing(sym: str) -> dict | None:
         return None
 
 
+def _derived_listings(days: int = 70) -> list[dict]:
+    """공지 서버(api-manager)가 해외 서버를 막을 때: 시세 API 만으로 '최근 원화 마켓 신규 상장'을 찾는다.
+    52주 최고·최저일이 모두 최근이면 후보 → 일봉 첫날이 최근인 것만 신규 상장으로 본다."""
+    t = requests.get("https://api.upbit.com/v1/ticker/all?quote_currencies=KRW", headers=UA, timeout=8).json()
+    names = {x["market"]: x.get("korean_name") for x in requests.get("https://api.upbit.com/v1/market/all", headers=UA, timeout=8).json()}
+    cut = (datetime.now(KST).date() - timedelta(days=days)).isoformat()
+    cands = [x["market"] for x in t if (x.get("highest_52_week_date") or "") >= cut and (x.get("lowest_52_week_date") or "") >= cut]
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        perf = list(ex.map(lambda m: _since_listing(m.split("-")[1]), cands))
+    out = []
+    for m, v in zip(cands, perf):
+        if not v or v["first_day"] < cut or v["days"] >= 200:
+            continue
+        sym = m.split("-")[1]
+        out.append({"id": m, "title": f"{names.get(m) or sym}({sym}) 원화 마켓 상장", "symbols": [sym], "krw": True,
+                    "time": datetime.fromisoformat(v["first_day"]).replace(hour=9, tzinfo=KST), "perf": {sym: v},
+                    "url": f"https://upbit.com/exchange?code=CRIX.UPBIT.{m}", "derived": True})
+    return sorted(out, key=lambda r: r["time"], reverse=True)
+
+
+def _warnings_now() -> list[dict]:
+    """지금 '거래 유의 종목'으로 지정돼 있는 원화 마켓 코인 (시세 API 의 market_event.warning)."""
+    m = requests.get("https://api.upbit.com/v1/market/all?is_details=true", headers=UA, timeout=8).json()
+    return [{"id": x["market"], "symbols": [x["market"].split("-")[1]], "title": f"{x.get('korean_name')} 거래 유의 종목",
+             "time": None, "name": x.get("korean_name"), "url": f"https://upbit.com/exchange?code=CRIX.UPBIT.{x['market']}"}
+            for x in m if x["market"].startswith("KRW-") and (x.get("market_event") or {}).get("warning")]
+
+
 def coin_listings(n: int = 20) -> dict:
-    """업비트 '신규 거래지원'·'원화 마켓 추가' 공지 + '거래 유의 종목' 공지. 원화 마켓 상장분은 상장 후 성적까지. 10분 캐시."""
+    """업비트 신규 상장 + 거래 유의 종목. 공지('신규 거래지원')를 먼저 쓰고, 공지 서버가 막히면 시세 API 로 찾는다.
+    원화 마켓 상장분은 상장 후 성적까지. 10분 캐시."""
     def load():
-        lst, warn = [], []
-        for x in _upbit_notices():
-            t = x.get("title") or ""
-            syms = re.findall(r"\(([A-Z0-9]{2,12})\)", t)
-            try:
-                ts = datetime.fromisoformat(x.get("first_listed_at") or x.get("listed_at"))
-            except Exception:  # noqa: BLE001
-                ts = None
-            row = {"id": x.get("id"), "title": t, "symbols": syms, "time": ts,
-                   "url": f"https://upbit.com/service_center/notice?id={x.get('id')}"}
-            if "신규 거래지원" in t or "디지털 자산 추가" in t:
-                row["krw"] = "KRW" in t
-                lst.append(row)
-            elif "유의 종목 지정" in t and "해제" not in t:
-                warn.append(row)
-        lst = lst[:n]
-        krw = [(i, s_) for i, r_ in enumerate(lst) if r_["krw"] for s_ in r_["symbols"][:4]]
-        with ThreadPoolExecutor(max_workers=6) as ex:
-            res = list(ex.map(lambda p: _since_listing(p[1]), krw))
-        for (i, s_), v in zip(krw, res):
-            if v:
-                lst[i].setdefault("perf", {})[s_] = v
+        lst, src = [], "notice"
+        try:
+            for x in _upbit_notices():
+                t = x.get("title") or ""
+                if "신규 거래지원" not in t and "디지털 자산 추가" not in t:
+                    continue
+                try:
+                    ts = datetime.fromisoformat(x.get("first_listed_at") or x.get("listed_at"))
+                except Exception:  # noqa: BLE001
+                    ts = None
+                lst.append({"id": x.get("id"), "title": t, "symbols": re.findall(r"\(([A-Z0-9]{2,12})\)", t), "time": ts,
+                            "krw": "KRW" in t, "url": f"https://upbit.com/service_center/notice?id={x.get('id')}"})
+            lst = lst[:n]
+            krw = [(i, s_) for i, r_ in enumerate(lst) if r_["krw"] for s_ in r_["symbols"][:4]]
+            with ThreadPoolExecutor(max_workers=6) as ex:
+                res = list(ex.map(lambda p: _since_listing(p[1]), krw))
+            for (i, s_), v in zip(krw, res):
+                if v:
+                    lst[i].setdefault("perf", {})[s_] = v
+        except Exception:  # noqa: BLE001
+            lst, src = _derived_listings()[:n], "price"
+        try:
+            warn = _warnings_now()
+        except Exception:  # noqa: BLE001
+            warn = []
         perf = [v for r_ in lst for v in (r_.get("perf") or {}).values() if v["days"] >= 3]
         summ = None
         if perf:
             summ = {"n": len(perf), "up_open": sum(1 for v in perf if v["vs_open"] > 0) / len(perf),
                     "avg_open": sum(v["vs_open"] for v in perf) / len(perf),
                     "avg_high1": sum(v["vs_high1"] for v in perf) / len(perf)}
-        return {"listings": lst, "warnings": warn[:10], "summary": summ}
+        return {"listings": lst, "warnings": warn, "summary": summ, "source": src}
     return _ttl("coin_list", 600, load)
