@@ -12,6 +12,7 @@ from .. import momentum as MO
 from .. import signals as SG
 from .. import sizer as SZ
 from .. import ui as UI
+from .. import userstore as US
 from .. import watchlist as W
 from ..common import UP, DOWN, fmt_px
 
@@ -63,6 +64,36 @@ def _sessions() -> list[tuple[str, str]]:
     """(이름, 상태) — 상태: open · pre(개장 전) · post(장 마감) · holiday(주말·공휴일만). 미국은 뉴욕 시각·서머타임 반영."""
     from .. import market_hours as MH
     return [("🇰🇷 한국 정규장", MH.state_kst("kr")), ("🇺🇸 미국 정규장", MH.state_kst("us")), ("₿ 코인 24시간", "open")]
+
+
+_IPO_POOL = ThreadPoolExecutor(max_workers=1)
+
+
+def _ipo_today():
+    """④ 공모주 — 오늘 청약 중이거나 내일 시작하는 한국 공모주가 있을 때만 보인다 (불러오기가 늦으면 이번엔 건너뜀)."""
+    try:
+        from .. import ipo_data as I
+        rows = _IPO_POOL.submit(I.kr_schedule).result(timeout=4)
+    except Exception:  # noqa: BLE001
+        return
+    mine = US.setting("ipo_brokers", []) or []
+    hot = [r for r in rows if r["status"][0] == 0 or r["status"][1] == "내일 청약"]
+    if not hot:
+        return
+    st.markdown("<div class='td-h'><span class='no'>4</span>공모주 청약 <span class='sub'>계좌만 있으면 소액으로 넣을 수 있어요</span></div>",
+                unsafe_allow_html=True)
+    body = ""
+    for r in hot[:6]:
+        v = r["verdict"]
+        col = {"good": "#00E676", "bad": "#FF8A80", "soso": "#FFB74D"}.get(v["key"], "#8B90A0")
+        brs = [b for b in r["brokers"] if b in mine] or r["brokers"]
+        body += (f"<div class='td-chk'><span class='n'>{html.escape(r['name'])} <span style='color:#8B90A0;font-weight:600'>"
+                 f"· {html.escape(r['status'][1])} · {html.escape(', '.join(brs[:2]))}</span></span>"
+                 f"<span style='color:{col}'>{html.escape(v['label'])}</span></div>")
+    st.markdown(f"<div class='hm-card td-tab'>{body}</div>", unsafe_allow_html=True)
+    if st.button("🎟️ 공모주 자세히 보기", key="td_ipo", width="stretch"):
+        _go("📅 일정")
+        st.rerun(scope="app")
 
 
 @st.fragment(run_every=30)
@@ -245,6 +276,7 @@ def _today(lights: dict):
         if wait:
             body += f"<div class='td-chk'><span class='n' style='color:#8B90A0'>{wait}종목</span><span style='color:#8B90A0'>⏳ 점수 계산 중</span></div>"
         st.markdown(f"<div class='hm-card td-tab'>{body}</div>", unsafe_allow_html=True)
+    _ipo_today()
     c1, c2 = st.columns(2)
     if c1.button("📊 이 신호들이 실제로 맞았는지 보기", key="td_score", width="stretch"):
         _go("📊 성적표")

@@ -194,6 +194,45 @@ def _p(x) -> str:
     return f"{x:,.0f}" if abs(x) >= 1000 else f"{x:,.2f}" if abs(x) >= 1 else f"{x:,.6f}"
 
 
+def _ipo_alerts(settings: dict, fire) -> None:
+    """한국 공모주: 청약 첫날 · 마감날 · 상장날 (내 증권사 기준, 고르지 않았으면 전부). 미국 IPO · 업비트 신규 상장은 켠 사람만."""
+    from datetime import timedelta
+    from . import ipo_data as I
+    today = datetime.now(I.KST).date()
+    if settings.get("ipo_alerts", True):
+        mine = settings.get("ipo_brokers") or []
+        only_good = settings.get("ipo_only_good", False)
+        for r in I.kr_schedule():
+            if mine and not any(b in mine for b in r["brokers"]):
+                continue
+            v = r["verdict"]
+            if only_good and v["key"] != "good":
+                continue
+            brs = ", ".join([b for b in r["brokers"] if b in mine] or r["brokers"])
+            px = (f"{r['price']:,.0f}원" if r.get("price") else
+                  f"{r['band'][0]:,.0f}~{r['band'][-1]:,.0f}원" if r.get("band") else "-")
+            base = (f"{v['label']} · 공모가 {px} · 기관 {r.get('inst_comp') or '발표 전'}\n증권사: {brs}"
+                    + (f"\n최소 증거금(10주) {r['min_cash']:,.0f}원" if r.get("min_cash") else ""))
+            if today == r["start"]:
+                fire(f"ipo|start|{r['no']}", r["name"], "🎟️ 공모주 청약 시작",
+                     f"오늘~{r['end']:%m/%d} 청약 (보통 10:00~16:00)\n{base}", 24 * 7)
+            if today == r["end"] and r["end"] != r["start"]:
+                fire(f"ipo|end|{r['no']}", r["name"], "⏰ 오늘 청약 마감", f"오늘 16:00 마감\n{base}", 24 * 7)
+            if r.get("listing") and today == r["listing"]:
+                fire(f"ipo|list|{r['no']}", r["name"], "🔔 오늘 상장",
+                     f"오늘 09:00 상장 · 공모가 {px}\n과거 기록상 시초가에 판 경우가 첫날 종가까지 들고 있던 경우보다 대부분 나았어요", 24 * 7)
+    if settings.get("us_ipo_alerts", False):
+        for r in I.us_calendar():
+            if r["date"] in (today, today + timedelta(days=1)) and not r["spac"]:
+                fire(f"usipo|{r['ticker']}|{r['date']}", f"{r['name']} ({r['ticker']})", "🇺🇸 미국 IPO",
+                     f"{r['date']:%m/%d} 상장 예정 · ${r.get('price') or '-'} · {r.get('amount') or ''}\n상장 첫날부터 해외주식 계좌로 매매 가능", 24 * 7)
+    if settings.get("coin_listing_alerts", False):
+        for r in I.coin_listings()["listings"]:
+            if r.get("time") and (datetime.now(I.KST) - r["time"]).total_seconds() < 6 * 3600:
+                fire(f"coinlist|{r['id']}", ", ".join(r["symbols"][:4]) or "업비트", "₿ 업비트 신규 상장",
+                     f"{r['title']}\n⚠️ 최근 신규 상장 코인은 대부분 첫날 고점 아래로 떨어졌어요 — 추격 매수 조심\n{r['url']}", 24 * 7)
+
+
 def run_for_current_user(user: dict | None = None, send: bool = True, log=print, price_alerts: bool = True) -> list[dict]:
     """현재 사용자의 관심종목·포트폴리오·규칙을 계산해 새 알림만 보낸다. 반환 = 이번에 울린 알림 목록."""
     from . import portfolio as P
@@ -286,6 +325,11 @@ def run_for_current_user(user: dict | None = None, send: bool = True, log=print,
                          + (f" · 예상 EPS {ne['eps_est']:.2f}" if ne.get("eps_est") is not None else ""), 24 * 5)
         except Exception:
             pass
+    # 5) 공모주 · 신규 상장
+    try:
+        _ipo_alerts(settings, fire)
+    except Exception as e:  # noqa: BLE001
+        log(f"  공모주 알림 실패 {e}")
     # 오래된 상태 정리 · 저장
     state = {k: v for k, v in state.items() if now - v < 30 * 86400}
     US.put("alert_state", state)

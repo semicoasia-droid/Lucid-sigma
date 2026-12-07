@@ -296,7 +296,17 @@ def _reset_month():
 
 
 def render():
-    """📅 일정 화면."""
+    """📅 일정 화면: 경제·실적 일정 + 🎟️ 공모주·신규상장 탭."""
+    from . import ipo as V_IPO
+    st.markdown("## 📅 일정 · 공모주")
+    t1, t2 = st.tabs(["📅 경제 · 실적 일정", "🎟️ 공모주 · 신규상장"])
+    with t2:
+        V_IPO.render()
+    with t1:
+        _render_econ()
+
+
+def _render_econ():
     st.markdown(CSS, unsafe_allow_html=True)
     today = dt.date.today()
     if "cal_ym" not in st.session_state:
