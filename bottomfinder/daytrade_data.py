@@ -1609,7 +1609,8 @@ EXIT = {"crypto": {"tgt": 2.0, "sw": 1.25, "hold": 30},     # 코인 1년 실제
 STOP_MULT = {k: v["sw"] for k, v in EXIT.items()}
 # ✅ 확실 추천 전용 청산 — '작게 먹고 넓게 버티기' (승률 우선). 1년 실제 1분봉에서 앞 2/3·뒤 1/3·4분기 모두 확인.
 SURE_EXIT = {"us": {"tgt": 0.5, "sw": 2.0, "hold": 390},        # 미국: 장 마감까지
-             "crypto": {"tgt": 1.0, "sw": 2.0, "hold": 480}}    # 코인: 최대 8시간
+             "crypto": {"tgt": 1.0, "sw": 2.0, "hold": 480},    # 코인: 최대 8시간
+             "kr": {"tgt": 0.5, "sw": 2.0, "hold": 390}}        # 한국: 장 마감까지
 ALLOW_SHORT = False                                       # 숏(공매도) 추천 제외 — 롱(매수)만
 MIN_NET_RR = 1.0                                          # 수수료 뺀 손익비 최소값
 # ✅ 확실 조건 (롱만)
@@ -1617,8 +1618,8 @@ SURE_RULE = {"crypto": {"text": "거래량 평소의 3배 이상 + 시장 순풍
                         "win": 0.762, "avg_r": 0.101, "n": 147},
              "us": {"text": "거래량 평소의 5배 이상 + 시장 순풍 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내) + 뉴욕 오전 10:30 전 · 목표는 작게(손절폭의 1/4) · 장 마감까지 보유",
                     "win": 0.89, "avg_r": 0.09, "n": 73},
-             "kr": {"text": "거래량 평소의 4배 이상 + 시장 순풍 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내) + 과거 ✅ 신호에서 손해 본 종목 제외",
-                    "win": 0.605, "avg_r": 0.261, "n": 38}}
+             "kr": {"text": "당일 고가 돌파 셋업 + 거래량 평소의 2배 이상 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내) · 목표는 작게(손절폭의 1/4) · 장 마감까지 보유",
+                    "win": 0.818, "avg_r": 0.06, "n": 44}}
 
 
 def exit_rule(market: str) -> dict:
@@ -1627,14 +1628,14 @@ def exit_rule(market: str) -> dict:
 
 def hold_short(market: str, hold: int | None = None) -> str:
     h = int(hold or exit_rule(market)["hold"])
-    if market == "us" and h >= 390:
+    if market in ("us", "kr") and h >= 390:
         return "장 마감까지"
     return f"{h // 60}시간" if h % 60 == 0 else f"{h}분"
 
 
 def hold_text(market: str, hold: int | None = None) -> str:
     h = int(hold or exit_rule(market)["hold"])
-    if market == "us" and h >= 390:
+    if market in ("us", "kr") and h >= 390:
         return "장 마감 때"
     return (f"진입 후 {h // 60}시간이 지나면" if h % 60 == 0 else f"진입 후 {h}분이 지나면")
 
@@ -1653,7 +1654,7 @@ def is_sure(market: str, side: str, rvol: float | None, bias: str | None, vw_slo
     if market == "us":
         return rv >= 5 and bias == "tail" and ext is not None and ext <= 1.5 and hm is not None and hm < 1030
     if market == "kr":
-        return rv >= 4 and bias == "tail" and ext is not None and ext <= 1.5
+        return rv >= 2 and setup_key(setup) == "당일 고가(HOD) 돌파" and ext is not None and ext <= 1.5
     return False
 
 
