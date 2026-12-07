@@ -2190,7 +2190,7 @@ def _why_now(p: dict, price: float, rvol: float | None, market: str) -> str:
     return "조건 미달 — 참고만"
 
 
-def _candidates(market: str, n: int = 22) -> tuple[list[dict], dict]:
+def _candidates(market: str, n: int = 40) -> tuple[list[dict], dict]:
     """스캐너 → 평가 후보 [{ticker, name, price(실시간 가능), value}], 메타."""
     out: list[dict] = []
     if market == "kr":
@@ -2203,9 +2203,9 @@ def _candidates(market: str, n: int = 22) -> tuple[list[dict], dict]:
         df = df[(~df["etf"]) & df["chg"].notna() & df["value"].notna()]
         df = df[~df["name"].astype(str).str.contains(r"우$|우B$|우\(|스팩|ETN", regex=True)]
         df = df[(df["chg"] > -3) & (df["chg"] < 27)]                 # 상한가 근처(≥27%)는 매수 불가에 가까움
-        top_val = df.sort_values("value", ascending=False).head(14)
-        top_chg = df[df["value"] >= 3e9].sort_values("chg", ascending=False).head(8)
-        top_surge = df[df["value"] >= 3e9].sort_values("vol_rate", ascending=False).head(4)
+        top_val = df.sort_values("value", ascending=False).head(24)
+        top_chg = df[df["value"] >= 3e9].sort_values("chg", ascending=False).head(14)
+        top_surge = df[df["value"] >= 3e9].sort_values("vol_rate", ascending=False).head(8)
         sel = pd.concat([top_val, top_chg, top_surge]).drop_duplicates("ticker").head(n)
         out = [{"ticker": x.ticker, "name": x.name, "price": x.price, "value": x.value, "chg": x.chg} for x in sel.itertuples()]
         return out, {"n_scanned": len(df), "source": "네이버 순위 (거래대금·상승률·거래량 급증, 코스피+코스닥)"}
@@ -2222,10 +2222,10 @@ def _candidates(market: str, n: int = 22) -> tuple[list[dict], dict]:
             df = df.assign(_m=df["ext_chg"].abs())
             sel = df.sort_values("_m", ascending=False).head(n)
         else:
-            a = df.sort_values("rvol", ascending=False).head(10)
-            g = df.sort_values("chg", ascending=False).head(7)
-            dv = df.sort_values("dollar_vol", ascending=False).head(5)
-            lo = df.sort_values("chg").head(3)
+            a = df.sort_values("rvol", ascending=False).head(18)
+            g = df.sort_values("chg", ascending=False).head(12)
+            dv = df.sort_values("dollar_vol", ascending=False).head(8)
+            lo = df.sort_values("chg").head(5)
             sel = pd.concat([a, g, dv, lo]).drop_duplicates("ticker").head(n)
         dl = df["delay_min"].dropna()
         out = [{"ticker": x.ticker, "name": x.name, "price": None, "value": None, "chg": x.chg} for x in sel.itertuples()]
@@ -2235,16 +2235,16 @@ def _candidates(market: str, n: int = 22) -> tuple[list[dict], dict]:
     if df is None or df.empty:
         return [], {"n_scanned": 0}
     df = df[df["value"].fillna(0) >= 3e7] if df["source"].iloc[0] == "바이낸스" else df
-    v = df.sort_values("value", ascending=False).head(12)
-    m = df.assign(_a=df["chg"].abs()).sort_values("_a", ascending=False).head(8)
-    sel = pd.concat([v, m]).drop_duplicates("ticker").head(min(n, 18))
+    v = df.sort_values("value", ascending=False).head(20)
+    m = df.assign(_a=df["chg"].abs()).sort_values("_a", ascending=False).head(14)
+    sel = pd.concat([v, m]).drop_duplicates("ticker").head(min(n, 30))
     out = [{"ticker": x.ticker, "name": x.name, "price": None, "value": None, "chg": x.chg} for x in sel.itertuples()]
     return out, {"n_scanned": len(df), "source": "바이낸스 24h 거래대금·등락 상위"}
 
 
 @_safe(dict)
 @D.ttl_cache(12)
-def day_picks(market: str = "kr", n: int = 22) -> dict:
+def day_picks(market: str = "kr", n: int = 40) -> dict:
     """🎯 지금 단타 추천. {"picks": [평가 결과 — 유효(무효 아님) 먼저 점수순], "void": [무효], "skipped": {사유: 개수},
     "window": trade_window, "mf": market_filter, "n_scanned", "n_eval", "delay_note", "delayed": bool, "ms", "asof"}"""
     t0 = time.perf_counter()
@@ -2257,7 +2257,7 @@ def day_picks(market: str = "kr", n: int = 22) -> dict:
         jobs[f"d|{t}"] = (daily, t)
         jobs[f"h|{t}"] = (volume_history, t)
     jobs["mf"] = (market_filter, market)
-    r, _ = gather(jobs, 9) if jobs else ({}, {})
+    r, _ = gather(jobs, 12) if jobs else ({}, {})
     mf = r.get("mf") or {}
     res, skipped, lags = [], {}, []
     for c in cands:
