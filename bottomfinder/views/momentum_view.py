@@ -151,7 +151,7 @@ def _poll(m: str):
 def render(is_admin: bool = True):
     st.markdown("## 🚀 성장주 모멘텀 — 지금 살 만한 성장주")
     st.caption("매출이 늘고 있는 성장주 중에서 **성장·품질 / 추세 강도 / 매수 타이밍** 세 점수가 모두 좋은 종목을 찾습니다. "
-               "신고가를 막 뚫은 과열 종목보다, 상승 추세 안에서 **EMA20·EMA50 까지 숨 고르기(눌림)** 한 자리를 더 높게 칩니다.")
+               "이미 많이 오른 종목보다, 오르는 중에 **잠깐 쉬어 가는(눌림) 자리**를 더 높게 칩니다.")
     label = st.segmented_control("시장", list(MKTS), default="한국", key="mo2_mk") or "한국"
     m = MKTS[label]
     res = _ensure(m, label, is_admin)

@@ -86,10 +86,19 @@ def rule_html(kind: str, market: str) -> str:
     b = BEFORE.get((kind, market))
     mk = "🇰🇷 한국" if market == "kr" else "🇺🇸 미국"
     before = f" (조건 없이: 승률 {b[0] * 100:.0f}% · {b[1]:+.2f}R)" if b else ""
-    return (f"<div style='font-size:12.5px;line-height:1.55;margin:2px 0 6px'><b>{mk} · {KIND_KO[kind]}</b> — {r['text']}<br>"
-            f"과거 10년 {r['n']}회 · <b>승률 {r['win'] * 100:.0f}%</b> · 1회 평균 <b>{r['avg_r']:+.2f}R</b> · {r['years']}{before}<br>"
-            f"<span style='opacity:.75'>매매 규칙: 다음 날 시가 매수 · 손절 = 종가 − ATR×{r['k']:g} · 목표 = 손절폭의 {r['m']:g}배 · "
-            f"최대 {r['hold']}거래일 보유</span></div>")
+    return (f"<div style='font-size:13px;line-height:1.6;margin:2px 0 8px'><b>{mk} · {KIND_KO[kind]}</b> · "
+            f"과거 10년 승률 <b>{r['win'] * 100:.0f}%</b> <span style='opacity:.75'>({r['n']}회 · {r['years']})</span>"
+            f"<details style='font-size:12px;opacity:.8;margin-top:2px'><summary style='cursor:pointer'>조건 · 사고파는 법</summary>"
+            f"조건: {r['text']}<br>사는 법: 신호 다음 날 장 시작에 사고, 손절가나 목표가(손절폭의 {r['m']:g}배)에 닿으면 팔기 · "
+            f"최대 {r['hold']}거래일 보유<br>1회 평균 {r['avg_r']:+.2f}R{before}</details></div>")
+
+
+def _short(name) -> str:
+    try:
+        from .ui import short_name
+        return short_name(name, 20)
+    except Exception:  # noqa: BLE001
+        return str(name or "")[:18]
 
 
 def rows_html(rows: list[dict], kind: str, limit: int = 8) -> str:
@@ -105,7 +114,7 @@ def rows_html(rows: list[dict], kind: str, limit: int = 8) -> str:
         px, st_, tg = r.get("price"), r.get("edge_stop"), r.get("edge_target")
         dn = f"{(st_ / px - 1) * 100:+.1f}%" if px and st_ else ""
         up = f"{(tg / px - 1) * 100:+.1f}%" if px and tg else ""
-        out += (f"<div class='eg-row'><span class='n'>✅ {str(r.get('name') or r['ticker'])[:18]}</span>"
+        out += (f"<div class='eg-row'><span class='n'>✅ {_short(r.get('name') or r['ticker'])}</span>"
                 f"<span class='r'>{r['ticker']} · {_fmt(px)} → 손절 {_fmt(st_)} ({dn}) · 목표 {_fmt(tg)} ({up}) · "
                 f"{int(r['edge_hold']) if r.get('edge_hold') else ''}일 보유</span></div>")
     return out

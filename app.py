@@ -477,7 +477,8 @@ def page_analyze():
                 st.markdown("#### 🕘 최근 본 종목")
                 cols = st.columns(min(6, len(rec)))
                 for i, r in enumerate(rec[:6]):
-                    if cols[i].button(f"{(r.get('n') or r['t'])[:14]}\n\n{r['t']}", key=f"rc_{r['t']}", width="stretch"):
+                    _n = r.get('n') if r.get('n') and r.get('n') != r['t'] else r['t'].replace('-USD', '')
+                    if cols[i].button(f"{UI.short_name(_n, 14)}\n\n{r['t']}", key=f"rc_{r['t']}", width="stretch"):
                         st.session_state["ticker"] = r["t"]
                         st.rerun()
             res = DS.load()
@@ -488,7 +489,9 @@ def page_analyze():
                     st.markdown(f"#### 🔥 지금 바닥권 상위 <span class='small'>(스캔 {res['time'][:16].replace('T', ' ')})</span>", unsafe_allow_html=True)
                     cols = st.columns(6)
                     for i, (_, r) in enumerate(d.iterrows()):
-                        if cols[i].button(f"{(r['name'] or r['ticker'])[:14]}\n\n{r['ticker']} · {r['total']:.0f}점", key=f"qb_{r['ticker']}", width="stretch"):
+                        lab = (f"{UI.short_name(r['name'], 14)}\n\n{r['ticker']} · {r['total']:.0f}점" if r['name'] and r['name'] != r['ticker']
+                               else f"{r['ticker'].replace('-USD', '')}\n\n바닥 {r['total']:.0f}점")
+                        if cols[i].button(lab, key=f"qb_{r['ticker']}", width="stretch"):
                             st.session_state["ticker"] = r["ticker"]
                             st.rerun()
         return
@@ -843,8 +846,8 @@ def _scan_running() -> bool:
 
 def page_bottoms():
     st.markdown("## 🔥 바닥권 종목")
-    st.caption("S&P500 · 나스닥100 · 주요 ETF · 코스피200 · 코스닥150 · 코인20 — 약 900종목을 차트로 1차 선별한 뒤, "
-               "상위 후보를 밸류·리비전·심리·수급·온체인·매크로까지 종합 분석합니다.")
+    st.caption("한국·미국 주요 종목과 코인 약 900개 중에서 **많이 떨어져 바닥에 가까운 종목**을 찾습니다. "
+               "점수가 높을수록 바닥에 가깝다는 뜻이에요 (차트·가치·심리·수급을 함께 봄).")
     res = DS.load()
     c1, c2, c3 = st.columns([1.3, 1, 3])
     n2 = c2.selectbox("정밀 분석 개수", [30, 40, 60, 80], index=1, label_visibility="collapsed")
@@ -865,14 +868,14 @@ def page_bottoms():
         st.toast("결과가 30분 넘게 지나 바닥권 스캔을 자동으로 다시 시작했습니다 (약 1~2분).")
         st.rerun()
     if res:
-        c3.markdown(f"<div class='small' style='padding-top:10px'>마지막 스캔 {res['time'].replace('T', ' ')} · {res['n_screened']}종목 · "
-                    f"{res['elapsed']}초 · 매크로 {res['regime']} ×{res['multiplier']:.2f}</div>", unsafe_allow_html=True)
+        c3.markdown(f"<div class='small' style='padding-top:10px'>마지막 계산 {res['time'].replace('T', ' ')[5:16]} · {res['n_screened']}종목</div>",
+                    unsafe_allow_html=True)
 
     @st.fragment(run_every=3)
     def prog():
         p = DS.progress()
         if _scan_running():
-            st.progress(min(1.0, p["done"] / max(p["total"], 1)), text=f"⏳ {p['stage']} {p['done']}/{p['total']} {p.get('msg', '')}")
+            st.progress(min(1.0, p["done"] / max(p["total"], 1)), text="⏳ 바닥권 종목을 새로 계산하는 중… (끝나면 자동으로 바뀝니다)")
         elif p and p.get("stage") == "완료" and st.session_state.get("_scan_seen") != p["time"]:
             fresh = DS.load()
             if fresh and (not res or fresh["time"] != res["time"]):
@@ -1164,16 +1167,18 @@ def page_live():
 # ---------------------------------------------------------------------------
 
 def page_market():
-    st.markdown("## 🌡️ 매크로 레짐 · 시장 심리")
+    st.markdown("## 🌡️ 시장 분위기 · 심리")
     with st.spinner("FRED·CNN·CBOE·네이버 지표 수집 중…"):
         reg = cached_regime()
         us, kr = cached_us_sent(), cached_kr_sent()
         cfg = D.crypto_fear_greed()
-    st.markdown(f"### 매크로 레짐: <span class='badge' style='color:{reg.color};border-color:{reg.color}'>{reg.label} · 바닥 점수 ×{reg.multiplier:.2f}</span>",
+    mood = ("돈이 풀리는 쪽 — 바닥 매수에 유리한 환경" if reg.multiplier > 1.01 else
+            "돈이 마르는 쪽 — 매수는 조심, 금액을 줄이세요" if reg.multiplier < 0.99 else "특별히 좋지도 나쁘지도 않음")
+    st.markdown(f"### 시장 분위기: <span class='badge' style='color:{reg.color};border-color:{reg.color}'>{reg.label}</span>",
                 unsafe_allow_html=True)
-    for r_ in reg.reasons:
-        st.markdown(f"- {r_}")
-    g1, g2, g3 = st.columns(3)
+    st.markdown(f"<div class='small' style='margin:-4px 0 6px'>{mood} · " + " / ".join(reg.reasons[:3]) + "</div>", unsafe_allow_html=True)
+    _mx = st.expander("📈 자세한 지표 — 유동성 · 신용 · 금리차 (전문가용)")
+    g1, g2, g3 = _mx.columns(3)
     if reg.net_liq is not None:
         with g1:
             lw_line(reg.net_liq.iloc[-520:], f"연준 순유동성 ($B) · 13주 {(reg.liq_chg_13w or 0) * 100:+.1f}%",
@@ -1186,7 +1191,7 @@ def page_market():
         with g3:
             lw_line(reg.curve.iloc[-2600:], "장단기 금리차 10Y-2Y", [(0, "#FF1744")], color="#26A69A",
                     key="mk_curve", default_range="5Y", name="10Y-2Y")
-    st.caption("순유동성 = 연준 총자산(WALCL) − 재무부 TGA − 역레포(RRP). 유동성 감소·신용스프레드 급등 시 바닥 점수에 페널티, 개선 시 가산.")
+    _mx.caption(f"순유동성 = 연준 총자산(WALCL) − 재무부 TGA − 역레포(RRP). 유동성 감소·신용스프레드 급등 시 바닥 점수에 페널티, 개선 시 가산 (지금 ×{reg.multiplier:.2f}).")
 
     asia = {m: cached_asia_sent(m) for m in ("jp", "cn", "hk")}
     st.markdown("<div class='small'>시장별 공포 점수 — 높을수록 공포가 크고(=역발상 바닥 쪽) 낮을수록 낙관</div>", unsafe_allow_html=True)
@@ -1203,7 +1208,7 @@ def page_market():
         c4.plotly_chart(gauge(100 - cfg.iloc[-1], f"크립토 공포 (원지수 {cfg.iloc[-1]:.0f})"), width="stretch")
     caps = us.extra.get("capitulation", [])
     if caps:
-        st.error("🚨 파생시장 항복 신호: " + " · ".join(caps))
+        st.error("🚨 공포가 갑자기 커졌어요 — 과거엔 바닥 근처에서 자주 나온 신호입니다. (" + " · ".join(caps) + ")")
     t2, t1, t3, t4, t5 = st.tabs(["🇰🇷 한국", "🇺🇸 미국", "일본", "중국", "홍콩"])
     for tab, m in zip((t3, t4, t5), ("jp", "cn", "hk")):
         with tab:

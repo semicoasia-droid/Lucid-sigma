@@ -312,7 +312,7 @@ def summary(data: dict):
     if not cl.empty and "value" in cl:
         recent = cl[cl["filed"] >= cl["filed"].max() - pd.Timedelta(days=3)] if "filed" in cl else cl
         r = recent.sort_values("value", ascending=False).iloc[0]
-        us_ins = (f"<div class='row'><span class='n'>{esc(r.get('ticker'))} · {esc(r.get('company'))}</span>"
+        us_ins = (f"<div class='row'><span class='n'>{esc(r.get('ticker'))} · {esc(UI.short_name(r.get('company'), 24))}</span>"
                   f"<span class='a' style='color:{UP}'>{usd(r.get('value'))}</span></div>"
                   f"<div class='sm-ins'>내부자 {int(r.get('n_insiders') or 0)}명 동시 매수 · 지분 {esc(r.get('own_chg'))} · "
                   f"공시 {pd.Timestamp(r.get('filed')).strftime('%m/%d %H:%M') if _ok(r.get('filed')) and pd.notna(r.get('filed')) else '-'}</div>")
@@ -320,13 +320,13 @@ def summary(data: dict):
     us13 = ""
     if not bought.empty:
         for r in bought.head(3).itertuples():
-            us13 += (f"<div class='row'><span class='n'>{esc(r.ticker)} · {esc(r.name)}</span>"
+            us13 += (f"<div class='row'><span class='n'>{esc(r.ticker)} · {esc(UI.short_name(r.name, 24))}</span>"
                      f"<span class='a' style='color:{UP}'>{int(r.n_buys or 0)}명 매수</span></div>")
     nf = "OpenInsider 불러오는 중 / 연결 안 됨"
     st.markdown("<div class='sm-grid'>"
                 + _top3_card("🇰🇷 외국인이 가장 많이 산 종목", top("외국인"))
                 + _top3_card("🇰🇷 기관이 가장 많이 산 종목", top("기관"))
-                + f"<div class='sm-card'><h5>🇺🇸 최근 큰 내부자 매수 {badge('live', '공시 후 수 분')}</h5>{us_ins or f'<div class=sub>{nf}</div>'}</div>"
+                + f"<div class='sm-card'><h5>🇺🇸 최근 큰 내부자 매수 {badge('live', '공시 직후 반영')}</h5>{us_ins or f'<div class=sub>{nf}</div>'}</div>"
                 + f"<div class='sm-card'><h5>🇺🇸 대가들이 많이 산 종목 {badge('delay', '13F 최대 45일 지연')}</h5>"
                   f"{us13 or '<div class=sub>Dataroma 불러오는 중 / 연결 안 됨</div>'}</div>"
                 + "</div>", unsafe_allow_html=True)
@@ -643,7 +643,7 @@ def f13_tab(data: dict):
             note("불러오는 중 / 연결 안 됨")
         else:
             cards = "".join(
-                f"<div class='row'><span class='n'>{esc(r.ticker)} · {esc(r.name)}</span>"
+                f"<div class='row'><span class='n'>{esc(r.ticker)} · {esc(UI.short_name(r.name, 24))}</span>"
                 f"<span class='a' style='color:{UP}'>{int(r.n)}명</span></div>"
                 f"<div class='sm-ins'>{esc(r.managers[:110])}{'…' if len(r.managers) > 110 else ''}</div>"
                 for r in nb.itertuples())
@@ -655,7 +655,7 @@ def f13_tab(data: dict):
             note("불러오는 중 / 연결 안 됨")
         else:
             cards = "".join(
-                f"<div class='row'><span class='n'>{esc(r.ticker)} · {esc(r.name)}</span>"
+                f"<div class='row'><span class='n'>{esc(r.ticker)} · {esc(UI.short_name(r.name, 24))}</span>"
                 f"<span class='a' style='color:{UP}'>+{r.port:.1f}%p</span></div>"
                 f"<div class='sm-ins'>{esc(r.manager)} · {esc(r.action)}{f' (+{r.pct:.0f}%)' if _ok(r.pct) else ''}</div>"
                 for r in ba.itertuples())

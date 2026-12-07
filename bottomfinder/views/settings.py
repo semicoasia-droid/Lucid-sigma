@@ -11,7 +11,7 @@ def render(pages: list[str], labels: dict):
     st.markdown("## ⚙️ 설정")
     _link_section()
     st.divider()
-    st.caption("설정은 내 PC 에서는 이 PC 파일에, 사이트·앱에서는 이 기기(또는 연결한 기기들)에만 저장됩니다.")
+    st.caption("설정은 이 기기(또는 연결한 기기들)에 저장됩니다.")
     s = US.get("settings", {}) or {}
     c1, c2 = st.columns(2)
     start = c1.selectbox("시작 화면", pages, index=pages.index(s.get("start_page", pages[0])) if s.get("start_page") in pages else 0,
@@ -20,7 +20,7 @@ def render(pages: list[str], labels: dict):
                       format_func=lambda x: f"{x}초마다")
     calc = st.selectbox("점수 재계산 주기", [1, 3, 5, 10], index=[1, 3, 5, 10].index(s.get("live_calc_min", 3)),
                         format_func=lambda x: f"{x}분마다")
-    chat = st.text_input("텔레그램 chat_id", value=s.get("telegram_chat_id", ""), help="알림 센터 → 텔레그램 탭에서 테스트할 수 있습니다")
+    chat = st.text_input("텔레그램 ID", value=s.get("telegram_chat_id", ""), help="연결 방법은 🔔 알림 센터 → 📱 텔레그램 탭에 있어요")
     if st.session_state.pop("_settings_saved", False):
         st.success("✅ 설정을 저장했습니다.")
     if st.button("💾 설정 저장", type="primary"):
@@ -47,7 +47,7 @@ def render(pages: list[str], labels: dict):
 | **아이폰 (사파리)** | 위 주소 → 아래 **공유(□↑) → 홈 화면에 추가** |
 | **PC (크롬·엣지)** | 위 주소 → 주소창 오른쪽 **설치 아이콘(⊕)** |
 
-안드로이드 APK 파일·플레이스토어 등록 방법은 `모바일앱_만들기.md` 를 보세요.""")
+가족에게는 위 주소를 보내 주면 같은 방법으로 설치할 수 있어요.""")
     st.markdown("### ⌨️ 단축키 (PC)")
     st.markdown("`/` 검색창으로 이동 · `W` 지금 종목 관심종목 등록/해제 · `1`~`9` 메뉴 이동 · `?` 단축키 도움말")
 

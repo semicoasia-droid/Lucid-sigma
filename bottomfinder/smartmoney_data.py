@@ -216,8 +216,13 @@ def _rank_rows(lst: list[dict], market: str) -> pd.DataFrame:
             "market": market,
         })
     df = pd.DataFrame(rows)
+    if len(df):
+        # 장중 잠정치는 금액이 0 으로 오고 수량만 온다 → 수량 × 현재가로 금액을 어림한다
+        miss = (df["amount"].fillna(0) == 0) & df["qty"].notna() & df["price"].notna()
+        df.loc[miss, "amount"] = df.loc[miss, "qty"] * df.loc[miss, "price"]
     if len(df) and df["day_volume"].notna().any():
-        df["share_of_vol"] = (df["qty"].abs() / df["day_volume"].replace(0, pd.NA) * 100).astype(float)
+        dv = df["day_volume"].where(df["day_volume"] != df["qty"].abs())   # 잠정치는 거래량 칸에 순매수 수량이 그대로 옴 → 비율 계산 안 함
+        df["share_of_vol"] = (df["qty"].abs() / dv.replace(0, pd.NA) * 100).astype(float)
     return df
 
 
