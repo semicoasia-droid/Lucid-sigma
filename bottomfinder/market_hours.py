@@ -33,7 +33,10 @@ US_HOLIDAYS = {
     "2027-11-25", "2027-12-24",
 }
 _CFG = {"kr": (KST, time(9, 0), time(15, 30), KR_HOLIDAYS),
-        "us": (NY, time(9, 30), time(16, 0), US_HOLIDAYS)}
+        "us": (NY, time(9, 30), time(16, 0), US_HOLIDAYS),
+        # 프리장: 한국 넥스트레이드(NXT) 프리마켓 08:00~08:50 · 미국 프리마켓 뉴욕 04:00~09:30 (한국 18:00, 서머타임 17:00)
+        "kr_pre": (KST, time(8, 0), time(8, 50), KR_HOLIDAYS),
+        "us_pre": (NY, time(4, 0), time(9, 30), US_HOLIDAYS)}
 LABEL = {"open": "진행 중", "pre": "개장 전", "post": "장 마감", "holiday": "휴장"}
 
 
@@ -58,9 +61,9 @@ def state_kst(market: str, now: datetime | None = None) -> str:
     """한국에서 보는 사람 기준. 미국은 한국 날짜로 '오늘 밤 열리는 날'이면 뉴욕이 아직 전날(장 마감·주말)이어도 '개장 전'."""
     n = now or datetime.now(KST)
     s = state(market, n)
-    if market == "us" and s in ("post", "holiday"):
+    if market.startswith("us") and s in ("post", "holiday"):
         ny_d, kr_d = n.astimezone(NY).date(), n.astimezone(KST).date()
-        if kr_d > ny_d and is_trading_day("us", kr_d):
+        if kr_d > ny_d and is_trading_day(market, kr_d):
             return "pre"
     return s
 
@@ -82,10 +85,18 @@ def countdown(market: str, now: datetime | None = None) -> str:
     tz, op, cl, _ = _CFG[market]
     n = (now or datetime.now(tz)).astimezone(tz)
     if state(market, n) == "open":
-        return "마감까지 " + _fmt_left((datetime.combine(n.date(), cl, tz) - n).total_seconds())
-    d = n.date() if n.time() < op else n.date() + timedelta(days=1)
+        return ("정규장까지 " if market.endswith("_pre") else "마감까지 ") + _fmt_left((datetime.combine(n.date(), cl, tz) - n).total_seconds())
+    return "개장까지 " + _fmt_left((next_open(market, n) - n).total_seconds())
+
+
+def next_open(market: str, now: datetime | None = None) -> datetime:
+    """다음 개장 시각 (그 시장 시간대). 지금 열려 있으면 오늘 개장 시각."""
+    from datetime import timedelta
+    tz, op, cl, _ = _CFG[market]
+    n = (now or datetime.now(tz)).astimezone(tz)
+    d = n.date() if n.time() < cl else n.date() + timedelta(days=1)
     for _ in range(15):
         if is_trading_day(market, d):
             break
         d += timedelta(days=1)
-    return "개장까지 " + _fmt_left((datetime.combine(d, op, tz) - n).total_seconds())
+    return datetime.combine(d, op, tz)

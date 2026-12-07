@@ -60,10 +60,15 @@ CSS = """<style>
 </style>"""
 
 
-def _sessions() -> list[tuple[str, str]]:
-    """(이름, 상태) — 상태: open · pre(개장 전) · post(장 마감) · holiday(주말·공휴일만). 미국은 뉴욕 시각·서머타임 반영."""
+SESSIONS = [("🇰🇷 한국 프리장", "kr_pre"), ("🇰🇷 한국 정규장", "kr"), ("🇺🇸 미국 프리장", "us_pre"), ("🇺🇸 미국 정규장", "us"),
+            ("₿ 코인 24시간", "")]
+
+
+def _sessions() -> list[tuple[str, str, str]]:
+    """(이름, 상태, 시장 키) — 상태: open · pre(개장 전) · post(장 마감) · holiday(주말·공휴일만). 미국은 뉴욕 시각·서머타임 반영.
+    한국 프리장 = 넥스트레이드(NXT) 08:00~08:50 · 미국 프리장 = 뉴욕 04:00~09:30 (한국 18:00, 서머타임 17:00)."""
     from .. import market_hours as MH
-    return [("🇰🇷 한국 정규장", MH.state_kst("kr")), ("🇺🇸 미국 정규장", MH.state_kst("us")), ("₿ 코인 24시간", "open")]
+    return [(nm, MH.state_kst(mk) if mk else "open", mk) for nm, mk in SESSIONS]
 
 
 _IPO_POOL = ThreadPoolExecutor(max_workers=1)
@@ -103,10 +108,16 @@ def _hero():
     now = datetime.now(timezone(timedelta(hours=9)))
     lab = {"open": "진행 중", "pre": "개장 전", "post": "장 마감", "holiday": "휴장"}
     cells = []
-    for nm, s in _sessions():
-        mk = "kr" if "한국" in nm else "us" if "미국" in nm else ""
-        left = f" <small>· {MH.countdown(mk)}</small>" if mk else ""
-        cells.append(f"<span class='{'on' if s == 'open' else ''}'>{'● ' if s == 'open' else ''}{nm} {lab[s]}{left}</span>")
+    for nm, s, mk in _sessions():
+        left = ""
+        if mk:
+            left = f" · {MH.countdown(mk)}"
+            if s != "open":   # 개장 전이면 한국 시각으로 몇 시에 여는지
+                nx = MH.next_open(mk).astimezone(MH.KST)
+                left += f" ({'' if nx.date() == now.date() else '내일 ' if (nx.date() - now.date()).days == 1 else f'{nx:%m/%d} '}{nx:%H:%M})"
+            left = f" <small>{left}</small>"
+        word = "끝" if mk.endswith("_pre") and s == "post" else lab[s]
+        cells.append(f"<span class='{'on' if s == 'open' else ''}'>{'● ' if s == 'open' else ''}{nm} {word}{left}</span>")
     st.markdown(f"<div class='hm-hero'><h1>오늘의 시장 한눈에</h1><div class='s'>{now:%Y년 %m월 %d일 %H:%M} KST · Lucid-sigma</div>"
                 f"<div class='hm-sess'>{''.join(cells)}</div></div>", unsafe_allow_html=True)
 
