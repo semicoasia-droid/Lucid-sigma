@@ -409,15 +409,34 @@ def _render_econ():
         st.caption("관심종목이나 보유 종목이 없습니다. ☆ 로 관심종목을 추가하면 실적일이 표시됩니다.")
     else:
         try:
+            # 휴대폰에서도 '언제 발표하는지'가 바로 보이게 — 표 대신 한 줄씩 (왼쪽 종목 · 오른쪽 발표일 · D-day)
             got = {e["ticker"] for e in earn}
-            rows = [{"종목": e["name"], "티커": e["ticker"], "구분": "보유" if e.get("sub") == "portfolio" else "관심",
-                     "발표일": e["date"], "D-day": "D-DAY" if e["days"] == 0 else f"D-{e['days']}",
-                     "예상 EPS": e.get("eps_est")} for e in sorted(earn, key=lambda e: e["days"])]
-            rows += [{"종목": n, "티커": t, "구분": "보유" if s == "portfolio" else "관심", "발표일": "데이터 없음",
-                      "D-day": "-", "예상 EPS": None} for t, n, s in items if t not in got]
-            df = pd.DataFrame(rows)
-            st.dataframe(df, width="stretch", hide_index=True,
-                         column_config={"예상 EPS": st.column_config.NumberColumn(format="%.2f")})
+            body = ""
+            for e in sorted(earn, key=lambda e: e["days"]):
+                d = dt.date.fromisoformat(str(e["date"])[:10])
+                dd = e["days"]
+                badge = "D-DAY" if dd == 0 else f"D-{dd}"
+                bcol = "#FF5252" if dd <= 2 else "#FFB74D" if dd <= 7 else "#2962FF"
+                sub = ("보유" if e.get("sub") == "portfolio" else "관심") + (f" · 예상 EPS {e['eps_est']:,.2f}" if e.get("eps_est") is not None else "")
+                when = f" · 한국시간 {e['time_kst']}" if e.get("time_kst") else ""
+                body += (f"<div class='er'><div class='l'><b>{html.escape(str(e['name']))}</b>"
+                         f"<span>{html.escape(e['ticker'])} · {html.escape(sub)}</span></div>"
+                         f"<div class='r'><b>{d.month}/{d.day} ({WEEK_KO[d.weekday()]})</b>"
+                         f"<span><i style='background:{bcol}'>{badge}</i>{html.escape(when)}</span></div></div>")
+            for t, n, s in items:
+                if t not in got:
+                    body += (f"<div class='er dim'><div class='l'><b>{html.escape(str(n))}</b>"
+                             f"<span>{html.escape(t)} · {'보유' if s == 'portfolio' else '관심'}</span></div>"
+                             f"<div class='r'><b>발표일 미정</b><span>아직 공시 전</span></div></div>")
+            st.markdown(
+                "<style>.ers{background:#131722;border:1px solid #23283A;border-radius:12px;padding:4px 12px}"
+                ".er{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px dashed #1E2433}"
+                ".er:last-child{border-bottom:none}.er .l b{display:block;color:#E6E8EE;font-size:14px;line-height:1.35;overflow-wrap:anywhere}"
+                ".er .l span,.er .r span{display:block;color:#7C8296;font-size:12px;margin-top:2px}"
+                ".er .r{text-align:right}.er .r b{color:#fff;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}"
+                ".er .r i{font-style:normal;font-weight:800;font-size:11px;color:#fff;border-radius:6px;padding:1px 6px}"
+                ".er.dim .r b{color:#6B7085;font-size:13px;font-weight:600}</style>"
+                f"<div class='ers'>{body}</div>", unsafe_allow_html=True)
             soon = [e for e in earn if e["days"] <= 2]
             if soon:
                 st.warning("실적 발표 임박: " + ", ".join(f"{e['name']}(D-{e['days']})" for e in soon))
