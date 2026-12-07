@@ -22,6 +22,7 @@ CSS = """<style>
 .hm-hero{background:radial-gradient(900px 240px at 0% 0%,rgba(255,182,213,.16),transparent),radial-gradient(800px 240px at 100% 0%,rgba(170,215,255,.16),transparent),
   radial-gradient(700px 220px at 50% 120%,rgba(180,240,220,.12),transparent),#131722;border:1px solid #23283A;border-radius:18px;padding:20px 22px;margin-bottom:12px}
 .hm-hero h1{font-size:28px;margin:0;color:#F2F4F8;letter-spacing:-.02em}.hm-hero .s{color:#8B90A0;font-size:13px;margin-top:4px}
+.hm-mks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}.hm-mk{background:rgba(14,17,23,.55);border:1px solid #2A2E39;border-radius:14px;padding:12px 14px;min-width:0}.hm-mk .t{font-size:13px;color:#C6CAD6;font-weight:800;display:flex;align-items:center;gap:6px}.hm-mk .f{font-size:16px}.hm-mk .st{font-size:17px;font-weight:800;color:#8B90A0;margin-top:6px;display:flex;align-items:center;gap:7px;white-space:nowrap}.hm-mk .st i{width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 0 4px rgba(0,230,118,.15);flex:0 0 8px}.hm-mk.open{border-color:rgba(0,200,83,.55)}.hm-mk.open .st{color:#00E676}.hm-mk.pre{border-color:rgba(255,183,77,.55)}.hm-mk.pre .st{color:#FFB74D}.hm-mk.pre .st i{box-shadow:0 0 0 4px rgba(255,183,77,.15)}.hm-mk .sub{font-size:12.5px;color:#C6CAD6;margin-top:3px;font-variant-numeric:tabular-nums}.hm-mk .sc{font-size:11.5px;color:#6B7085;margin-top:8px;padding-top:7px;border-top:1px dashed #262C3A;font-variant-numeric:tabular-nums}
 .hm-sess{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.hm-sess span{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid #2A2E39;color:#C6CAD6;background:#161B27}
 .hm-sess span.on{border-color:#00C853;color:#00E676;background:rgba(0,200,83,.08)}.hm-sess small{font-size:11.5px;font-weight:600;opacity:.75}
 .hm-strip{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin-bottom:12px}
@@ -56,19 +57,45 @@ CSS = """<style>
 .td-chk:last-child>span{border-bottom:none}.td-chk .n{color:#E6E8EE;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:640px){.td-lights{grid-template-columns:1fr}.td-lv{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:1100px){.hm-strip{grid-template-columns:repeat(4,minmax(0,1fr))}.hm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:640px){.hm-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.hm-grid{grid-template-columns:1fr}.hm-hero h1{font-size:22px}}
+@media (max-width:640px){.hm-mks{grid-template-columns:1fr;gap:8px}.hm-mk{display:grid;grid-template-columns:auto 1fr;column-gap:12px;row-gap:2px;align-items:center;padding:10px 12px}.hm-mk .t{grid-row:span 2}.hm-mk .st{margin-top:0;font-size:15px;justify-self:end}.hm-mk .sub{justify-self:end;margin-top:0}.hm-mk .sc{grid-column:1/-1;margin-top:6px;padding-top:6px}.hm-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.hm-grid{grid-template-columns:1fr}.hm-hero h1{font-size:22px}}
 </style>"""
 
 
-SESSIONS = [("🇰🇷 한국 프리장", "kr_pre"), ("🇰🇷 한국 정규장", "kr"), ("🇺🇸 미국 프리장", "us_pre"), ("🇺🇸 미국 정규장", "us"),
-            ("₿ 코인 24시간", "")]
+def _when(nx, now) -> str:
+    """한국 시각 표기: 오늘이면 '18:00', 내일이면 '내일 08:00', 그 뒤면 '12/09(화) 08:00'."""
+    dd = (nx.date() - now.date()).days
+    return f"{nx:%H:%M}" if dd == 0 else f"내일 {nx:%H:%M}" if dd == 1 else f"{nx:%m/%d}({'월화수목금토일'[nx.weekday()]}) {nx:%H:%M}"
 
 
-def _sessions() -> list[tuple[str, str, str]]:
-    """(이름, 상태, 시장 키) — 상태: open · pre(개장 전) · post(장 마감) · holiday(주말·공휴일만). 미국은 뉴욕 시각·서머타임 반영.
+def _market_cards(now) -> list[dict]:
+    """한국 · 미국 · 코인 한 칸씩: 지금 상태(프리장/정규장/개장 전/휴장) · 남은 시간 · 하루 시간표(한국 시각).
     한국 프리장 = 넥스트레이드(NXT) 08:00~08:50 · 미국 프리장 = 뉴욕 04:00~09:30 (한국 18:00, 서머타임 17:00)."""
+    from datetime import datetime as _dt
     from .. import market_hours as MH
-    return [(nm, MH.state_kst(mk) if mk else "open", mk) for nm, mk in SESSIONS]
+    out = []
+    for flag, name, reg, pre in (("🇰🇷", "한국", "kr", "kr_pre"), ("🇺🇸", "미국", "us", "us_pre")):
+        tz, p_op, _, _ = MH._CFG[pre]
+        _, r_op, r_cl, _ = MH._CFG[reg]
+        s_reg, s_pre = MH.state_kst(reg), MH.state_kst(pre)
+        if s_pre == "open":
+            st_, sub, on = "프리장 진행 중", MH.countdown(pre).replace("정규장까지", "정규장 개장까지"), "pre"
+            day = _dt.now(tz).date()
+        elif s_reg == "open":
+            st_, sub, on = "정규장 진행 중", MH.countdown(reg), "open"
+            day = _dt.now(tz).date()
+        else:
+            nx = MH.next_open(pre)
+            far = (nx.astimezone(MH.KST).date() - now.date()).days >= 2     # 주말·연휴를 건너뛰어야 열림
+            st_ = "휴장" if s_reg == "holiday" or far else "장 마감" if s_reg == "post" else "개장 전"
+            left = MH.countdown(pre).replace("개장까지 ", "")
+            sub, on = f"프리장 {_when(nx.astimezone(MH.KST), now)} 시작" + ("" if far else f" · {left} 뒤"), ""
+            day = nx.date()
+        k = lambda t: _dt.combine(day, t, tz).astimezone(MH.KST)  # noqa: E731
+        sched = f"프리 {k(p_op):%H:%M} · 정규 {k(r_op):%H:%M}~{k(r_cl):%H:%M}"
+        out.append({"flag": flag, "name": name, "status": st_, "sub": sub, "on": on, "sched": sched})
+    out.append({"flag": "₿", "name": "코인", "status": "24시간 거래 중", "sub": "쉬는 날 없이 계속 열려 있어요", "on": "open",
+                "sched": "업비트 · 빗썸 · 해외 거래소"})
+    return out
 
 
 _IPO_POOL = ThreadPoolExecutor(max_workers=1)
@@ -106,20 +133,12 @@ def _hero():
     """맨 위 '오늘의 시장 한눈에' — 시각·장 상태·남은 시간을 30초마다 스스로 갱신 (실시간 자동 갱신을 꺼 둬도)."""
     from .. import market_hours as MH
     now = datetime.now(timezone(timedelta(hours=9)))
-    lab = {"open": "진행 중", "pre": "개장 전", "post": "장 마감", "holiday": "휴장"}
-    cells = []
-    for nm, s, mk in _sessions():
-        left = ""
-        if mk:
-            left = f" · {MH.countdown(mk)}"
-            if s != "open":   # 개장 전이면 한국 시각으로 몇 시에 여는지
-                nx = MH.next_open(mk).astimezone(MH.KST)
-                left += f" ({'' if nx.date() == now.date() else '내일 ' if (nx.date() - now.date()).days == 1 else f'{nx:%m/%d} '}{nx:%H:%M})"
-            left = f" <small>{left}</small>"
-        word = "끝" if mk.endswith("_pre") and s == "post" else lab[s]
-        cells.append(f"<span class='{'on' if s == 'open' else ''}'>{'● ' if s == 'open' else ''}{nm} {word}{left}</span>")
-    st.markdown(f"<div class='hm-hero'><h1>오늘의 시장 한눈에</h1><div class='s'>{now:%Y년 %m월 %d일 %H:%M} KST · Lucid-sigma</div>"
-                f"<div class='hm-sess'>{''.join(cells)}</div></div>", unsafe_allow_html=True)
+    cards = "".join(
+        f"<div class='hm-mk {c['on']}'><div class='t'><span class='f'>{c['flag']}</span>{c['name']}</div>"
+        f"<div class='st'>{'<i></i>' if c['on'] else ''}{c['status']}</div><div class='sub'>{c['sub']}</div>"
+        f"<div class='sc'>{c['sched']}</div></div>" for c in _market_cards(now))
+    st.markdown(f"<div class='hm-hero'><h1>오늘의 시장 한눈에</h1><div class='s'>{now:%Y년 %m월 %d일 %H:%M} KST · 시간은 모두 한국 시각</div>"
+                f"<div class='hm-mks'>{cards}</div></div>", unsafe_allow_html=True)
 
 
 @st.cache_data(ttl=60, show_spinner=False)
