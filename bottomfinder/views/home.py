@@ -50,8 +50,9 @@ CSS = """<style>
 .td-lv div{background:#0F131C;border-radius:8px;padding:6px 8px;min-width:0}.td-lv span{display:block;font-size:11px;color:#8B90A0}
 .td-lv b{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .td-note{font-size:12px;color:#8B90A0;margin:2px 0 8px;line-height:1.5}
-.td-chk{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px dashed #1E2433;font-size:13.5px}
-.td-chk:last-child{border-bottom:none}.td-chk .n{color:#E6E8EE;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td-tab{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px}
+.td-chk{display:contents}.td-chk>span{padding:7px 0;border-bottom:1px dashed #1E2433;font-size:13.5px;white-space:nowrap}
+.td-chk:last-child>span{border-bottom:none}.td-chk .n{color:#E6E8EE;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:640px){.td-lights{grid-template-columns:1fr}.td-lv{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:1100px){.hm-strip{grid-template-columns:repeat(4,minmax(0,1fr))}.hm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.hm-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.hm-grid{grid-template-columns:1fr}.hm-hero h1{font-size:22px}}
@@ -213,7 +214,7 @@ def _today(lights: dict):
             if not s:
                 wait += 1
                 continue
-            nm = html.escape(s.get("name") or d.get("name") or d["ticker"])
+            nm = html.escape(UI.short_name(s.get("name") or d.get("name") or d["ticker"], 22))
             top, bot = s.get("top"), s.get("bottom")
             if top is not None and top >= 70:
                 flagged.append((0, f"<div class='td-chk'><span class='n'>{nm}</span><span style='color:#FF8A80'>🔴 고점 신호 {top:.0f}점 — 일부 익절 검토</span></div>"))
@@ -228,7 +229,7 @@ def _today(lights: dict):
             body += f"<div class='td-chk'><span class='n' style='color:#8B90A0'>그 밖의 {calm}종목</span><span style='color:#8B90A0'>➖ 특별한 신호 없음</span></div>"
         if wait:
             body += f"<div class='td-chk'><span class='n' style='color:#8B90A0'>{wait}종목</span><span style='color:#8B90A0'>⏳ 점수 계산 중</span></div>"
-        st.markdown(f"<div class='hm-card'>{body}</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='hm-card td-tab'>{body}</div>", unsafe_allow_html=True)
     c1, c2 = st.columns(2)
     if c1.button("📊 이 신호들이 실제로 맞았는지 보기", key="td_score", width="stretch"):
         _go("📊 성적표")
