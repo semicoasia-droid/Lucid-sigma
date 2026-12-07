@@ -52,9 +52,12 @@ _SEARCH_CSS = f"""
          font-size:16px; cursor:pointer; line-height:1; }}
 .star:hover {{ border-color:#FFD600; color:#FFD600; }}
 .star.on {{ color:#FFD600; border-color:#5c5320; background:#1d1b10; }}
-.sym {{ font-weight:800; color:#fff; min-width:92px; }}
-.nm {{ color:#C6CAD6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; }}
-.meta {{ color:#6B7085; font-size:12px; white-space:nowrap; flex:none; }}
+/* 종목 이름을 첫 줄에 크게 (두 줄까지 줄바꿈 · 잘리지 않게), 티커 · 종류 · 거래소는 둘째 줄에 작게 */
+.mid {{ flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }}
+.nm {{ color:#fff; font-weight:700; font-size:15px; line-height:1.3; overflow-wrap:anywhere;
+       display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }}
+.sub {{ color:#6B7085; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
+.sym {{ font-weight:800; color:#9AA0B4; }}
 .tag {{ font-size:11px; font-weight:800; padding:2px 7px; border-radius:6px; background:#1E2230; color:#9AA0B4; flex:none; }}
 .empty {{ padding:14px; color:#6B7085; font-size:13px; }}
 .hint {{ padding:6px 12px; font-size:11px; color:#5D6378; border-top:1px solid #1A1E2A; background:#10141d; }}
@@ -145,8 +148,9 @@ export default function (component) {
       const on = r => root.__starred.has(String(r.symbol).toUpperCase());
       list.innerHTML = res.length ? res.map(r => `<div class="row" data-s="${esc(r.symbol)}">
           <button class="star ${on(r) ? 'on' : ''}" data-s="${esc(r.symbol)}" title="관심종목 ${on(r) ? '해제' : '등록'}">${on(r) ? '★' : '☆'}</button>
-          <span class="sym">${esc(r.symbol)}</span><span class="nm">${esc(r.name)}</span>
-          <span class="meta">${esc(r.type)} · ${esc(r.exchange)}</span><span class="tag">${esc(r.region)}</span></div>`).join('')
+          <span class="mid"><span class="nm">${esc(r.name || r.symbol)}</span>
+          <span class="sub"><b class="sym">${esc(r.symbol)}</b> · ${esc(r.type)} · ${esc(r.exchange)}</span></span>
+          <span class="tag">${esc(r.region)}</span></div>`).join('')
           + `<div class="hint">☆ = 관심종목 등록 · 줄 클릭/Enter = 종목 열기 · ↑↓ 이동${quick ? ' · 전체 검색 중…' : ''}</div>`
         : `<div class="empty">검색 결과가 없습니다</div>`;
       root.__hi = 0; root.__paint([...list.querySelectorAll('.row')]);

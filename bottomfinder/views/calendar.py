@@ -185,6 +185,19 @@ CSS = """
  text-overflow:ellipsis;background:rgba(255,255,255,.04);border-left:3px solid #8B90A0}
 .bfcal .ev.earn{background:rgba(171,71,188,.14)}
 .bfcal .more{font-size:10px;color:#8B90A0}
+.bfcal td.has{cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}
+.bfcal td.has:hover{border-color:#3A4466}
+.bfcal td.has:focus{border-color:#2962FF;box-shadow:inset 0 0 0 1px #2962FF}
+.bfcal .tipbox{display:none}
+.bfcal td.has:focus .tipbox,.bfcal td.has:focus-within .tipbox{display:block;position:fixed;left:12px;right:12px;bottom:92px;
+ max-width:560px;margin:0 auto;z-index:999995;max-height:55vh;overflow-y:auto;background:#161B27;border:1px solid #2962FF;
+ border-radius:14px;padding:12px 14px;box-shadow:0 12px 40px rgba(0,0,0,.6);cursor:default;animation:bfTip .16s ease-out}
+@keyframes bfTip{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.bfcal .tipbox .th{font-size:14px;font-weight:800;color:#fff;margin-bottom:8px;display:flex;justify-content:space-between;gap:8px}
+.bfcal .tipbox .th i{font-style:normal;font-weight:500;font-size:11px;color:#6B7085;align-self:center}
+.bfcal .tipbox .ti{border-left:3px solid #8B90A0;padding:5px 0 5px 9px;margin:4px 0;white-space:normal}
+.bfcal .tipbox .ti b{display:block;font-size:14px;color:#E6E8EE;line-height:1.4;font-weight:700}
+.bfcal .tipbox .ti span{display:block;font-size:12px;color:#9AA0B4;margin-top:2px;line-height:1.45}
 .bflegend{font-size:12px;color:#8B90A0;margin:4px 0 10px}
 .bflegend span.dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 4px 0 10px;vertical-align:middle}
 .bfwk{border:1px solid #23283A;background:#131722;border-radius:8px;padding:8px 10px;margin-bottom:6px}
@@ -239,7 +252,28 @@ def _month_html(year: int, month: int, events: list[dict], max_per_day: int = 4)
                 cell.append(f"<div class='{ec}' style='border-left-color:{col}' title='{tip}'>{icon}{html.escape(_label(e))}</div>")
             if len(evs) > max_per_day:
                 cell.append(f"<div class='more'>+{len(evs) - max_per_day}건</div>")
-            h.append(f"<td class='{' '.join(cls)}'>{''.join(cell)}</td>")
+            focus = ""
+            if evs:   # 날짜를 누르면(휴대폰은 탭 · 꾹 누르기) 그날 일정 전체를 아래 상자에 자세히
+                cls.append("has")
+                focus = " tabindex='0'"
+                items = []
+                for e in evs:
+                    col = IMP_COLOR.get(e.get("importance"), "#8B90A0")
+                    icon = "📊 " if e["kind"] == "earnings" else FLAG.get(e.get("country"), "") + " "
+                    sub = []
+                    if e.get("time_kst"):
+                        sub.append(f"한국시간 {e['time_kst']}")
+                    if e.get("importance"):
+                        sub.append(f"중요도 {e['importance']}")
+                    if e["kind"] == "earnings" and e.get("eps_est") is not None:
+                        sub.append(f"예상 EPS {e['eps_est']:,.2f}")
+                    if e.get("note"):
+                        sub.append(str(e["note"]))
+                    items.append(f"<div class='ti' style='border-left-color:{col}'><b>{icon}{html.escape(_label(e))}</b>"
+                                 + (f"<span>{html.escape(' · '.join(sub))}</span>" if sub else "") + "</div>")
+                cell.append(f"<div class='tipbox'><div class='th'>{d.month}월 {d.day}일 ({WEEK_KO[d.weekday()]}) · {len(evs)}건"
+                            f"<i>바깥을 누르면 닫혀요</i></div>{''.join(items)}</div>")
+            h.append(f"<td class='{' '.join(cls)}'{focus}>{''.join(cell)}</td>")
         h.append("</tr>")
     h.append("</table>")
     return "".join(h)
@@ -248,7 +282,8 @@ def _month_html(year: int, month: int, events: list[dict], max_per_day: int = 4)
 def _legend() -> str:
     parts = [f"<span class='dot' style='background:{c}'></span>중요도 {k}" for k, c in IMP_COLOR.items()]
     parts.append("<span class='dot' style='background:rgba(171,71,188,.6)'></span>📊 실적 발표")
-    return f"<div class='bflegend'>{''.join(parts)}</div>"
+    return (f"<div class='bflegend'>{''.join(parts)}"
+            "<div style='margin:4px 0 0 10px;color:#6B7085'>👆 날짜를 누르면 그날 일정이 자세히 보여요</div></div>")
 
 
 def _week_html(events: list[dict], start: dt.date) -> str:
