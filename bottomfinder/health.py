@@ -127,14 +127,21 @@ IMPACT = {k: i for k, _, i, *_ in CHECKS}
 LEVEL = {k: lv for k, _, _, lv, _ in CHECKS}
 
 
+_streak: dict = {}   # 항목별 '연속 실패' 횟수 (이 서버 안에서) — 안내 띠는 2번 연속 실패부터
+
+
 def _run_one(item) -> dict:
     key, name, impact, level, fn = item
     t0 = time.time()
-    try:
-        ok, detail = fn()
-        err = ""
-    except Exception as e:  # noqa: BLE001
-        ok, detail, err = False, "", f"{type(e).__name__}: {str(e)[:120]}"
+    for attempt in range(2):   # 잠깐 끊긴 것(한 번 실패)은 3초 뒤 한 번 더 확인
+        try:
+            ok, detail = fn()
+            err = ""
+        except Exception as e:  # noqa: BLE001
+            ok, detail, err = False, "", f"{type(e).__name__}: {str(e)[:120]}"
+        if ok or attempt:
+            break
+        time.sleep(3)
     return {"key": key, "name": name, "impact": impact, "level": level, "ok": bool(ok), "detail": detail, "error": err,
             "ms": int((time.time() - t0) * 1000)}
 
@@ -149,15 +156,19 @@ def run_all(site: dict | None = None) -> dict:
                         "detail": site.get("detail") or "", "error": "" if ok else (site.get("error") or "열리지 않음"),
                         "ms": int(site.get("ms") or 0)})
         NAME["site"], IMPACT["site"] = "사이트 열림", "앱 전체"
+    for r in rows:
+        _streak[r["key"]] = 0 if r["ok"] else _streak.get(r["key"], 0) + 1
+        r["streak"] = _streak[r["key"]]
     return {"time": datetime.now(KST).isoformat(timespec="seconds"), "rows": rows,
             "bad": [r["key"] for r in rows if not r["ok"]]}
 
 
 def banner_text(res: dict | None) -> str | None:
-    """앱 맨 위 안내 띠 — 중요(high·mid) 항목이 끊겼을 때만."""
+    """앱 맨 위 안내 띠 — 중요(high·mid) 항목이 2번 연속(약 10분 이상) 끊겼을 때만. 잠깐 끊긴 것은 띄우지 않는다."""
     if not res:
         return None
-    bad = [r for r in res.get("rows", []) if not r["ok"] and r["level"] in ("high", "mid") and r["key"] != "site"]
+    bad = [r for r in res.get("rows", []) if not r["ok"] and r["level"] in ("high", "mid") and r["key"] != "site"
+           and r.get("streak", 2) >= 2]
     if not bad:
         return None
     names = " · ".join(r["name"] for r in bad[:3])
