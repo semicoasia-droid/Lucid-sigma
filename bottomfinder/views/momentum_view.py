@@ -14,7 +14,7 @@ from .. import ui as UI
 from .. import watchlist as W
 
 BG, BORDER, TEXT, MUTED = "#131722", "#23283A", "#D1D4DC", "#8B90A0"
-MKTS = {"미국": "us", "한국": "kr", "일본": "jp", "중국": "cn", "홍콩": "hk"}
+MKTS = {"한국": "kr", "미국": "us", "일본": "jp", "중국": "cn", "홍콩": "hk"}
 PILLARS = [("p_growth", "성장·품질"), ("p_trend", "추세 강도"), ("p_timing", "매수 타이밍")]
 STALE_H = 6
 

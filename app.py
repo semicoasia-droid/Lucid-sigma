@@ -886,7 +886,7 @@ def page_bottoms():
         return
 
     df = pd.DataFrame(res["rows"])
-    mk = st.segmented_control("시장", ["전체", "미국", "한국", "일본", "중국", "홍콩", "코인"], default="전체")
+    mk = st.segmented_control("시장", ["전체", "한국", "미국", "일본", "중국", "홍콩", "코인"], default="전체")
     f2, f3, f4 = st.columns([1.4, 1.2, 1.2])
     view = f2.segmented_control("기준", ["종합 점수", "차트 과매도"], default="종합 점수")
     excl_knife = f3.toggle("칼날(하락추세) 제외", value=False)
@@ -1195,7 +1195,7 @@ def page_market():
     caps = us.extra.get("capitulation", [])
     if caps:
         st.error("🚨 파생시장 항복 신호: " + " · ".join(caps))
-    t1, t2, t3, t4, t5 = st.tabs(["🇺🇸 미국", "🇰🇷 한국", "일본", "중국", "홍콩"])
+    t2, t1, t3, t4, t5 = st.tabs(["🇰🇷 한국", "🇺🇸 미국", "일본", "중국", "홍콩"])
     for tab, m in zip((t3, t4, t5), ("jp", "cn", "hk")):
         with tab:
             idx, idx_name, fx_tk, fx_name, _ = S.ASIA_INDEX[m]
@@ -1436,7 +1436,7 @@ LOGO_SVG = "<img src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYA
 @st.cache_data(ttl=25, show_spinner=False)
 def sidebar_quotes():
     from concurrent.futures import ThreadPoolExecutor
-    items = (("S&P 500", "^GSPC"), ("NASDAQ", "^IXIC"), ("KOSPI", "^KS11"), ("NIKKEI", "^N225"), ("상해종합", "000001.SS"),
+    items = (("KOSPI", "^KS11"), ("S&P 500", "^GSPC"), ("NASDAQ", "^IXIC"), ("NIKKEI", "^N225"), ("상해종합", "000001.SS"),
              ("항셍", "^HSI"), ("BTC", "BTC-USD"), ("VIX", "^VIX"), ("USD/KRW", "KRW=X"), ("美10년물", "^TNX"),
              ("달러인덱스", "DX-Y.NYB"), ("금", "GC=F"), ("WTI", "CL=F"))
 
@@ -1590,7 +1590,7 @@ a.sb-brand .tt, a.sb-brand .tt * {text-decoration:none !important;} a.sb-brand .
 
     # 점수 구성
     seg = {"차트": "#2962FF", "밸류": "#AB47BC", "심리": "#FF9100", "대가": "#00C2A8", "수급": "#00C2A8", "온체인": "#AB47BC", "선물": "#EF5350"}
-    comp = {"미국": [("차트", 30), ("밸류", 25), ("심리", 20), ("대가", 25)], "한국": [("차트", 30), ("밸류", 25), ("심리", 15), ("수급", 30)],
+    comp = {"한국": [("차트", 30), ("밸류", 25), ("심리", 15), ("수급", 30)], "미국": [("차트", 30), ("밸류", 25), ("심리", 20), ("대가", 25)],
             "일본·중국·홍콩": [("차트", 35), ("밸류", 35), ("심리", 30)],
             "코인": [("차트", 30), ("온체인", 25), ("선물", 25), ("심리", 20)]}
     html = ""
@@ -1664,6 +1664,37 @@ MOBILE_CSS = """<style>
 # 단축키 + 설치형 웹앱(PWA) 연결 — 부모 문서에 한 번만 설치
 APP_JS = """<script>
 (function () {
+  // 금액 입력칸(UI.money_input): 입력하는 동안 천 단위 쉼표를 자동으로 (1000 → 1,000). 칸 이름 끝의 보이지 않는 표시(U+2060)로 찾는다.
+  if (!window.__bfMoney) {
+    window.__bfMoney = true;
+    const fmt = (raw, dec) => {
+      let s = raw.replace(/[^0-9.]/g, '');
+      const i = s.indexOf('.');
+      if (i >= 0) s = s.slice(0, i + 1) + s.slice(i + 1).replace(/\\./g, '');
+      let [a, b] = s.split('.');
+      a = (a || '').replace(/^0+(?=\\d)/, '').replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',');
+      return b !== undefined && dec ? a + '.' + b.slice(0, 8) : a;
+    };
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    document.addEventListener('input', e => {
+      const el = e.target;
+      if (!el || el.tagName !== 'INPUT' || !(el.getAttribute('aria-label') || '').endsWith('\\u2060')) return;
+      const old = el.value, pos = el.selectionStart || old.length;
+      const digitsBefore = old.slice(0, pos).replace(/[^0-9.]/g, '').length;
+      const nv = fmt(old, (el.getAttribute('aria-label') || '').includes('\\u2061'));
+      if (nv === old) return;
+      setter.call(el, nv);
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+      let p = 0, k = 0;                               // 커서를 같은 숫자 뒤로
+      while (p < nv.length && k < digitsBefore) { if (/[0-9.]/.test(nv[p])) k++; p++; }
+      try { el.setSelectionRange(p, p); } catch (x) {}
+    }, true);
+    document.addEventListener('focusin', e => {       // 휴대폰에서 숫자 키패드
+      const el = e.target;
+      if (el && el.tagName === 'INPUT' && (el.getAttribute('aria-label') || '').endsWith('\\u2060'))
+        el.setAttribute('inputmode', (el.getAttribute('aria-label') || '').includes('\\u2061') ? 'decimal' : 'numeric');
+    }, true);
+  }
   // Streamlit Cloud 가 앱 바깥에 붙이는 배지(왕관·제작자 사진)와 임베드 하단 바(Built with Streamlit · Fullscreen)를 숨겨 항상 꽉 찬 화면으로
   try {
     const outer = window.parent.parent;

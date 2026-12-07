@@ -49,7 +49,7 @@ BG, BG2, BORDER, TEXT, MUTED = "#131722", "#0E1117", "#23283A", "#D1D4DC", "#8B9
 UP, DOWN = "#EF5350", "#5B9CFF"
 TM_UP, TM_DN, TM_MID = "#E53935", "#1E63D6", "#2B2F3A"
 
-MARKETS = {"미국": "us", "한국": "kr", "일본": "jp", "중국": "cn", "홍콩": "hk", "코인": "crypto"}
+MARKETS = {"한국": "kr", "미국": "us", "일본": "jp", "중국": "cn", "홍콩": "hk", "코인": "crypto"}
 CUR = {"us": "USD", "kr": "KRW", "jp": "JPY", "cn": "CNY", "hk": "HKD", "crypto": "USD"}
 YH = {  # 야후 스크리너: (region, 거래소, 최소 시총)
     "us": ("us", MC.US_EXCHANGES, 10_000_000_000),

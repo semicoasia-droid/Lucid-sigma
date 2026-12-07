@@ -399,6 +399,46 @@ export default function (component) {
 _helpers = st.components.v2.component("bf_helpers", js=_HELPERS_JS)
 
 
+def _money_fmt(v: float | None, decimals: int) -> str:
+    if v is None:
+        return ""
+    if decimals <= 0:
+        return f"{v:,.0f}"
+    s = f"{v:,.{decimals}f}".rstrip("0").rstrip(".")
+    return s
+
+
+def _money_parse(s) -> float | None:
+    if s is None:
+        return None
+    if isinstance(s, (int, float)):
+        return float(s)
+    t = str(s).replace(",", "").replace(" ", "").strip()
+    try:
+        return float(t) if t else None
+    except ValueError:
+        return None
+
+
+def money_input(container, label: str, value: float | None, key: str, decimals: int = 0, help: str | None = None,
+                on_change=None, args: tuple = (), in_form: bool = False) -> float:
+    """금액 입력칸 — 입력하는 동안 천 단위 쉼표가 자동으로 들어간다 (1000 → 1,000). 숫자(float)를 돌려준다.
+    쉼표 넣기는 APP_JS 가 칸 이름 끝의 보이지 않는 표시(U+2060, 소수 허용은 U+2061 추가)로 찾아서 한다."""
+    def _cb():
+        v = _money_parse(st.session_state.get(key))
+        st.session_state[key] = _money_fmt(v, decimals) if v is not None else ""
+        if on_change:
+            on_change(*args)
+    if key in st.session_state and not isinstance(st.session_state[key], str):   # 예전 숫자 칸 값이 남아 있으면 글자로
+        st.session_state[key] = _money_fmt(_money_parse(st.session_state[key]), decimals)
+    mark = ("⁡" if decimals > 0 else "") + "⁠"
+    kw = {} if key in st.session_state else {"value": _money_fmt(value, decimals)}   # 상태가 있으면 그 값 (경고 방지)
+    if not in_form:                     # 폼 안의 칸은 콜백을 못 단다 (쉼표는 화면에서 넣어 줌)
+        kw["on_change"] = _cb
+    s = container.text_input(label + mark, key=key, help=help, **kw)
+    return _money_parse(s) or 0.0
+
+
 def page_helpers(script_html: str, key: str = "bf_helpers"):
     """<script> 블록(들)을 iframe 없이 본문 문서에서 한 번 실행한다. 스크립트 안의 window.parent → window, window.parent.parent → window.parent."""
     import re

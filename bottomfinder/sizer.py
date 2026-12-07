@@ -56,6 +56,9 @@ def _px(v: float, mk: str) -> str:
 
 def _save(key: str, field: str):
     v = st.session_state.get(key)
+    if isinstance(v, str):                      # 금액 칸(쉼표 글자) → 숫자
+        from .ui import _money_parse
+        v = _money_parse(v)
     if v is not None:
         US.set_setting(field, v)
 
@@ -83,9 +86,13 @@ def render(entry: float | None, stop: float | None, target: float | None = None,
     c1, c2, c3 = st.columns([1.4, 1, 1])
     k_cap, k_risk, k_max = f"{key}_cap", f"{key}_risk", f"{key}_maxw"
     mx0 = int(s.get("max_weight") or 25)
-    cap = c1.number_input("총 투자금 (원)", min_value=0.0, value=float(s.get("capital_krw") or 10_000_000), step=1_000_000.0,
-                          format="%.0f", key=k_cap, on_change=_save, args=(k_cap, "capital_krw"),
-                          help="주식에 쓸 전체 돈. 이 기기에 저장됩니다.")
+    from .ui import money_input
+    try:
+        cap0 = float(str(s.get("capital_krw") or 10_000_000).replace(",", ""))
+    except ValueError:
+        cap0 = 10_000_000.0
+    cap = money_input(c1, "총 투자금 (원)", cap0, k_cap, on_change=_save, args=(k_cap, "capital_krw"),
+                      help="주식에 쓸 전체 돈. 숫자만 넣으면 쉼표가 자동으로 들어갑니다. 이 기기에 저장됩니다.")
     risk = c2.selectbox("1번에 잃어도 되는 돈", RISKS, index=RISKS.index(dflt_risk) if dflt_risk in RISKS else 2, key=k_risk,
                         format_func=lambda x: f"총액의 {x:g}%",
                         help="손절가에 닿았을 때 잃는 돈. 전문가들은 보통 0.5~1%. 시장 신호등 색에 맞춰 기본값이 바뀝니다.")
@@ -94,11 +101,10 @@ def render(entry: float | None, stop: float | None, target: float | None = None,
                       help="손절 폭이 아주 좁아도 한 종목에 이 이상은 넣지 않습니다.")
     if editable:
         d1, d2, d3 = st.columns(3)
-        step = 1.0 if mk == "kr" else 0.01
-        fmt = "%.0f" if mk == "kr" else "%.2f"
-        entry = d1.number_input("매수가", min_value=0.0, value=float(entry or 0), step=step, format=fmt, key=f"{key}_e")
-        stop = d2.number_input("손절가", min_value=0.0, value=float(stop or 0), step=step, format=fmt, key=f"{key}_s")
-        target = d3.number_input("목표가 (선택)", min_value=0.0, value=float(target or 0), step=step, format=fmt, key=f"{key}_t") or None
+        dec = 0 if mk == "kr" else (6 if (entry or 0) and float(entry) < 1 else 2)
+        entry = money_input(d1, "매수가", float(entry) if entry else None, f"{key}_e", decimals=dec)
+        stop = money_input(d2, "손절가", float(stop) if stop else None, f"{key}_s", decimals=dec)
+        target = money_input(d3, "목표가 (선택)", float(target) if target else None, f"{key}_t", decimals=dec) or None
     fx = _fx() if mk != "kr" else 1.0
     r = calc(cap, risk, mx, float(entry or 0), float(stop or 0), mk, fx)
     if not r:

@@ -138,7 +138,7 @@ def _backtest_tab():
             rows[f"{SG.KIND_KO[k]} · {SG.LIGHT[c]['emoji']} {SG.LIGHT[c]['name']}"] = K[k]["by_light"].get(c) or {}
     st.dataframe(_table(rows), hide_index=True, width="stretch", column_config=_COLS)
     st.markdown("##### 시장별")
-    rows = {f"{SG.KIND_KO[k]} · {'🇺🇸 미국' if m == 'us' else '🇰🇷 한국'}": K[k]["by_market"].get(m) or {} for k in ("bf", "pull") for m in ("us", "kr")}
+    rows = {f"{SG.KIND_KO[k]} · {'🇺🇸 미국' if m == 'us' else '🇰🇷 한국'}": K[k]["by_market"].get(m) or {} for k in ("bf", "pull") for m in ("kr", "us")}
     st.dataframe(_table(rows), hide_index=True, width="stretch", column_config=_COLS)
     with st.expander("⚠️ 이 숫자를 볼 때 꼭 알아야 할 점"):
         st.markdown("""

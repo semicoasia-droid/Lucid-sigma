@@ -1021,7 +1021,7 @@ CR_KINDS = {"up": "상승", "down": "하락", "value": "거래대금", "hod": "2
 
 
 def scanners_body(default_mkt: str, paused: bool, every: int):
-    mkt_opts = {"us": "🇺🇸 미국", "kr": "🇰🇷 한국", "crypto": "₿ 코인"}
+    mkt_opts = {"kr": "🇰🇷 한국", "us": "🇺🇸 미국", "crypto": "₿ 코인"}
     c1, c2, c3 = st.columns([1.3, 3, 1.4])
     mkt = c1.segmented_control("시장", list(mkt_opts), default=default_mkt if default_mkt in mkt_opts else "us", key="dt_scan_mkt",
                                format_func=lambda k: mkt_opts[k], label_visibility="collapsed") or "us"
@@ -1999,7 +1999,7 @@ def scorecard_body():
     mks = (DT.backtest_stats().get("markets") or {})
     lmk = (DT.backtest_long().get("markets") or {})   # 긴 기간(코인·한국·미국 1년) 결과가 있으면 그것을 우선
     cards = []
-    for mk in ("crypto", "us", "kr"):
+    for mk in ("kr", "us", "crypto"):
         rule = DT.SURE_RULE.get(mk)
         nm = PICK_MARKETS.get(mk, mk)
         if not rule:

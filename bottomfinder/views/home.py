@@ -101,7 +101,7 @@ def _go(page: str, ticker: str | None = None):
 @st.cache_data(ttl=1800, show_spinner=False)
 def _lights():
     out = {}
-    for mk in ("us", "kr", "crypto"):
+    for mk in ("kr", "us", "crypto"):
         try:
             out[mk] = SG.light(mk)
         except Exception:
@@ -129,7 +129,7 @@ def _today(lights: dict):
     st.markdown("<div class='td-h'><span class='no'>1</span>오늘 시장 상태 <span class='sub'>색깔에 따라 살지 말지, 얼마나 살지 정합니다</span></div>",
                 unsafe_allow_html=True)
     cells = ""
-    for mk in ("us", "kr", "crypto"):
+    for mk in ("kr", "us", "crypto"):
         L = lights.get(mk)
         if not L:
             cells += f"<div class='td-light'><div class='t'>{SG.INDEX[mk][1]}</div><div class='a'>불러오는 중…</div></div>"
@@ -141,7 +141,7 @@ def _today(lights: dict):
                   f"<div class='rk'>1번에 잃어도 되는 돈: 총액의 {L['risk']:g}% · 주식 비중 최대 {L['expo']}%</div></div>")
     st.markdown(f"<div class='td-lights'>{cells}</div>", unsafe_allow_html=True)
     with st.expander("🚦 신호등은 어떻게 정하나요?"):
-        for mk in ("us", "kr", "crypto"):
+        for mk in ("kr", "us", "crypto"):
             L = lights.get(mk)
             if L:
                 st.markdown(f"**{L['label']} — {L['emoji']} {L['score']}점** ({L['asof']} 종가 기준)  \n"
@@ -153,7 +153,7 @@ def _today(lights: dict):
     st.markdown("<div class='td-h'><span class='no'>2</span>오늘의 후보 3개 <span class='sub'>매수 구간 · 손절가 · 목표가를 정해 두고 그대로만</span></div>",
                 unsafe_allow_html=True)
     rows = []
-    for mk in ("us", "kr"):
+    for mk in ("kr", "us"):
         res = MO.load(mk) or {}
         rows += [dict(r, _mk=mk) for r in res.get("rows", []) if r.get("label_key") == "buy" and r.get("stop") and r.get("price")]
     rank = {"g": 0, "y": 1, "r": 2}
@@ -310,7 +310,7 @@ def render():
     # ② 매수 타이밍 · 바닥권 상위
     from .. import edge as EG
     picks, pedge = [], []
-    for mk in ("us", "kr"):
+    for mk in ("kr", "us"):
         res = MO.load(mk) or {}
         rows_ = res.get("rows", [])
         pedge += [dict(r, _mk=mk, market=mk) for r in rows_ if r.get("edge")]
@@ -326,7 +326,7 @@ def render():
         f"<span class='r'>{r['ticker']} · {r['total']:.0f}점</span></div>" for r in bots[:max(0, 8 - min(4, len(bedge)))])         or "<div class='small'>바닥권 스캔 결과가 없습니다.</div>"
     if pedge or bedge:
         bh += "<div class='small' style='margin-top:4px'>✅ = 과거 10년 재현에서 승률·수익이 확인된 조건 통과 (📊 성적표에서 근거 확인)</div>"
-    st.markdown(f"<div class='hm-grid'><div class='hm-card'><h5>🚀 성장주 매수 적기 (미국·한국)</h5>{ph}</div>"
+    st.markdown(f"<div class='hm-grid'><div class='hm-card'><h5>🚀 성장주 매수 적기 (한국·미국)</h5>{ph}</div>"
                 f"<div class='hm-card'><h5>🔥 바닥권 상위</h5>{bh}</div>"
                 f"<div class='hm-card'><h5>🧭 오늘 이렇게 써 보세요</h5>"
                 f"<div class='hm-row'><span class='n'>⚡ 단타 추천</span><span class='r'>지금 살 종목 · 매수/매도 가격</span></div>"
