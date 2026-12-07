@@ -229,39 +229,68 @@ def _today(lights: dict):
     # ② 오늘의 후보 3개
     st.markdown("<div class='td-h'><span class='no'>2</span>오늘의 후보 3개 <span class='sub'>매수 구간 · 손절가 · 목표가를 정해 두고 그대로만</span></div>",
                 unsafe_allow_html=True)
-    rows = []
+    # ✅ 검증 조건(깊은 추세 눌림) 통과 종목을 먼저 — 과거 9년 재현에서 '아무 날이나 샀을 때'보다 확실히 나았던 조건
+    from .. import edge as EG
+    verified, rows = [], []
     for mk in ("kr", "us"):
         res = MO.load(mk) or {}
-        rows += [dict(r, _mk=mk) for r in res.get("rows", []) if r.get("label_key") == "buy" and r.get("stop") and r.get("price")]
+        for r in res.get("rows", []):
+            if not r.get("price"):
+                continue
+            if r.get("edge") and r.get("edge_stop") and r.get("edge_target"):
+                verified.append(dict(r, _mk=mk, _ok=True))
+            elif r.get("label_key") == "buy" and r.get("stop"):
+                rows.append(dict(r, _mk=mk, _ok=False))
     rank = {"g": 0, "y": 1, "r": 2}
+    verified.sort(key=lambda r: (0 if r["_mk"] == "kr" else 1, -(r.get("score") or 0)))   # 한국 쪽 우위가 더 확실
     rows.sort(key=lambda r: (rank.get((lights.get(r["_mk"]) or {}).get("code", "y"), 1), -(r.get("score") or 0)))
-    picks = rows[:3]
-    note = SG.track_note("mom_buy")
-    if note:
-        st.markdown(f"<div class='td-note'>📊 이 신호(추세 눌림)의 과거 성적 — {html.escape(note)}. "
-                    "우위가 크지 않으니 <b>손절가를 꼭 지키는 것</b>이 핵심입니다.</div>", unsafe_allow_html=True)
+    picks = (verified + rows)[:3]
+    if verified:
+        for mk in dict.fromkeys(r["_mk"] for r in verified[:3]):
+            st.markdown(f"<div class='td-note'>✅ <b>{'한국' if mk == 'kr' else '미국'} 검증 조건(깊은 추세 눌림)</b> — "
+                        f"{html.escape(EG.summary('pull', mk))}.</div>", unsafe_allow_html=True)
+    else:
+        st.markdown("<div class='td-note'>✅ <b>검증 조건(깊은 추세 눌림)</b>은 오늘 해당 종목이 없어요. "
+                    f"한국 기준 {html.escape(EG.summary('pull', 'kr'))}. 1년에 30번 정도만 나오는 드문 신호라, "
+                    "나오는 날엔 맨 위에 ✅ 로 보여 드려요.</div>", unsafe_allow_html=True)
+    if any(not r["_ok"] for r in picks):
+        note = SG.track_note("mom_buy")
+        if note:
+            st.markdown(f"<div class='td-note'>📊 ✅ 표시가 없는 후보(일반 매수 적기)의 과거 성적 — {html.escape(note)}. "
+                        "아무 날이나 산 것과 비슷해 <b>참고용</b>이에요. 손절가를 꼭 지키세요.</div>", unsafe_allow_html=True)
     if not picks:
         st.info("오늘은 조건(성장·추세·타이밍)을 모두 만족하는 종목이 없습니다. **쉬는 것도 매매입니다.** "
                 "🔥 바닥권 종목이나 ⭐ 관심종목을 지켜보세요.")
     for i, r in enumerate(picks):
         mk = r["_mk"]
-        px, stop, tgt = float(r["price"]), float(r["stop"]), float(r.get("target") or 0)
+        px = float(r["price"])
         L = lights.get(mk) or {}
-        red = L.get("code") == "r"
-        lo, hi = r.get("entry_lo"), r.get("entry_hi")
-        flag = (f"<div class='td-note' style='color:#FF8A80'>🔴 {html.escape(L.get('label', ''))} 시장이 '쉬기' 상태라 오늘은 지켜보기만 권합니다.</div>"
-                if red else "")
-        rr = r.get("rr") or 0
+        if r["_ok"]:
+            stop, tgt = float(r["edge_stop"]), float(r["edge_target"])
+            hold = int(r.get("edge_hold") or 20)
+            mid = f"<div><span>사는 때</span><b style='color:#90CAF9'>다음 장 시작가 근처</b></div>"
+            tail = (f"<div class='td-note' style='margin-top:6px'>✅ 검증 조건 통과 · 목표가나 손절가에 닿으면 팔고, "
+                    f"둘 다 안 닿으면 {hold}거래일 뒤 정리 — 작게 자주 이기는 방식이라 <b>손절가를 꼭 지키는 것</b>이 핵심이에요."
+                    + (" 미국은 우위가 작아 참고용이에요." if mk == "us" else "") + "</div>")
+            flag = ""
+        else:
+            stop, tgt = float(r["stop"]), float(r.get("target") or 0)
+            lo, hi = r.get("entry_lo"), r.get("entry_hi")
+            mid = f"<div><span>매수 구간</span><b style='color:#90CAF9'>{_fmt_lv(lo, mk)}~{_fmt_lv(hi, mk)}</b></div>"
+            rr = r.get("rr") or 0
+            tail = (f"<div class='td-note' style='margin-top:6px'>참고 · 손익비 {rr:.1f} : 1 — 손절 1번에 잃는 돈의 {rr:.1f}배를 노리는 자리. "
+                    f"매수 구간 밖이면 들어올 때까지 기다리세요.</div>")
+            flag = (f"<div class='td-note' style='color:#FF8A80'>🔴 {html.escape(L.get('label', ''))} 시장이 '쉬기' 상태라 오늘은 지켜보기만 권합니다.</div>"
+                    if L.get("code") == "r" else "")
         st.markdown(
-            f"<div class='td-pick'><div><span class='n'>{'🇺🇸' if mk == 'us' else '🇰🇷'} {html.escape(UI.short_name(r.get('name') or r['ticker'], 26))}</span>"
+            f"<div class='td-pick'><div><span class='n'>{'✅ ' if r['_ok'] else ''}{'🇺🇸' if mk == 'us' else '🇰🇷'} "
+            f"{html.escape(UI.short_name(r.get('name') or r['ticker'], 26))}</span>"
             f"<span class='tk'>{html.escape(r['ticker'])} · 점수 {r.get('score', 0):.0f}</span></div>"
             f"<div class='why'>{html.escape(str(r.get('reason') or ''))}</div>"
-            f"<div class='td-lv'><div><span>현재가</span><b>{_fmt_lv(px, mk)}</b></div>"
-            f"<div><span>매수 구간</span><b style='color:#90CAF9'>{_fmt_lv(lo, mk)}~{_fmt_lv(hi, mk)}</b></div>"
+            f"<div class='td-lv'><div><span>현재가</span><b>{_fmt_lv(px, mk)}</b></div>{mid}"
             f"<div><span>손절가</span><b style='color:#FF8A80'>{_fmt_lv(stop, mk)} ({(stop / px - 1) * 100:+.1f}%)</b></div>"
             f"<div><span>목표가</span><b style='color:#00E676'>{_fmt_lv(tgt, mk)} ({(tgt / px - 1) * 100:+.1f}%)</b></div></div>"
-            f"<div class='td-note' style='margin-top:6px'>손익비 {rr:.1f} : 1 — 손절 1번에 잃는 돈의 {rr:.1f}배를 노리는 자리. "
-            f"매수 구간 밖이면 들어올 때까지 기다리세요.</div>{flag}</div>",
+            f"{tail}{flag}</div>",
             unsafe_allow_html=True)
         b1, b2 = st.columns([1, 2])
         if b1.button("📈 차트·분석 보기", key=f"td_go_{i}", width="stretch"):

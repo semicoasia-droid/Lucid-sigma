@@ -35,6 +35,8 @@ def render(pages: list[str], labels: dict):
         else:
             st.rerun()
     st.divider()
+    _health_section(s)
+    st.divider()
     st.markdown("### 📱 휴대폰 · PC 앱으로 설치")
     st.markdown("""
 아래 **앱 설치 페이지**를 열고 오른쪽 아래 **⬇ 앱 설치**를 누르세요. 앱스토어 없이 무료로 설치되고, 홈 화면에 웃는 얼굴 아이콘이 생깁니다.
@@ -127,3 +129,48 @@ def _link_section():
             n_saved, err = -1, f"{type(e).__name__}: {str(e)[:160]}"
         st.caption(f"기기 ID: {u.split(':', 1)[-1][:8]}… · 저장 방식: {kind} · 화면의 관심종목 {len(W.load())}개 · 저장소에서 읽은 관심종목 "
                    f"{n_saved if n_saved >= 0 else '읽기 실패'}개" + (f" · {err}" if err else ""))
+
+
+def _health_section(s: dict):
+    """🩺 앱 상태 점검 — 바깥 데이터가 지금 들어오는지 + 고장 나면 텔레그램 알림 받기."""
+    from .. import health as H
+    from .. import swr as SWR
+    st.markdown("### 🩺 앱 상태 점검")
+    st.caption("앱은 네이버 증권 · 야후 · 업비트 같은 바깥 사이트에서 자료를 받아 와요. 그쪽이 막히면 일부 화면이 비어요. "
+               "서버가 30분마다 사이트를 열어 보고 아래 항목을 점검해요.")
+    c1, c2 = st.columns([1, 1])
+    run_now = c1.button("🔍 지금 점검하기", key="hl_run", width="stretch")
+    on = c2.toggle("고장 나면 텔레그램으로 알려 주기", value=bool(s.get("health_alerts")), key="hl_alert",
+                   disabled=not s.get("telegram_chat_id"),
+                   help="2번 연속(약 1시간) 실패한 것만 알려요. 고쳐지면 '복구' 알림도 와요. 위에 텔레그램 ID 가 있어야 켤 수 있어요.")
+    if on != bool(s.get("health_alerts")):
+        s["health_alerts"] = on
+        if US.put("settings", s):
+            st.toast("🩺 고장 알림을 켰어요" if on else "고장 알림을 껐어요")
+    if not s.get("telegram_chat_id"):
+        st.caption("텔레그램 ID 를 먼저 저장하면 고장 알림을 켤 수 있어요.")
+    if run_now:
+        with st.spinner("11개 항목을 동시에 점검하는 중… (10초 안팎)"):
+            res = H.run_all()
+        SWR._store["health"] = (__import__("time").time(), res)  # noqa: SLF001 — 맨 위 안내 띠도 바로 반영
+    else:
+        res = SWR.get("health", H.run_all, 600, 3600, block=False)
+    if not res:
+        st.caption("⏳ 점검 결과를 준비하는 중이에요. '지금 점검하기'를 누르면 바로 볼 수 있어요.")
+        return
+    bad = [r for r in res["rows"] if not r["ok"]]
+    t = str(res.get("time", ""))[5:16].replace("T", " ")
+    if bad:
+        st.warning(f"⚠️ {len(bad)}곳이 지금 연결되지 않아요 ({t} 점검). 대부분 상대 사이트 문제라 잠시 뒤 저절로 돌아와요.")
+    else:
+        st.success(f"✅ 모두 정상이에요 ({t} 점검 · {len(res['rows'])}개 항목)")
+    rows = "".join(
+        f"<div class='hl-r'><span class='a'>{'✅' if r['ok'] else '❌'} <b>{r['name']}</b></span>"
+        f"<span class='b'>{r['impact']}</span>"
+        f"<span class='c'>{(r['detail'] if r['ok'] else (r['error'] or r['detail']))[:60]}</span></div>" for r in res["rows"])
+    st.markdown("<style>.hl-r{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) minmax(0,1.3fr);gap:10px;"
+                "padding:7px 2px;border-bottom:1px dashed #1E2433;font-size:13px;align-items:center}"
+                ".hl-r .b{color:#9AA0B4}.hl-r .c{color:#7C8296;font-size:12px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+                "@media(max-width:640px){.hl-r{grid-template-columns:1fr;gap:1px}.hl-r .c{text-align:left}}</style>"
+                f"<div class='hm-card' style='background:#121722;border:1px solid #1E2433;border-radius:12px;padding:6px 12px'>{rows}</div>",
+                unsafe_allow_html=True)

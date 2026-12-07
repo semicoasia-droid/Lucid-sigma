@@ -1701,6 +1701,58 @@ MOBILE_CSS = """<style>
 # 단축키 + 설치형 웹앱(PWA) 연결 — 부모 문서에 한 번만 설치
 APP_JS = """<script>
 (function () {
+  // 누르는 즉시 반응: 위쪽 얇은 진행 막대 + 메뉴를 옮기면 맨 위로 · 새 화면 부드럽게 나타나기 (앱처럼 느껴지게)
+  if (!window.__bfBar) {
+    window.__bfBar = true;
+    const css = document.createElement('style');
+    css.textContent = '#bf-bar{position:fixed;top:0;left:0;height:3px;width:0;z-index:1000001;pointer-events:none;opacity:0;'
+      + 'background:linear-gradient(90deg,#2962FF,#00C2A8);box-shadow:0 0 8px rgba(41,98,255,.7);border-radius:0 2px 2px 0}'
+      + '@keyframes bfIn{from{opacity:.35;transform:translateY(8px)}to{opacity:1;transform:none}}'
+      + '.bf-in [data-testid="stMainBlockContainer"]{animation:bfIn .28s ease-out}'
+      + 'button:active,[role="radio"]:active,label:active{transform:scale(.98)}';
+    document.head.appendChild(css);
+    const bar = document.createElement('div');
+    bar.id = 'bf-bar';
+    document.body.appendChild(bar);
+    let on = false, seen = false, t0 = 0, nav = false, timer = null;
+    const running = () => !!document.querySelector('[data-testid="stStatusWidgetRunningIcon"]');
+    const done = () => {
+      if (!on) return;
+      on = false; clearInterval(timer);
+      bar.style.transition = 'width .2s ease, opacity .35s ease .2s';
+      bar.style.width = '100%'; bar.style.opacity = '0';
+      if (nav) {
+        nav = false;
+        const m = document.querySelector('[data-testid="stMain"]');
+        if (m) m.scrollTo({top: 0}); window.scrollTo(0, 0);
+        const app = document.querySelector('.stApp');
+        if (app) { app.classList.remove('bf-in'); void app.offsetWidth; app.classList.add('bf-in'); }
+      }
+    };
+    const start = (isNav) => {
+      nav = nav || isNav; t0 = Date.now(); seen = false;
+      if (!on) {
+        on = true;
+        bar.style.transition = 'none'; bar.style.width = '0'; bar.style.opacity = '1';
+        void bar.offsetWidth;
+        bar.style.transition = 'width 6s cubic-bezier(.08,.8,.25,1)'; bar.style.width = '88%';
+      }
+      clearInterval(timer);
+      timer = setInterval(() => {
+        if (running()) seen = true;
+        else if (seen || Date.now() - t0 > 1500) done();   // 다시 그리기가 끝났거나, 다시 그리지 않는 클릭이면 멈춤
+        if (Date.now() - t0 > 60000) done();
+      }, 120);
+    };
+    document.addEventListener('click', e => {
+      const t = e.target.closest('button, [role="radio"], label, [role="option"], a[href^="?"]');
+      if (!t || t.closest('[role="tablist"], summary, [data-testid="stExpander"] > details > summary, #bf-bar')) return;
+      if (t.closest('[data-testid="stSidebar"]') && t.closest('label') && !t.closest('[role="radiogroup"]')) return;   // 토글·체크박스 글자
+      const isNav = !!t.closest('[data-testid="stSidebar"] [role="radiogroup"], .st-key-mnav, a[href^="?home"]');
+      start(isNav);
+    }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') start(false); }, true);
+  }
   // 금액 입력칸(UI.money_input): 입력하는 동안 천 단위 쉼표를 자동으로 (1000 → 1,000). 칸 이름 끝의 보이지 않는 표시(U+2060)로 찾는다.
   if (!window.__bfMoney) {
     window.__bfMoney = true;
@@ -1840,7 +1892,16 @@ try:   # 서버가 켜져 있고 누가 쓰고 있는 동안 단타 추천을 �
              for _m in ("kr", "us", "crypto")}
     # 공모주 · 신규 상장도 뒤에서 미리 (📅 일정 화면을 처음 열 때 기다리지 않게)
     _jobs["ipo"] = ((lambda: _il.import_module("bottomfinder.ipo_data").prefetch_all() or 1), 600, 86400)
+    _jobs["health"] = ((lambda: _il.import_module("bottomfinder.health").run_all()), 600, 3600)
     _SWR.warm(_jobs, every=30)
+except Exception:  # noqa: BLE001
+    pass
+try:   # 중요한 바깥 데이터가 끊겼을 때만 맨 위에 안내 띠 (점검은 뒤에서 10분마다 · 기다리지 않음)
+    from bottomfinder import health as _HL
+    _hb = _HL.banner_text(_SWR.get("health", _HL.run_all, 600, 3600, block=False))
+    if _hb:
+        st.markdown(f"<div style='background:#2A1F0B;border:1px solid #5C4313;color:#FFCC80;border-radius:10px;"
+                    f"padding:8px 12px;font-size:13px;margin:0 0 10px'>{_hb}</div>", unsafe_allow_html=True)
 except Exception:  # noqa: BLE001
     pass
 _t_page = time.time()

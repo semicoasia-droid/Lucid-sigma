@@ -14,12 +14,21 @@ SWING = {
                    "k": 3.0, "m": 1.5, "hold": 40, "win": 0.671, "avg_r": 0.512, "n": 228, "years": "8년 중 7년 수익"},
     ("bf", "us"): {"text": "시장 신호등 🔴(하락장) + 52주 고점보다 25% 이상 하락 + 반전 신호 동반",
                    "k": 3.0, "m": 3.0, "hold": 20, "win": 0.640, "avg_r": 0.340, "n": 397, "years": "6년 모두 수익"},
-    ("pull", "kr"): {"text": "시장 신호등 🟢/🟡 + RSI 45 이하 + 6개월간 코스피보다 10%p 이상 강함 + 52주 고점 대비 −3~−25%",
-                     "k": 3.0, "m": 2.0, "hold": 20, "win": 0.584, "avg_r": 0.309, "n": 279, "years": "8년 중 7년 수익"},
-    ("pull", "us"): {"text": "RSI 45 이하 + 거래량 평소 1.5배 이상 + 6개월간 S&P500보다 10%p 이상 강함",
-                     "k": 2.5, "m": 2.0, "hold": 20, "win": 0.573, "avg_r": 0.250, "n": 103, "years": "9년 중 7년 수익"},
+    # 추세 눌림 — 2026-12 재탐색 (5,231개 조합, 2023년까지 자료로 고르고 2024년~ 자료로 따로 확인, 같은 출구로 '아무 날이나 샀을 때'와 비교)
+    #   핵심 = 상승 추세 + 6개월 주도주 + '깊은' 눌림(20일선보다 ATR 2배 이상 아래). 출구 = 목표 +1 ATR · 손절 −3/−4 ATR · 최대 20거래일.
+    #   예전 조건(20일선 근처 · RSI 40~65)은 20일 뒤 상승 확률이 아무 날이나 산 것과 같아(약 50%) 우위가 없었다.
+    ("pull", "kr"): {"text": "상승 추세(200일선 위 · 50일선이 200일선 위에서 오르는 중) + 6개월간 코스피보다 10%p 이상 강함 "
+                             "+ 오늘 종가가 20일선보다 하루 평균 움직임(ATR)의 2배 이상 아래로 깊게 눌림",
+                     "k": 3.0, "tgt_atr": 1.0, "hold": 20, "win": 0.828, "avg_pct": 2.92, "n": 268, "years": "9년 중 8년 수익",
+                     "test": (106, 0.858), "up20": (0.616, 0.495)},
+    ("pull", "us"): {"text": "상승 추세(200일선 위 · 50일선이 200일선 위에서 오르는 중) + 6개월간 S&P500보다 10%p 이상 강함 "
+                             "+ 20일선보다 ATR 2배 이상 아래로 깊게 눌림 + 오늘 그날 범위의 아래쪽 25% 안에서 마감",
+                     "k": 4.0, "tgt_atr": 1.0, "hold": 20, "win": 0.833, "avg_pct": 1.55, "n": 377, "years": "9년 모두 수익",
+                     "test": (145, 0.821), "up20": (0.618, 0.559), "weak": True},
 }
-BEFORE = {("bf", "kr"): (0.375, 0.248), ("bf", "us"): (0.430, 0.326), ("pull", "kr"): (0.440, 0.223), ("pull", "us"): (0.417, 0.189)}
+BEFORE = {("bf", "kr"): (0.375, 0.248), ("bf", "us"): (0.430, 0.326)}
+# 추세 눌림: 같은 출구(목표 +1 ATR · 손절 −3/−4 ATR · 20일)로 '아무 날이나 샀을 때'의 승률 · 1회 평균 %
+BEFORE_PCT = {("pull", "kr"): (0.715, 0.11), ("pull", "us"): (0.777, 0.49)}
 KIND_KO = {"bf": "🔥 바닥 신호", "pull": "🚀 추세 눌림 매수"}
 NOTE = ("미국 125 · 한국 153 종목 10년 일봉 재현 · 다음 날 시가 매수 · 수수료 포함 · 앞 기간에서 고르고 뒤 기간·연도별로 확인. "
         "지금 상장된 종목으로 재현해 실제보다 조금 좋게 나왔을 수 있습니다.")
@@ -37,7 +46,8 @@ def plan(kind: str, market: str, close: float, atr: float) -> dict | None:
     if stop <= 0:
         return None
     risk = close - stop
-    return {"stop": stop, "target": close + r["m"] * risk, "hold": r["hold"], "risk_pct": risk / close * 100}
+    target = close + r["tgt_atr"] * atr if r.get("tgt_atr") else close + r["m"] * risk
+    return {"stop": stop, "target": target, "hold": r["hold"], "risk_pct": risk / close * 100}
 
 
 def bf_ok(market: str, score: float | None, trig: bool, near: float | None, light: float | None) -> bool:
@@ -52,16 +62,16 @@ def bf_ok(market: str, score: float | None, trig: bool, near: float | None, ligh
 
 
 def pull_ok(market: str, r: dict, light: float | None) -> bool:
-    """추세 눌림 (오늘 종가 기준). r: price, ema20/50/200, e50_up20, d20, rsi, near_high, vr20, rs6."""
+    """추세 눌림 (오늘 종가 기준). r: price, ema20/50/200, e50_up20, d20, rs6, ibs.
+    시장 신호등은 과거 확인에서 성적을 올리지 못해 조건에서 뺐다 (light 인자는 호환용으로만 남김)."""
     try:
-        base = (r["price"] > r["ema200"] and r["ema50"] > r["ema200"] and r["e50_up20"] and -2.5 <= r["d20"] <= 2.0
-                and r["rsi"] <= 65)
-        if not base or r["rsi"] > 45 or r.get("rs6") is None or r["rs6"] <= 0.10:
+        if not (r["price"] > r["ema200"] and r["ema50"] > r["ema200"] and r["e50_up20"]
+                and r.get("rs6") is not None and r["rs6"] > 0.10 and r["d20"] <= -2.0):
             return False
         if market == "kr":
-            return light is not None and light >= 40 and -25 <= r["near_high"] <= -3
+            return True
         if market == "us":
-            return (r.get("vr20") or 0) >= 1.5
+            return r.get("ibs") is not None and r["ibs"] < 0.25
     except (KeyError, TypeError):
         return False
     return False
@@ -69,7 +79,24 @@ def pull_ok(market: str, r: dict, light: float | None) -> bool:
 
 def badge(kind: str, market: str) -> str:
     r = rule(kind, market)
-    return "" if not r else f"✅ 검증 조건 · 과거 승률 {r['win'] * 100:.0f}% · 평균 {r['avg_r']:+.2f}R"
+    if not r:
+        return ""
+    avg = f"평균 {r['avg_pct']:+.1f}%" if "avg_pct" in r else f"평균 {r['avg_r']:+.2f}R"
+    return f"✅ 검증 조건 · 과거 승률 {r['win'] * 100:.0f}% · {avg}"
+
+
+def summary(kind: str, market: str) -> str:
+    """한 줄 성적 (홈 '오늘의 후보'): 과거 승률 · 같은 방식으로 아무 날이나 샀을 때 · 규칙을 정한 뒤 확인한 성적."""
+    r = rule(kind, market)
+    if not r or "avg_pct" not in r:
+        return ""
+    b = BEFORE_PCT.get((kind, market))
+    txt = f"과거 9년 {r['n']}번 중 {r['win'] * 100:.0f}%가 수익으로 끝남 · 1회 평균 {r['avg_pct']:+.1f}%"
+    if b:
+        txt += f" (같은 방식으로 아무 날이나 샀을 때 {b[0] * 100:.0f}% · {b[1]:+.1f}%)"
+    if r.get("test"):
+        txt += f" · 규칙을 정한 뒤 확인한 2024년~ {r['test'][0]}번 중 {r['test'][1] * 100:.0f}%"
+    return txt
 
 
 def _fmt(x) -> str:
@@ -85,12 +112,24 @@ def rule_html(kind: str, market: str) -> str:
         return ""
     b = BEFORE.get((kind, market))
     mk = "🇰🇷 한국" if market == "kr" else "🇺🇸 미국"
-    before = f" (조건 없이: 승률 {b[0] * 100:.0f}% · {b[1]:+.2f}R)" if b else ""
+    if "tgt_atr" in r:
+        bp = BEFORE_PCT.get((kind, market))
+        before = f" (같은 방식으로 아무 날이나 샀을 때: 승률 {bp[0] * 100:.0f}% · {bp[1]:+.1f}%)" if bp else ""
+        how = (f"사는 법: 장 마감 때 조건이 맞으면 다음 날 장 시작에 사고, 목표가(산 값 + 하루 평균 움직임 {r['tgt_atr']:g}배)나 "
+               f"손절가(산 값 − {r['k']:g}배)에 닿으면 팔기 · 최대 {r['hold']}거래일 보유")
+        avg = f"1회 평균 {r['avg_pct']:+.1f}%{before}"
+        test = (f"<br>규칙은 2023년까지 자료로 정하고, 2024년 이후 자료로 따로 확인: {r['test'][0]}번 중 {r['test'][1] * 100:.0f}% 수익"
+                if r.get("test") else "")
+        weak = "<br>⚠️ 미국은 아무 날이나 샀을 때보다 낫긴 하지만 차이가 크지 않아요 — 참고용으로 보세요." if r.get("weak") else ""
+    else:
+        before = f" (조건 없이: 승률 {b[0] * 100:.0f}% · {b[1]:+.2f}R)" if b else ""
+        how = (f"사는 법: 신호 다음 날 장 시작에 사고, 손절가나 목표가(손절폭의 {r['m']:g}배)에 닿으면 팔기 · "
+               f"최대 {r['hold']}거래일 보유")
+        avg, test, weak = f"1회 평균 {r['avg_r']:+.2f}R{before}", "", ""
     return (f"<div style='font-size:13px;line-height:1.6;margin:2px 0 8px'><b>{mk} · {KIND_KO[kind]}</b> · "
-            f"과거 10년 승률 <b>{r['win'] * 100:.0f}%</b> <span style='opacity:.75'>({r['n']}회 · {r['years']})</span>"
+            f"과거 승률 <b>{r['win'] * 100:.0f}%</b> <span style='opacity:.75'>({r['n']}회 · {r['years']})</span>"
             f"<details style='font-size:12px;opacity:.8;margin-top:2px'><summary style='cursor:pointer'>조건 · 사고파는 법</summary>"
-            f"조건: {r['text']}<br>사는 법: 신호 다음 날 장 시작에 사고, 손절가나 목표가(손절폭의 {r['m']:g}배)에 닿으면 팔기 · "
-            f"최대 {r['hold']}거래일 보유<br>1회 평균 {r['avg_r']:+.2f}R{before}</details></div>")
+            f"조건: {r['text']}<br>{how}<br>{avg}{test}{weak}</details></div>")
 
 
 def _short(name) -> str:

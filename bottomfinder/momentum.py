@@ -263,6 +263,8 @@ def _tech(df: pd.DataFrame) -> dict | None:
         "bull_bar": bool(c.iloc[-1] > df["open"].iloc[-1] and c.iloc[-1] > c.iloc[-2]),
         "reclaim20": bool(px > e20.iloc[-1] and below20_recent),
         "swing_lo": float(lo.iloc[-20:].min()),
+        # 오늘 종가가 하루 범위(저가~고가)의 어디서 끝났나: 0 = 저가 마감, 1 = 고가 마감 (✅ 미국 추세 눌림 조건)
+        "ibs": float((c.iloc[-1] - lo.iloc[-1]) / (h.iloc[-1] - lo.iloc[-1])) if h.iloc[-1] > lo.iloc[-1] else 0.5,
         "spark": [round(float(x), 4) for x in c.iloc[-126::3].values],
     }
 
@@ -460,6 +462,9 @@ def compute(market: str, progress=None) -> dict:
         r["edge"] = bool(EG.pull_ok(market, r, light_sc))                   # ✅ 검증 조건 (edge.SWING)
         if r["edge"]:
             p = EG.plan("pull", market, r["price"], r["atr"]) or {}
+            if market == "kr" and p:   # 한국은 실제 주문 가능한 호가 단위로 (손절은 내림 · 목표는 가까운 호가)
+                from .system import _kr_round
+                p = dict(p, stop=_kr_round(p["stop"], "down"), target=_kr_round(p["target"]))
             r.update(edge_stop=p.get("stop"), edge_target=p.get("target"), edge_hold=p.get("hold"))
         r["dd_high"] = r["near_high"]
     df = pd.DataFrame(recs).drop(columns=["_hot"])
