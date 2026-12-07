@@ -152,6 +152,27 @@ def bot_token() -> str | None:
         return None
 
 
+_BOT_NAME: list = [None, 0.0]
+
+
+def bot_username() -> str | None:
+    """알림 봇의 @아이디 (토큰으로 텔레그램에 물어봄 · 1시간 캐시). 사용자에게 '봇 열기' 링크를 보여 주는 데 쓴다."""
+    import time as _t
+    if _BOT_NAME[0] and _t.time() - _BOT_NAME[1] < 3600:
+        return _BOT_NAME[0]
+    tok = bot_token()
+    if not tok:
+        return None
+    try:
+        r = requests.get(f"https://api.telegram.org/bot{tok}/getMe", timeout=8)
+        name = (r.json().get("result") or {}).get("username") if r.ok else None
+    except Exception:
+        name = None
+    if name:
+        _BOT_NAME[:] = [name, _t.time()]
+    return name
+
+
 def send_telegram(chat_id: str | None, text: str) -> bool:
     tok, chat = bot_token(), chat_id or os.getenv("TELEGRAM_CHAT_ID")
     if not (tok and chat):

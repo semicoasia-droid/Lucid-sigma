@@ -116,7 +116,7 @@ def _rules_list(rules: list[dict]):
 def _log():
     log = US.get("alert_log", []) or []
     if not log:
-        st.write("아직 울린 알림이 없습니다. (서버 알림·monitor.bat 이 보낸 알림이 여기에 쌓입니다)")
+        st.write("아직 울린 알림이 없습니다. 규칙에 맞는 일이 생기면 여기에 쌓입니다.")
         return
     st.dataframe(pd.DataFrame(log).rename(columns={"time": "시각", "ticker": "종목", "kind": "종류", "msg": "내용", "price": "가격",
                                                    "telegram": "텔레그램"}), hide_index=True, width="stretch", height=480)
@@ -125,24 +125,26 @@ def _log():
 def _setup(is_local: bool):
     st.markdown("#### 📱 텔레그램 연결")
     chat = US.setting("telegram_chat_id", "") or ""
-    st.markdown("1. 텔레그램에서 내가 만든 알림 봇(@BotFather 로 생성)에게 아무 메시지나 한 번 보냅니다.\n"
-                "2. 텔레그램에서 **@userinfobot** 에게 말을 걸면 내 **chat_id**(숫자)를 알려 줍니다.\n3. 아래에 붙여넣고 저장 → 테스트.")
+    bot = A.bot_username()
+    step1 = (f"1. [**@{bot}** 알림 봇 열기](https://t.me/{bot}) → 텔레그램에서 **시작(Start)** 을 누릅니다." if bot else
+             "1. 텔레그램에서 Lucid-sigma 알림 봇을 열고 **시작(Start)** 을 누릅니다.")
+    st.markdown(step1 + "\n2. [**@userinfobot**](https://t.me/userinfobot) 에게 아무 말이나 보내면 내 **ID**(숫자)를 알려 줍니다."
+                "\n3. 그 숫자를 아래에 붙여넣고 **저장 → 테스트**.")
     c1, c2, c3 = st.columns([2, 1, 1], vertical_alignment="bottom")
-    v = c1.text_input("내 텔레그램 chat_id", value=chat, placeholder="예: 123456789")
+    v = c1.text_input("내 텔레그램 ID", value=chat, placeholder="예: 123456789")
     if c2.button("💾 저장", width="stretch", key="tg_save"):
         US.set_setting("telegram_chat_id", v.strip())
         st.toast("저장했습니다")
     if c3.button("📨 테스트", width="stretch", key="tg_test"):
         ok = A.send_telegram(v.strip() or None, "✅ Lucid-sigma 알림 테스트 — 연결되었습니다.")
         (st.success if ok else st.error)("보냈습니다. 텔레그램을 확인하세요." if ok else
-                                         "실패 — chat_id 를 확인하고, 봇에게 먼저 메시지를 보냈는지 확인하세요. (봇 토큰이 설정되지 않았을 수도 있습니다)")
+                                         "보내지 못했습니다 — ID 숫자가 맞는지, 알림 봇에서 '시작'을 눌렀는지 확인해 주세요.")
     ea = st.toggle("관심종목 실적 발표 2일 전 알림", value=US.setting("earn_alerts", True))
     if ea != US.setting("earn_alerts", True):
         US.set_setting("earn_alerts", ea)
-    st.markdown("#### ☁️ PC 를 꺼도 오는 알림")
-    st.markdown("GitHub Actions(무료)가 **평일 장 시간 30분마다 · 주말 2시간마다** 규칙을 계산해 텔레그램으로 보냅니다. "
-                "한 번만 설정하면 됩니다 → `서버알림_설정방법.md`" +
-                ("\n\n내 PC 에서는 `monitor.bat` 을 켜 두면 5분마다 같은 규칙으로 알림을 보냅니다." if is_local else ""))
+    st.markdown("#### ☁️ 앱을 닫아도 오는 알림")
+    st.markdown("텔레그램을 연결해 두면 서버가 **평일 장 시간 30분마다 · 주말 2시간마다** 내 알림 규칙을 확인해 보내 드립니다." +
+                ("\n\n(내 PC: `monitor.bat` 을 켜 두면 5분마다 같은 규칙으로 알림)" if is_local else ""))
 
 
 def render(is_local: bool = True):
@@ -150,7 +152,7 @@ def render(is_local: bool = True):
     rules = US.get("alert_rules", []) or []
     chat = US.setting("telegram_chat_id")
     st.markdown(f"<div class='small'>규칙 {len(rules)}개 · 텔레그램 "
-                f"{'<b style=\"color:#00E676\">연결됨</b>' if chat or (is_local and A.bot_token()) else '<b style=\"color:#FF9100\">미연결</b> — 설정 탭에서 chat_id 를 넣으세요'}"
+                f"{'<b style=\"color:#00E676\">연결됨</b>' if chat or (is_local and A.bot_token()) else '<b style=\"color:#FF9100\">미연결</b> — 📱 텔레그램 탭에서 연결하세요'}"
                 f"</div>", unsafe_allow_html=True)
     t1, t2, t3 = st.tabs(["⚙️ 알림 규칙", "📜 알림 기록", "📱 텔레그램 · 서버 알림"])
     with t1:

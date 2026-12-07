@@ -176,7 +176,7 @@ def _today(lights: dict):
                 if red else "")
         rr = r.get("rr") or 0
         st.markdown(
-            f"<div class='td-pick'><div><span class='n'>{'🇺🇸' if mk == 'us' else '🇰🇷'} {html.escape(str(r.get('name') or r['ticker']))[:28]}</span>"
+            f"<div class='td-pick'><div><span class='n'>{'🇺🇸' if mk == 'us' else '🇰🇷'} {html.escape(UI.short_name(r.get('name') or r['ticker'], 26))}</span>"
             f"<span class='tk'>{html.escape(r['ticker'])} · 점수 {r.get('score', 0):.0f}</span></div>"
             f"<div class='why'>{html.escape(str(r.get('reason') or ''))}</div>"
             f"<div class='td-lv'><div><span>현재가</span><b>{_fmt_lv(px, mk)}</b></div>"
@@ -316,13 +316,13 @@ def render():
         pedge += [dict(r, _mk=mk, market=mk) for r in rows_ if r.get("edge")]
         picks += [dict(r, _mk=mk) for r in rows_ if r.get("label_key") == "buy" and not r.get("edge")][:4]
     ph = EG.rows_html(pedge, "pull", 4) + "".join(
-        f"<div class='hm-row'><span class='n'>{html.escape(str(r.get('name') or r['ticker']))[:22]}</span>"
+        f"<div class='hm-row'><span class='n'>{html.escape(UI.short_name(r.get('name') or r['ticker'], 22))}</span>"
         f"<span class='r'>{r['ticker']} · {r.get('score', 0):.0f}점</span></div>" for r in picks[:max(0, 8 - min(4, len(pedge)))])         or "<div class='small'>지금 '매수 적기' 종목이 없습니다.</div>"
     res = DS.load() or {}
     bedge = [r for r in res.get("rows", []) if r.get("edge")]
     bots = sorted([r for r in res.get("rows", []) if r.get("total") is not None and not r.get("edge")], key=lambda r: -r["total"])
     bh = EG.rows_html(bedge, "bf", 4) + "".join(
-        f"<div class='hm-row'><span class='n'>{html.escape(str(r.get('name') or r['ticker']))[:22]}</span>"
+        f"<div class='hm-row'><span class='n'>{html.escape(UI.short_name(r.get('name') or r['ticker'], 22))}</span>"
         f"<span class='r'>{r['ticker']} · {r['total']:.0f}점</span></div>" for r in bots[:max(0, 8 - min(4, len(bedge)))])         or "<div class='small'>바닥권 스캔 결과가 없습니다.</div>"
     if pedge or bedge:
         bh += "<div class='small' style='margin-top:4px'>✅ = 과거 10년 재현에서 승률·수익이 확인된 조건 통과 (📊 성적표에서 근거 확인)</div>"

@@ -1062,10 +1062,15 @@ def page_live():
         return
 
     tickers = tuple(d["ticker"] for d in items)
-    mon = _monitor_running()
-    st.markdown(f"<div class='small'>{len(tickers)}종목 감시 중 · 백그라운드 알림(윈도우 팝업·텔레그램): "
-                f"{'<b style=\"color:#00E676\">monitor.bat 실행 중</b>' if mon else '<b style=\"color:#FF9100\">꺼짐</b> — 창을 닫아도 알림을 받으려면 monitor.bat 을 실행하세요'}"
-                f"</div>", unsafe_allow_html=True)
+    local = _is_local()
+    if local:
+        mon = _monitor_running()
+        st.markdown(f"<div class='small'>{len(tickers)}종목 감시 중 · 백그라운드 알림(윈도우 팝업·텔레그램): "
+                    f"{'<b style=\"color:#00E676\">monitor.bat 실행 중</b>' if mon else '<b style=\"color:#FF9100\">꺼짐</b> — 창을 닫아도 알림을 받으려면 monitor.bat 을 실행하세요'}"
+                    f"</div>", unsafe_allow_html=True)
+    else:
+        st.markdown(f"<div class='small'>{len(tickers)}종목 감시 중 · 앱을 닫아도 알림을 받으려면 🔔 알림 센터에서 텔레그램을 연결하세요</div>",
+                    unsafe_allow_html=True)
 
     @st.fragment(run_every=price_every())
     def board():
@@ -1108,9 +1113,11 @@ def page_live():
 
     board()
 
-    t1, t2, t3 = st.tabs(["🔔 가격 알림 · 편집", "📜 알림 기록", "⚙️ 백그라운드 모니터"])
+    tabs = st.tabs(["🔔 가격 알림 · 편집", "📜 알림 기록"] + (["⚙️ 백그라운드 모니터"] if local else []))
+    t1, t2 = tabs[0], tabs[1]
+    t3 = tabs[2] if local else None
     with t1:
-        st.caption("매수 희망가(이하로 내려오면) · 목표가(이상 올라가면)를 적으면 monitor.bat 이 윈도우 팝업·텔레그램으로 알려줍니다. "
+        st.caption("매수 희망가(이하로 내려오면) · 목표가(이상 올라가면)를 적어 두면 그 가격에 닿을 때 알려 드려요. "
                    "'삭제'를 체크하고 저장하면 관심종목에서 빠집니다.")
         ed = pd.DataFrame([{"티커": d["ticker"], "이름": d.get("name", ""), "매수 희망가 ↓": d.get("alert_below"),
                             "목표가 ↑": d.get("alert_above"), "삭제": False} for d in items])
@@ -1135,6 +1142,8 @@ def page_live():
             st.dataframe(pd.read_csv(log, encoding="utf-8-sig").iloc[::-1].head(100), hide_index=True, width="stretch")
         else:
             st.write("아직 알림이 없습니다.")
+    if t3 is None:
+        return
     with t3:
         st.markdown("""
 **monitor.bat** 을 켜 두면 대시보드를 닫아도 5분마다 관심종목을 다시 계산해 **새로 생긴 신호만** 알려줍니다.

@@ -661,3 +661,18 @@ _cards = st.components.v2.component("bf_cards", css=_CARD_CSS, js=_CARD_JS)
 def card_grid(key: str, cards: list[dict]):
     """cards: [{"t","title","name","score","color","chips":[[글자,색]],"spark","line1","line2","starred"}]"""
     return _cards(key=key, data=_clean({"cards": cards}), on_star_change=lambda: None, on_open_change=lambda: None)
+
+
+_NAME_SUFFIX = __import__("re").compile(
+    r"[,\s]+(Corporation|Corp\.?|Incorporated|Inc\.?|Holdings?|Group|Company|Co\.?|Limited|Ltd\.?|plc|PLC|N\.V\.|S\.A\.|AG|SE|L\.P\.|LP)$")
+
+
+def short_name(name, limit: int = 22) -> str:
+    """'Permian Resources Corporation' → 'Permian Resources' — 영문 회사명 꼬리(Inc., Corp. …)를 떼고, 길면 … 로 줄인다."""
+    s = str(name or "").strip()
+    for _ in range(3):
+        s2 = _NAME_SUFFIX.sub("", s).strip(" ,")
+        if s2 == s or not s2:
+            break
+        s = s2
+    return s if len(s) <= limit else s[:limit - 1].rstrip() + "…"
