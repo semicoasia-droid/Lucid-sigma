@@ -1023,8 +1023,8 @@ CR_KINDS = {"up": "상승", "down": "하락", "value": "거래대금", "hod": "2
 def scanners_body(default_mkt: str, paused: bool, every: int):
     mkt_opts = {"kr": "🇰🇷 한국", "us": "🇺🇸 미국", "crypto": "₿ 코인"}
     c1, c2, c3 = st.columns([1.3, 3, 1.4])
-    mkt = c1.segmented_control("시장", list(mkt_opts), default=default_mkt if default_mkt in mkt_opts else "us", key="dt_scan_mkt",
-                               format_func=lambda k: mkt_opts[k], label_visibility="collapsed") or "us"
+    mkt = c1.segmented_control("시장", list(mkt_opts), default=default_mkt if default_mkt in mkt_opts else "kr", key="dt_scan_mkt",
+                               format_func=lambda k: mkt_opts[k], label_visibility="collapsed") or "kr"
     kinds = {"us": US_KINDS, "kr": KR_KINDS, "crypto": CR_KINDS}[mkt]
     kind = c2.pills("종류", list(kinds), default=list(kinds)[0], key=f"dt_scan_kind_{mkt}", format_func=lambda k: kinds[k],
                     label_visibility="collapsed") or list(kinds)[0]
@@ -1812,8 +1812,8 @@ def render_picks():
     dm = _auto_market("dt_pk_mkt")
     market = c1.segmented_control("시장", list(PICK_MARKETS), key="dt_pk_mkt", format_func=lambda k: PICK_MARKETS[k],
                                   label_visibility="collapsed") or dm
-    every = c2.segmented_control("갱신", [5, 20, 30, 60], default=20, key="dt_pk_every", format_func=lambda x: f"{x}초마다",
-                                 label_visibility="collapsed") or 20
+    every = c2.segmented_control("갱신", [5, 20, 30, 60], default=5, key="dt_pk_every", format_func=lambda x: f"{x}초마다",
+                                 label_visibility="collapsed") or 5
     paused = c3.toggle("⏸ 일시정지", key="dt_pk_pause", help="추천 화면 갱신만 멈춥니다. 감시 종목 알림은 계속 확인합니다.")
     run = None if paused else int(every)
     run_w = int(every)                                  # 알림 확인은 일시정지와 무관하게 계속

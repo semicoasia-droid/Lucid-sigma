@@ -999,7 +999,7 @@ def _live_on() -> bool:
 
 def render(live_quotes=None):  # noqa: ARG001  (app.py 호환용 인자)
     st.markdown("## 🏆 시가총액 TOP 100")
-    mk = st.segmented_control("시장", list(MARKETS), default="미국", key="mc2_market") or "미국"
+    mk = st.segmented_control("시장", list(MARKETS), default="한국", key="mc2_market") or "한국"
     market = MARKETS[mk]
     kr_sub = "통합"
     c1, c2 = st.columns([2, 1])
