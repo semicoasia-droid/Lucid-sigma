@@ -1517,9 +1517,9 @@ a.sb-brand .tt, a.sb-brand .tt * {text-decoration:none !important;} a.sb-brand .
 [data-testid="stSidebar"] [data-testid="stSelectbox"] [data-testid="stWidgetLabel"] p {font-size: 11.5px; color:#8C92A6;}
 /* 카드 */
 .sb-card {background:#121722; border:1px solid #1E2433; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;}
-.sb-q {display:flex; justify-content:space-between; align-items:center; padding: 4px 0; font-size: 12.5px; border-bottom: 1px dashed #1B2030;}
+.sb-q {display:grid; grid-template-columns: minmax(0,1fr) auto 58px; column-gap:8px; align-items:center; padding: 4px 0; font-size: 12.5px; border-bottom: 1px dashed #1B2030;}
 .sb-q:last-child {border-bottom: none;}
-.sb-q .n {color:#8C92A6; font-weight:600;} .sb-q .v {color:#D9DCE5; font-weight:700; font-variant-numeric: tabular-nums;}
+.sb-q .n {color:#8C92A6; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;} .sb-q .v {color:#D9DCE5; font-weight:700; text-align:right; font-variant-numeric: tabular-nums;}
 .sb-q .c {font-weight:700; font-size: 11.5px; min-width: 52px; text-align:right; font-variant-numeric: tabular-nums;}
 .sb-reg {display:flex; align-items:center; gap:8px; font-weight:800; font-size: 14px;}
 .sb-dot {width:9px; height:9px; border-radius:50%; box-shadow: 0 0 10px currentColor;}

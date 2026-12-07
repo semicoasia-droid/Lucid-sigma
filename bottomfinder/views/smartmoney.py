@@ -41,7 +41,8 @@ _CSS = f"""
 .sm-card .row:last-child {{border-bottom:none;}}
 .sm-card .row .n {{color:{TEXT}; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;}}
 .sm-card .row .a {{font-weight:800; white-space:nowrap; font-variant-numeric:tabular-nums;}}
-.sm-card .row .m {{color:{MUTED}; font-size:11.5px; white-space:nowrap;}}
+.sm-card .row > span:last-child {{white-space:nowrap; flex-shrink:0;}}
+.sm-card .row .m {{color:{MUTED}; font-size:11.5px; white-space:nowrap; display:inline-block; min-width:52px; text-align:right; font-variant-numeric:tabular-nums;}}
 .sm-card h5 {{margin:0 0 4px 0; font-size:13px; color:{TEXT}; font-weight:800;}}
 .sm-badge {{display:inline-block; font-size:10.5px; font-weight:800; padding:2px 7px; border-radius:6px; white-space:nowrap;
            background:#1A1F2C; color:{MUTED}; border:1px solid {BORDER};}}
