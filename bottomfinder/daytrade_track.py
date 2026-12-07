@@ -47,7 +47,7 @@ OUTCOME_KO = {"open": "진행 중", "T1": "1차 목표", "T2": "2차 목표", "S
 
 def session_end(market: str, d: date) -> pd.Timestamp:
     if market == "crypto":
-        return pd.Timestamp(d) + pd.Timedelta(days=1, minutes=HOLD_MAX + TRIGGER_WIN)
+        return pd.Timestamp(d) + pd.Timedelta(days=1, minutes=max(HOLD_MAX, 480) + TRIGGER_WIN)   # ✅ 코인은 최대 8시간
     h, m = SESSION_END.get(market, (16, 0))
     return pd.Timestamp(d) + pd.Timedelta(hours=h, minutes=m)
 
@@ -206,7 +206,7 @@ def log_picks(picks: list[dict]) -> int:
                 items.append({"id": pid, "date": str(bt.date()), "time": bt.strftime("%H:%M"), "ts": str(bt),
                               "market": p.get("market"), "ticker": p["ticker"], "name": p.get("name"), "setup": p.get("setup"),
                               "setup_key": key, "side": p.get("side", "long"), "entry": p["entry"], "stop": p["stop"],
-                              "t1": p["t1"], "t2": p["t2"], "score": p.get("score"), "grade": p.get("grade"), "sure": bool(p.get("sure")),
+                              "t1": p["t1"], "t2": p["t2"], "hold": p.get("hold"), "score": p.get("score"), "grade": p.get("grade"), "sure": bool(p.get("sure")),
                               "status_at_log": p.get("status"), "triggered": False, "trigger_time": None, "outcome": "open",
                               "exit_price": None, "r_multiple": None, "mfe_r": None, "mae_r": None, "resolved_at": None,
                               "logged_at": DT.now_kst().strftime("%Y-%m-%d %H:%M:%S")})
@@ -473,12 +473,12 @@ def _replay_one(args) -> list[dict]:
                 continue
             used.add(key)
             sim_bars = m1 if market == "crypto" else day
-            res = simulate(ev, sim_bars, t, market, session_end(market, sd) if market != "crypto" else t + pd.Timedelta(minutes=TRIGGER_WIN + HOLD_MAX + 5))
+            res = simulate(ev, sim_bars, t, market, session_end(market, sd) if market != "crypto" else t + pd.Timedelta(minutes=TRIGGER_WIN + max(HOLD_MAX, int(ev.get("hold") or 0)) + 5))
             trades.append({"date": str(sd), "ts": str(t), "ticker": ticker, "market": market, "setup_key": key, "side": ev["side"],
                            "grade": ev["grade"], "score": ev["score"], "status_at_log": ev["status"], "rr": round(ev["rr"], 2),
                            "risk_pct": round(ev["risk_pct"], 2), "sure": bool(ev.get("sure")), "rvol": ev.get("rvol"),
                            "bias": ev.get("bias"), "vw_slope": ev.get("vw_slope"), "ext": ev.get("ext"), "trend": ev.get("trend"), "chg": ev.get("chg"),
-                           "net_rr": ev.get("net_rr"), **res})
+                           "net_rr": ev.get("net_rr"), "hm": ev.get("hm"), **res})
     return trades
 
 

@@ -28,7 +28,7 @@ TRADES = ROOT / "dt_trades_long.json.gz"
 SUMMARY = ROOT / "dt_backtest_long.json"
 KEEP_DAYS = 365
 KEEP_FIELDS = ("date", "ts", "ticker", "market", "setup_key", "side", "grade", "score", "status_at_log", "rr", "risk_pct", "rvol",
-               "bias", "vw_slope", "ext", "trend", "chg", "net_rr", "outcome", "triggered", "r_multiple", "src")
+               "bias", "vw_slope", "ext", "trend", "chg", "net_rr", "hm", "outcome", "triggered", "r_multiple", "src")
 
 
 def load() -> dict[str, list[dict]]:
@@ -64,15 +64,25 @@ def merge(data: dict, market: str, new: list[dict], src: str) -> dict:
     return data
 
 
+def _hm(t: dict) -> int | None:
+    if t.get("hm") is not None:
+        return int(t["hm"])
+    ts = str(t.get("ts") or "")
+    try:
+        return int(ts[11:13]) * 100 + int(ts[14:16])
+    except ValueError:
+        return None
+
+
 def sure_now(t: dict) -> bool:
     """지금의 ✅ 확실 조건으로 다시 판정 (조건을 바꾸면 과거 기록에도 바로 반영)."""
     return t.get("side", "long") == "long" and DT.is_sure(t.get("market"), "long", t.get("rvol"), t.get("bias"), t.get("vw_slope"),
                                                           t.get("status_at_log") or "go", t.get("ext"), t.get("trend"), t.get("chg"),
-                                                          t.get("net_rr"), t.get("setup_key"))
+                                                          t.get("net_rr"), t.get("setup_key"), _hm(t))
 
 
 # 안전장치: 한국·코인은 그 종목의 '이전' ✅ 거래(체결된 것)가 2번 이상이고 평균이 손해면 ✅ 에서 뺀다 (그 날 이전 기록만 사용).
-SKIP_LOSERS = ("kr", "crypto")
+SKIP_LOSERS = ("kr",)                       # 코인은 ✅ 규칙을 승률 우선으로 바꾼 뒤 이 장치가 오히려 성적을 낮춰 제외
 LOSER_MIN_N = 2
 
 
