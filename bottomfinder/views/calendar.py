@@ -125,7 +125,9 @@ def earnings_events(items: list[tuple[str, str, str]] | None = None) -> list[dic
         nm = name if name and name != t else t
         out.append({"date": ne["date"], "title": f"{nm} 실적 발표", "kind": "earnings", "sub": src, "ticker": t,
                     "name": nm, "importance": "상" if src == "portfolio" else "중", "days": ne["days"],
-                    "eps_est": ne.get("eps_est"), "time_kst": "", "country": ""})
+                    "eps_est": ne.get("eps_est"), "country": "", "guess": ne.get("guess", False),
+                    "time_kst": {"after": "다음날 아침 (미국 장 마감 후)",
+                                 "before": "그날 밤 (미국 장 시작 전)"}.get(ne.get("when"), "")})
     return out
 
 
@@ -418,16 +420,18 @@ def _render_econ():
                 badge = "D-DAY" if dd == 0 else f"D-{dd}"
                 bcol = "#FF5252" if dd <= 2 else "#FFB74D" if dd <= 7 else "#2962FF"
                 sub = ("보유" if e.get("sub") == "portfolio" else "관심") + (f" · 예상 EPS {e['eps_est']:,.2f}" if e.get("eps_est") is not None else "")
-                when = f" · 한국시간 {e['time_kst']}" if e.get("time_kst") else ""
+                if e.get("time_kst"):
+                    sub += f" · 한국시간 {e['time_kst']}"
+                guess = " <small style='color:#7C8296;font-weight:500'>(추정)</small>" if e.get("guess") else ""
                 body += (f"<div class='er'><div class='l'><b>{html.escape(str(e['name']))}</b>"
                          f"<span>{html.escape(e['ticker'])} · {html.escape(sub)}</span></div>"
-                         f"<div class='r'><b>{d.month}/{d.day} ({WEEK_KO[d.weekday()]})</b>"
-                         f"<span><i style='background:{bcol}'>{badge}</i>{html.escape(when)}</span></div></div>")
+                         f"<div class='r'><b>{d.month}/{d.day} ({WEEK_KO[d.weekday()]}){guess}</b>"
+                         f"<span><i style='background:{bcol}'>{badge}</i></span></div></div>")
             for t, n, s in items:
                 if t not in got:
                     body += (f"<div class='er dim'><div class='l'><b>{html.escape(str(n))}</b>"
                              f"<span>{html.escape(t)} · {'보유' if s == 'portfolio' else '관심'}</span></div>"
-                             f"<div class='r'><b>발표일 미정</b><span>아직 공시 전</span></div></div>")
+                             f"<div class='r'><b>발표일 미정</b><span>날짜 정보 없음</span></div></div>")
             st.markdown(
                 "<style>.ers{background:#131722;border:1px solid #23283A;border-radius:12px;padding:4px 12px}"
                 ".er{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px dashed #1E2433}"

@@ -219,10 +219,41 @@ def income(ticker: str, period: str) -> tuple[pd.DataFrame, str]:
 # 실적 발표일 · 서프라이즈
 # ---------------------------------------------------------------------------
 
-def _next_earnings_raw(ticker: str) -> dict | None:
-    """캐시 없는 원본 (스레드에서 써도 안전)."""
-    if D.market_of(ticker) == "crypto":
+def _nasdaq_earnings(ticker: str) -> dict | None:
+    """나스닥(Zacks) 실적 예정일 — 미국 종목용. 클라우드에서도 잘 막히지 않는다."""
+    import re
+    sym = ticker.upper().replace("-", ".")
+    try:
+        r = D._SESSION.get(f"https://api.nasdaq.com/api/analyst/{sym}/earnings-date",  # noqa: SLF001
+                           headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"}, timeout=12)
+        txt = ((r.json() or {}).get("data") or {}).get("reportText") or ""
+    except Exception:
         return None
+    m = re.search(r"(\d{2})/(\d{2})/(\d{4})", txt)
+    if not m:
+        return None
+    try:
+        d = dt.date(int(m.group(3)), int(m.group(1)), int(m.group(2)))
+    except ValueError:
+        return None
+    if d < dt.date.today():
+        return None
+    low = txt.lower()
+    when = "after" if "after market close" in low else "before" if "before market open" in low else ""
+    e = re.search(r"forecast for the quarter is \$(-?\d+(?:\.\d+)?)", txt)
+    return {"date": d.isoformat(), "eps_est": float(e.group(1)) if e else None, "when": when,
+            "guess": ("estimated" in low or "algorithm" in low)}
+
+
+def _next_earnings_raw(ticker: str) -> dict | None:
+    """캐시 없는 원본 (스레드에서 써도 안전). 미국 종목은 나스닥 먼저, 없으면 야후."""
+    mk = D.market_of(ticker)
+    if mk == "crypto":
+        return None
+    if mk == "us":
+        r = _nasdaq_earnings(ticker)
+        if r:
+            return r
     today = dt.date.today()
     date, eps = None, None
     try:
@@ -264,7 +295,8 @@ def _with_days(r: dict | None) -> dict | None:
         return None
     if days < 0:
         return None
-    return {"date": r["date"], "days": days, "eps_est": r.get("eps_est")}
+    return {"date": r["date"], "days": days, "eps_est": r.get("eps_est"), "when": r.get("when", ""),
+            "guess": bool(r.get("guess"))}
 
 
 def next_earnings(ticker: str) -> dict | None:
@@ -275,17 +307,35 @@ def next_earnings(ticker: str) -> dict | None:
         return None
 
 
+class _NoEarnings(Exception):
+    """전부 실패 — 캐시에 남기지 않도록 예외로 빠져나간다."""
+
+
 @st.cache_data(ttl=3600 * 6, show_spinner=False)
-def next_earnings_bulk(tickers: tuple[str, ...]) -> dict:
-    """여러 종목을 병렬로. {ticker: raw dict|None} (days 는 호출 시점에 next_earnings 형식으로 변환)."""
+def _earnings_bulk_cached(tickers: tuple[str, ...]) -> dict:
     out = {}
     tks = [t for t in dict.fromkeys(tickers) if t]
     if not tks:
         return out
-    with ThreadPoolExecutor(max_workers=8) as ex:
+    with ThreadPoolExecutor(max_workers=4) as ex:
         for t, r in zip(tks, ex.map(lambda x: _safe(_next_earnings_raw, x), tks)):
             out[t] = r
+    miss = [t for t, r in out.items() if r is None]
+    if miss and len(miss) < len(tks):  # 일부만 실패 — 막혔을 수 있으니 한 번 더
+        for t in miss:
+            out[t] = _safe(_next_earnings_raw, t)
+    if tks and all(r is None for r in out.values()):
+        raise _NoEarnings
     return out
+
+
+def next_earnings_bulk(tickers: tuple[str, ...]) -> dict:
+    """여러 종목을 병렬로. {ticker: raw dict|None} (days 는 호출 시점에 next_earnings 형식으로 변환).
+    전부 실패한 결과는 6시간 캐시에 남기지 않는다(다음에 다시 시도)."""
+    try:
+        return _earnings_bulk_cached(tickers)
+    except _NoEarnings:
+        return {}
 
 
 def _safe(fn, *a):
