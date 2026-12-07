@@ -1625,11 +1625,13 @@ def picks_body(market: str, paused: bool, every: int | None):
     full_every = max(20, int(every or 20))
     fast = False
     if cache is None or (datetime.now(timezone.utc) - cache["t"]).total_seconds() >= full_every - 0.5:
-        if cache is None:
-            with st.spinner("후보 종목의 오늘 분봉을 모아 셋업을 계산하는 중… (처음 1회 3~8초)"):
-                r = DT.day_picks(market)
+        from .. import swr as SWR
+        # 서버 공용 캐시: 다른 사람이(또는 미리 계산해 둔) 결과를 바로 보여 주고, 새 계산은 뒤에서
+        if SWR.age(f"picks|{market}") is None:
+            with st.spinner("후보 종목의 오늘 분봉을 모아 셋업을 계산하는 중… (서버에서 처음 1회 3~8초)"):
+                r = SWR.get(f"picks|{market}", lambda: DT.day_picks(market), full_every, 900)
         else:
-            r = DT.day_picks(market)
+            r = SWR.get(f"picks|{market}", lambda: DT.day_picks(market), full_every, 900)
         if r:
             st.session_state[ck] = {"t": datetime.now(timezone.utc), "r": r}
     else:

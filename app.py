@@ -11,6 +11,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+_T_SCRIPT = time.time()
 from datetime import datetime
 
 import numpy as np
@@ -1006,8 +1007,13 @@ def _monitor_running() -> bool:
         return False
 
 
-@st.cache_data(ttl=4, show_spinner=False)
-def live_quotes(tickers: tuple) -> dict:
+def live_quotes(tickers: tuple, block: bool = True) -> dict:
+    """서버 공용 캐시 — 지난 시세(5분 이내)를 바로 보여 주고 새 시세는 뒤에서 받음 (4초마다 갱신)."""
+    from bottomfinder import swr as SWR
+    return SWR.get(("quotes", tuple(tickers)), lambda: _live_quotes_raw(tuple(tickers)), 4, 300, block=block) or {}
+
+
+def _live_quotes_raw(tickers: tuple) -> dict:
     """여러 종목 실시간 시세를 한 번에: 미국·일본·중국·홍콩은 야후 1분봉 한 번의 묶음 요청, 코인·한국은 병렬 요청."""
     from concurrent.futures import ThreadPoolExecutor
     out: dict = {}
@@ -1065,7 +1071,7 @@ def page_live():
     def board():
         # 점수: 저장된 값으로 즉시 표시, 오래된 것은 백그라운드에서 다시 계산 (화면을 막지 않음)
         sc, pending = WS.get(list(tickers), max_age_sec=recalc_every())
-        quotes = live_quotes(tickers) if live_on() else {}
+        quotes = live_quotes(tickers, block=False) if live_on() else {}
         rows = []
         for d in items:
             t = d["ticker"]
@@ -1758,4 +1764,14 @@ with st.sidebar:
 UI.page_helpers(DRAG_SCROLL_JS + APP_JS)   # 부품(틀 없음)으로 설치 — 숨은 iframe 은 방문 기록 칸을 늘려 뒤로가기를 방해한다
 
 mobile_nav()
+try:   # 서버가 켜져 있고 누가 쓰고 있는 동안 단타 추천을 미리 계산해 둔다 → 메뉴를 눌렀을 때 바로 보임
+    from bottomfinder import swr as _SWR
+    _SWR.touch()
+    import importlib as _il
+    _SWR.warm({f"picks|{_m}": ((lambda _m=_m: _il.import_module("bottomfinder.daytrade_data").day_picks(_m)), 60, 900)
+               for _m in ("kr", "us", "crypto")}, every=30)
+except Exception:  # noqa: BLE001
+    pass
+_t_page = time.time()
 PAGES[page]()
+print(f"[pagetime] {page} page {time.time() - _t_page:.2f}s · before {_t_page - _T_SCRIPT:.2f}s", flush=True)
