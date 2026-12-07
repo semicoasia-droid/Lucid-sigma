@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
 import requests
+import requests.adapters
 import yfinance as yf
 from bs4 import BeautifulSoup
 
@@ -64,9 +65,21 @@ def ttl_cache(seconds: int):
     return deco
 
 
+def _new_session() -> requests.Session:
+    """같은 서버에 여러 번 요청할 때 연결(TLS)을 다시 맺지 않고 재사용 → 요청마다 0.3~1초 절약."""
+    ss = requests.Session()
+    ad = requests.adapters.HTTPAdapter(pool_connections=32, pool_maxsize=32, max_retries=0)
+    ss.mount("https://", ad)
+    ss.mount("http://", ad)
+    return ss
+
+
+_SESSION = _new_session()
+
+
 def _get(url: str, timeout: int = 15, headers: dict | None = None, **kw) -> requests.Response | None:
     try:
-        r = requests.get(url, headers=HTTP_HEADERS if headers is None else headers, timeout=timeout, **kw)
+        r = _SESSION.get(url, headers=HTTP_HEADERS if headers is None else headers, timeout=timeout, **kw)
         r.raise_for_status()
         return r
     except Exception:
@@ -92,6 +105,19 @@ def _reset_yf_cache():
         yf.set_tz_cache_location(str(d))
     except Exception:
         pass
+
+
+def prefetch(pairs, workers: int = 10) -> None:
+    """[(티커, 기간), …] 을 한꺼번에 병렬로 받아 캐시에 넣어 둔다 → 화면에서 하나씩 부를 때 바로 나옴."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(p):
+        try:
+            history(p[0], period=p[1])
+        except Exception:  # noqa: BLE001
+            pass
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        list(ex.map(one, dict.fromkeys(pairs)))
 
 
 @ttl_cache(90)

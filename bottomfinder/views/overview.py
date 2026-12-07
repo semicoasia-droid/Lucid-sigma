@@ -188,15 +188,14 @@ def dashboard(a: S.Analysis, report_md: str, ne: dict | None):
     trend = a.trend or {}
     verdict = (f"<div class='ov-card'><h5>오늘의 판정</h5><div class='ov-act' style='color:{acol}'>{html.escape(str(act))}</div>"
                f"<div class='small' style='color:{trend.get('color', '#8B90A0')};line-height:1.5'>{html.escape(trend.get('text', ''))}</div>"
-               f"<div style='margin-top:8px'><span class='badge' style='color:{a.regime.color};border-color:{a.regime.color}'>매크로 {a.regime.label} ×{a.regime.multiplier:.2f}</span></div></div>")
+               f"<div style='margin-top:8px'><span class='badge' style='color:{a.regime.color};border-color:{a.regime.color}'>시장 환경 · {html.escape(str(a.regime.label))}</span></div></div>")
     bot = (f"<div class='ov-card'><h5>바닥 점수 · 매수 관점</h5><div class='ov-ring'>{_ring(a.total, a.color, label='/ 100')}"
-           f"<div><div class='g' style='color:{a.color}'>{a.label}</div><div class='t'>레짐 전 {_f(a.raw_total, 0)} × {a.regime.multiplier:.2f}</div>"
-           f"<div class='t'>최근 BOTTOM {t['last_signal_date'].date() if t.get('last_signal_date') is not None else '없음'}</div></div></div></div>")
+           f"<div><div class='g' style='color:{a.color}'>{a.label}</div>" + (f"<div class='t'>시장 환경 반영 전 {_f(a.raw_total, 0)}점</div>" if abs(a.regime.multiplier - 1) > 0.005 else "") + f"<div class='t'>마지막 바닥 신호 {t['last_signal_date'].strftime('%y.%m.%d') if t.get('last_signal_date') is not None else '없음'}</div></div></div></div>")
     tc = top_color(a.top_total)
     top = (f"<div class='ov-card'><h5>고점 점수 · 매도 관점</h5><div class='ov-ring'>{_ring(a.top_total, tc, label='/ 100')}"
            f"<div><div class='g' style='color:{tc}'>{'과열' if (a.top_total or 0) >= 70 else '주의' if (a.top_total or 0) >= 55 else '과열 아님'}</div>"
-           f"<div class='t'>차트 {a.blocks['top'].extra.get('tech_top', 0):.0f} · 과열 맥락 {_f(a.blocks['top'].score, 0)}</div>"
-           f"<div class='t'>RSI 일 {t['rsi']:.0f} · 주 {t['htf_rsi'] or 0:.0f}</div></div></div></div>")
+           f"<div class='t'>차트 과열 {a.blocks['top'].extra.get('tech_top', 0):.0f} · 주변 분위기 {_f(a.blocks['top'].score, 0)}</div>"
+           f"<div class='t' title='70 넘으면 많이 오름 · 30 아래면 많이 내림'>과열도(RSI) 일봉 {t['rsi']:.0f} · 주봉 {t['htf_rsi'] or 0:.0f}</div></div></div></div>")
     rows = ""
     if plan.get("entries"):
         for e in plan["entries"][:3]:

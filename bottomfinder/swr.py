@@ -72,14 +72,15 @@ def touch():
 _warm_started = [False]
 
 
-def warm(jobs: dict, every: float = 60, idle_stop: float = 300):
-    """jobs: {key: (fn, fresh, stale)}. 프로세스당 1번만 시작."""
+def warm(jobs: dict, every: float = 60, idle_stop: float = 300, delay: float = 25):
+    """jobs: {key: (fn, fresh, stale)}. 프로세스당 1번만 시작. delay 초 뒤에 첫 계산 (서버가 막 켜졌을 때 첫 화면을 먼저)."""
     with _lock:
         if _warm_started[0]:
             return
         _warm_started[0] = True
 
     def loop():
+        time.sleep(delay)
         while True:
             if time.time() - _last_use[0] < idle_stop:
                 for key, (fn, fresh, stale) in jobs.items():

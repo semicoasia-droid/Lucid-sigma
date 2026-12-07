@@ -12,7 +12,6 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-import anthropic
 import numpy as np
 import pandas as pd
 
@@ -65,7 +64,8 @@ def delete_key():
         pass
 
 
-def client(api_key: str | None = None) -> anthropic.Anthropic:
+def client(api_key: str | None = None):
+    import anthropic   # 무거운 라이브러리라 AI 리포트를 실제로 만들 때만 불러온다 (앱 시작이 8초 빨라짐)
     key = api_key or get_key()
     return anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
 
@@ -155,6 +155,7 @@ class AIError(Exception):
 
 def stream_report(ctx: dict, api_key: str | None = None, meta: dict | None = None):
     """리포트 텍스트를 조각 단위로 yield. 끝나면 meta(dict)에 model/usage/stop_reason 을 채운다."""
+    import anthropic
     meta = meta if meta is not None else {}
     cl = client(api_key)
     user = ("다음은 프로그램이 방금 계산한 데이터입니다. 이 데이터로 리포트를 작성하세요.\n\n```json\n"

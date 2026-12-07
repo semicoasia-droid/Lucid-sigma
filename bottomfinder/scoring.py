@@ -272,7 +272,7 @@ def market_sentiment_block() -> Block:
             b.extra["vix9d_ratio"] = r9
             x = float(r9.iloc[-1])
             if x > 1.0:
-                caps.append(f"VIX9D/VIX {x:.2f} 역전 (단기 공포 > 1개월 공포)")
+                caps.append(f"당장의 공포가 한 달 뒤 걱정보다 큼 (VIX9D/VIX {x:.2f})")
             b.items.append(Item("VIX9D/VIX 기간구조", f"{x:.3f} {'🚨 역전(백워데이션)' if x > 1 else '정상'}", lin1(x, 0.85, 1.10), 18,
                                 "단기 공포가 장기 공포를 압도 = 투매 클라이맥스, 진짜 단기 바닥"))
         if not vix3m.empty:
@@ -289,7 +289,7 @@ def market_sentiment_block() -> Block:
             pcv = float(pc.iloc[-1])
             b.extra["pcr"] = pc
             if pcv >= 1.1:
-                caps.append(f"풋/콜 비율 {pcv:.2f} ≥ 1.1")
+                caps.append(f"하락에 거는 옵션이 크게 늘어남 (풋/콜 {pcv:.2f})")
             b.items.append(Item("CBOE 풋/콜 비율 (5일 평균)", f"{pcv:.2f} {'🚨 1.1 돌파' if pcv >= 1.1 else ''}", lin1(pcv, 0.80, 1.15), 16,
                                 "1.1 이상 = 풋 매수 쏠림, 항복 국면"))
     hy = D.fred("BAMLH0A0HYM2")
@@ -613,7 +613,7 @@ def top_context_block(kind: str, blocks: dict, px: pd.DataFrame, regime: M.Regim
             s = fl.extra["summary"]
             b.items.append(Item("외국인·기관 이탈", f"{s['smart20_ratio'] * 100:+.1f}%", lin1(s["smart20_ratio"], 0.0, -0.08), 15))
     if regime is not None:
-        b.items.append(Item("매크로 레짐 악화", regime.label, lin1(regime.multiplier, 1.0, 0.75), 10))
+        b.items.append(Item("시장 환경 악화", regime.label, lin1(regime.multiplier, 1.0, 0.75), 10))
     return b
 
 
@@ -769,15 +769,15 @@ def analyze(ticker: str, sentiment_cache: Block | None = None, light: bool = Fal
     warns, alerts = [], []
     tech = blocks["technical"].extra
     if tech["knife"]:
-        warns.append("하락추세(EMA200 하향) — '떨어지는 칼날'. 점수가 높아도 분할 매수만.")
+        warns.append("장기 하락 흐름 중 — 바닥 점수가 높아도 한 번에 사지 말고 나눠 사기")
     if regime.multiplier < 0.95:
-        warns.append(f"매크로 레짐 {regime.label} → 바닥 점수 ×{regime.multiplier:.2f} 페널티")
+        warns.append(f"시장 환경이 나빠요({regime.label}) — 바닥 점수를 ×{regime.multiplier:.2f}로 낮춰 반영")
     v = blocks.get("valuation")
     if v is not None:
         if v.extra.get("value_trap"):
-            warns.append("🪤 가치 함정 경고: " + v.extra["value_trap"] + " → 밸류 점수 40점 상한")
+            warns.append("🪤 가치 함정 경고: " + v.extra["value_trap"] + " → 싸 보여도 이유가 있을 수 있어 가치 점수를 40점까지만 인정")
         if v.coverage < 0.5:
-            warns.append("재무 데이터가 부족해 밸류 점수 신뢰도가 낮음.")
+            warns.append("재무 자료가 부족해 가치(밸류) 점수는 참고만 하세요.")
         if market == "us":
             et = f(v.extra.get("info", {}).get("earningsTimestamp"))
             if et:
@@ -786,20 +786,20 @@ def analyze(ticker: str, sentiment_cache: Block | None = None, light: bool = Fal
                     warns.append(f"📅 실적 발표 D-{dd} — 발표 전후 변동성 확대 주의")
             sp = f(v.extra.get("info", {}).get("shortPercentOfFloat"))
             if sp and sp > 0.15:
-                alerts.append(f"공매도 비율 {sp * 100:.0f}% — 바닥 반등 시 숏스퀴즈 가능")
+                alerts.append(f"공매도 비율 {sp * 100:.0f}% — 반등하면 공매도 청산으로 급등할 수 있음")
     if tech["signal_recent"]:
-        alerts.append("🟢 BOTTOM 신호 (최근 5봉)")
+        alerts.append("🟢 바닥 신호 (최근 5일)")
     if tctx.extra["top_signal_recent"]:
-        alerts.append("🔴 TOP 신호 (최근 5봉)")
+        alerts.append("🔴 고점 신호 (최근 5일)")
     sent = blocks.get("sentiment")
     for cflag in (sent.extra.get("capitulation", []) if sent else []):
-        alerts.append("🚨 항복: " + cflag)
+        alerts.append("🚨 투매 신호: " + cflag)
     if sent is not None and "us" in sent.extra:
         for cflag in sent.extra["us"].extra.get("capitulation", []):
-            alerts.append("🚨 미국 항복: " + cflag)
+            alerts.append("🚨 미국 투매 신호: " + cflag)
     der = blocks.get("derivatives")
     if der and der.extra.get("capitulation"):
-        alerts.append("🚨 선물 항복: OI 급감 + 펀딩비 음수 동시 발생")
+        alerts.append("🚨 선물 투매 신호: 빚내서 산 포지션이 대거 정리됨 (미결제약정 급감 + 펀딩비 음수)")
     cyc = blocks.get("cycle")
     if cyc and "ribbons" in cyc.extra and (cyc.extra["ribbons"].get("days_since_recovery") or 999) <= 45:
         alerts.append("⛏ Hash Ribbons 매수 신호")
@@ -820,7 +820,7 @@ def analyze(ticker: str, sentiment_cache: Block | None = None, light: bool = Fal
 
     if not light:
         fair = {k: v.extra.get(k) for k in ("fair", "fair_bear", "fair_bull")} if v is not None else None
-        a.plan = SYS.trade_plan(px, a.price, total, top_total, fair, (cyc.extra.get("wma200") if cyc else None))
+        a.plan = SYS.trade_plan(px, a.price, total, top_total, fair, (cyc.extra.get("wma200") if cyc else None), market=market)
         a.bt = SYS.backtest(px, bf, tf)
         a.bt_trend = SYS.backtest_trend(px, bf, tf)
         liq = M.liquidity_regime_series()

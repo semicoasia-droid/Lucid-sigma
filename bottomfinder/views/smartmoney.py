@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import math
+from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -369,10 +370,14 @@ def _kr_table(rk_f: dict, rk_i: dict, mk: str, drop_etf: bool):
     table(f"sm_kr_tbl_{mk}_{pick}", cols, rows, dict(zip(df["ticker"], df["name"])))
 
 
-@st.cache_data(ttl=1800, show_spinner=False)
-def _streaks(cand: tuple) -> pd.DataFrame:
-    df = pd.DataFrame(list(cand), columns=["code", "name", "ticker", "chg", "price"])
-    return M.kr_streaks(df)
+_SPOOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="sm-streak")
+
+
+def _streak_cand(data: dict, mk: str) -> pd.DataFrame:
+    rf, ri = _rank(data, "외국인", mk), _rank(data, "기관", mk)
+    parts = [_stocks_only(x.get("buy"), True).head(20) for x in (rf, ri)]
+    parts = [p for p in parts if not p.empty]
+    return pd.concat(parts).drop_duplicates("code") if parts else pd.DataFrame()
 
 
 def kr_tab(data: dict):
@@ -380,6 +385,9 @@ def kr_tab(data: dict):
     mk = c1.radio("시장", ["KOSPI", "KOSDAQ"], horizontal=True, key="sm_kr_mk", label_visibility="collapsed")
     per = c2.radio("기간", ["오늘", "1주", "1개월", "3개월"], horizontal=True, key="sm_kr_per", label_visibility="collapsed")
     drop_etf = c3.toggle("ETF 제외", value=True, key="sm_kr_etf")
+    # 맨 아래 '연속 순매수'(종목 40개 × 수급 조회)를 지금 뒤에서 시작 — 위쪽 차트를 그리는 동안 함께 받아 둔다
+    cand = _streak_cand(data, mk)
+    stk_fut = _SPOOL.submit(M.kr_streaks, cand) if not cand.empty else None
 
     if per == "오늘":
         rk_f, rk_i = _rank(data, "외국인", mk), _rank(data, "기관", mk)
@@ -476,14 +484,13 @@ def kr_tab(data: dict):
 
     # 연속 순매수
     st.markdown("<div class='sm-sec'>🔥 외국인 · 기관 연속 순매수 (오늘 상위 종목 중)</div>", unsafe_allow_html=True)
-    rf, ri = _rank(data, "외국인", mk), _rank(data, "기관", mk)
-    parts = [_stocks_only(x.get("buy"), True).head(20) for x in (rf, ri)]
-    parts = [p for p in parts if not p.empty]
-    if not parts:
+    if stk_fut is None:
         note("오늘 순위를 불러오지 못해 계산할 수 없습니다.")
         return
-    cand = pd.concat(parts).drop_duplicates("code")
-    stk = _streaks(tuple(cand[["code", "name", "ticker", "chg", "price"]].itertuples(index=False, name=None)))
+    try:
+        stk = stk_fut.result(timeout=40)
+    except Exception:  # noqa: BLE001
+        stk = None
     if stk is None or stk.empty:
         note("종목별 수급 불러오는 중 / 연결 안 됨")
         return

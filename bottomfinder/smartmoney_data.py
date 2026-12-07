@@ -80,7 +80,7 @@ def cache(seconds: int):
 
 def _json(url: str, referer: str = NAVER_STOCK + "/", timeout: float = 8):
     try:
-        r = requests.get(url, headers={"User-Agent": _UA, "Referer": referer, "Accept": "application/json"},
+        r = D._SESSION.get(url, headers={"User-Agent": _UA, "Referer": referer, "Accept": "application/json"},
                          timeout=timeout)
         r.raise_for_status()
         return r.json()

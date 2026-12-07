@@ -33,3 +33,4 @@ static/logo_master.png
 *.keystore
 *.aab
 .kis_token.json
+.ipo_hist_cache.pkl

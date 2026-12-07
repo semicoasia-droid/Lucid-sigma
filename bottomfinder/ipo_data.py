@@ -10,7 +10,10 @@
 from __future__ import annotations
 
 import html as _html
+import os
+import pickle
 import re
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
@@ -23,6 +26,9 @@ KST = ZoneInfo("Asia/Seoul")
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36"}
 B38 = "https://www.38.co.kr/html/fund/"
 _cache: dict = {}
+_locks: dict = {}
+_locks_guard = threading.Lock()
+_HIST_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".ipo_hist_cache.pkl")
 
 # 증권사 이름 정리 (표기 흔들림 → 하나로)
 BROKERS = ["미래에셋증권", "한국투자증권", "NH투자증권", "KB증권", "삼성증권", "신한투자증권", "키움증권", "대신증권",
@@ -34,17 +40,35 @@ _ALIAS = {"하나금융투자": "하나증권", "신한금융투자": "신한투
 
 
 def _ttl(key: str, sec: int, fn):
+    """프로세스 공용 캐시. 같은 것을 여러 사람(스레드)이 동시에 찾으면 한 번만 받고 나머지는 기다렸다 같이 쓴다."""
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < sec:
         return hit[1]
-    try:
-        val = fn()
-    except Exception:  # noqa: BLE001
-        if hit:
+    with _locks_guard:
+        lk = _locks.setdefault(key, threading.Lock())
+    with lk:
+        hit = _cache.get(key)
+        if hit and time.time() - hit[0] < sec:
             return hit[1]
-        raise
-    _cache[key] = (time.time(), val)
-    return val
+        try:
+            val = fn()
+        except Exception:  # noqa: BLE001
+            if hit:
+                return hit[1]
+            raise
+        _cache[key] = (time.time(), val)
+        return val
+
+
+def prefetch_all():
+    """공모주 화면의 세 가지(한국 · 미국 · 코인)를 동시에 받아 둔다 (화면이 열리기 전 · 뒤에서)."""
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        fs = [ex.submit(f) for f in (hist_stats, kr_schedule, us_calendar, coin_listings)]
+        for f in fs:
+            try:
+                f.result()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 class _LegacyTLS(requests.adapters.HTTPAdapter):
@@ -198,9 +222,10 @@ def kr_schedule() -> list[dict]:
         rows = _kr_list()
         today = datetime.now(KST).date()
         rows = [r for r in rows if r["end"] >= today - timedelta(days=12)]
-        with ThreadPoolExecutor(max_workers=6) as ex:
+        with ThreadPoolExecutor(max_workers=7) as ex:
+            fh = ex.submit(hist_stats)   # 과거 성적(판정용)도 상세와 동시에
             dets = list(ex.map(lambda r: _safe_detail(r["no"]), rows))
-        hist = hist_stats()
+            hist = fh.result()
         out = []
         for r, d in zip(rows, dets):
             r.update(d or {})
@@ -270,7 +295,27 @@ def hist_rows(pages: int = 12) -> list[dict]:
             out.append({"name": n, "listing": ld, "ipo": ipo, "open": op, "close1": close1, "inst": ic, "lockup": lk,
                         "ret_open": op / ipo - 1, "ret_close": (close1 / ipo - 1) if close1 else None, "spac": "스팩" in n})
         return out
-    return _ttl("kr_hist", 86400, load)
+
+    def load_disk():
+        """과거 기록은 하루에 한 번만 바뀜 — 파일에 보관해 서버가 다시 켜져도 바로 쓴다 (13초 → 0초)."""
+        try:
+            if time.time() - os.path.getmtime(_HIST_FILE) < 86400:
+                with open(_HIST_FILE, "rb") as f:
+                    v = pickle.load(f)
+                if isinstance(v, list) and v:
+                    return v
+        except Exception:  # noqa: BLE001
+            pass
+        v = load()
+        if v:
+            try:
+                with open(_HIST_FILE + ".tmp", "wb") as f:
+                    pickle.dump(v, f)
+                os.replace(_HIST_FILE + ".tmp", _HIST_FILE)
+            except Exception:  # noqa: BLE001
+                pass
+        return v
+    return _ttl("kr_hist", 86400, load_disk)
 
 
 BUCKETS = [("스팩", lambda h: h["spac"]),

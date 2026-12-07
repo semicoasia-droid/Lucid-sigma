@@ -229,23 +229,37 @@ def trend_status(px: pd.DataFrame, bf: pd.DataFrame) -> dict:
     exit_now = bool(cond.iloc[-1] and not cond.iloc[-2])  # 청산 조건이 '오늘 처음' 성립한 날만
     lvl = float(e200.iloc[-1])
     price = float(c.iloc[-1])
+    lv = f"{lvl:,.0f}" if lvl >= 1000 else f"{lvl:,.2f}" if lvl >= 1 else f"{lvl:.4g}"
     if new_up:
-        txt, col = "🟢 상승추세 전환 — 추세 진입(남은 현금 매수)", "#00C853"
+        txt, col = "🟢 오늘 상승 흐름으로 바뀜 — 남은 돈으로 사도 좋은 때", "#00C853"
     elif up.iloc[-1]:
-        txt, col = f"🟢 상승추세 유지 — 보유. 종가가 EMA200({lvl:,.2f}) 아래 2일 + EMA50 하락 시 전량 청산", "#64DD17"
+        txt, col = (f"🟢 상승 흐름 이어지는 중 — 계속 들고 가세요. 종가가 장기 평균선({lv}) 아래로 "
+                    "이틀 내려가면 모두 파는 게 원칙"), "#64DD17"
     elif exit_now:
-        txt, col = "🔴 추세 이탈 (오늘) — 보유 중이면 전량 청산", "#FF1744"
+        txt, col = "🔴 오늘 상승 흐름이 꺾임 — 가지고 있다면 모두 팔기", "#FF1744"
     elif cond.iloc[-1]:
-        txt, col = "🟠 하락추세 — 현금 대기, BOTTOM 신호에서만 1/3씩 분할 매수", "#FF9100"
+        txt, col = "🟠 하락 흐름 — 현금으로 기다리고, 바닥 신호가 뜰 때만 3번에 나눠 사기", "#FF9100"
     else:
-        txt, col = "⚪ 추세 아님 — BOTTOM 신호에서만 1/3씩 분할 매수 (손절 적용)", "#90A4AE"
+        txt, col = "⚪ 뚜렷한 흐름 없음 — 바닥 신호가 뜰 때만 3번에 나눠 사고, 손절가는 꼭 지키기", "#90A4AE"
     return {"uptrend": bool(up.iloc[-1]), "new_uptrend": new_up, "exit_now": exit_now, "ema200": lvl,
             "dist_ema200": price / lvl - 1, "text": txt, "color": col}
 
 
+_KR_TICKS = ((2000, 1), (5000, 5), (20000, 10), (50000, 50), (200000, 100), (500000, 500))
+
+
+def _kr_round(p, how: str = "near"):
+    """한국 주식 호가 단위로 맞춤 (2,000원 미만 1원 … 50만원 이상 1,000원)."""
+    if p is None or not np.isfinite(p) or p <= 0:
+        return p
+    t = next((tk for lim, tk in _KR_TICKS if p < lim), 1000)
+    n = np.floor(p / t + 1e-9) if how == "down" else np.round(p / t)
+    return float(max(n, 1) * t)
+
+
 def trade_plan(px: pd.DataFrame, price: float, bottom_total: float | None, top_total: float | None,
-               fair: dict | None = None, wma200: float | None = None) -> dict:
-    """오늘 기준 분할 매수가 · 손절가 · 목표가 제안."""
+               fair: dict | None = None, wma200: float | None = None, market: str | None = None) -> dict:
+    """오늘 기준 분할 매수가 · 손절가 · 목표가 제안. 한국 주식은 실제 주문할 수 있는 호가 단위로 맞춘다."""
     a = float(T.atr(px, 14).iloc[-1])
     supports = T.support_levels(px, price)
     resist = T.resistance_levels(px, price)
@@ -279,6 +293,14 @@ def trade_plan(px: pd.DataFrame, price: float, bottom_total: float | None, top_t
     risk = avg_entry - stop
     tg = [{"구분": k, "가격": v, "평단 대비%": (v / avg_entry - 1) * 100, "손익비(R)": (v - avg_entry) / risk if risk > 0 else None}
           for k, v in targets]
+
+    if market == "kr":   # 178,848원 같은 주문 불가 가격 → 호가 단위(178,800원)로
+        entries = [(k, _kr_round(v)) for k, v in entries]
+        stop = _kr_round(stop, "down")
+        tg = [{**g, "가격": _kr_round(g["가격"])} for g in tg]
+        for g in tg:
+            g["평단 대비%"] = (g["가격"] / avg_entry - 1) * 100
+            g["손익비(R)"] = (g["가격"] - avg_entry) / risk if risk > 0 else None
 
     b, t = bottom_total or 0, top_total or 0
     if b >= 70 and t < 40:

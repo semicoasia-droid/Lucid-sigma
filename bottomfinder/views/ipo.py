@@ -211,6 +211,8 @@ def render():
     st.markdown(CSS, unsafe_allow_html=True)
     st.caption("공모주는 모든 주간 증권사를 표시해요 · 내 증권사를 고르면 청약할 수 있는 곳이 파랗게 보여요")
     _settings()
+    with st.spinner("공모주 · 신규 상장 정보를 불러오는 중…"):
+        I.prefetch_all()   # 세 탭을 동시에 받아 두면 차례로 받을 때보다 훨씬 빠름
     t1, t2, t3 = st.tabs(["🇰🇷 한국 공모주 청약", "🇺🇸 미국 IPO", "₿ 코인 신규 상장"])
     with t1:
         _kr()

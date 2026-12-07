@@ -183,11 +183,51 @@ _meta: dict[str, tuple[float, str | None]] = {}   # 티커 → (시각, 섹터) 
 META_TTL = 24 * 3600
 
 
+_META_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "sector_meta.json")
+META_DISK_TTL = 30 * 24 * 3600   # 업종은 거의 안 바뀜 — 파일에 보관된 업종은 30일 동안 그대로 사용
+
+
+def _meta_load():
+    """앱이 새로 켜져도(서버 재시작) 업종을 처음부터 다시 조회하지 않도록 파일에서 읽어 둔다."""
+    try:
+        with open(_META_FILE, encoding="utf-8") as f:
+            raw = json.load(f)
+    except Exception:
+        return
+    now = time.time()
+    with _meta_lock:
+        for t, (ts, v) in raw.items():
+            if v and now - ts < META_DISK_TTL:
+                _meta.setdefault(t, (ts, v))
+
+
+def _meta_save():
+    try:
+        with _meta_lock:
+            snap = {t: [round(ts), v] for t, (ts, v) in _meta.items() if v}
+        old = {}
+        try:
+            with open(_META_FILE, encoding="utf-8") as f:
+                old = json.load(f)
+        except Exception:
+            pass
+        old.update(snap)
+        tmp = _META_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(old, f, ensure_ascii=False, separators=(",", ":"))
+        os.replace(tmp, _META_FILE)
+    except Exception:
+        pass
+
+
+_meta_load()
+
+
 def _meta_get(tickers: list[str]) -> tuple[dict, list]:
     now = time.time()
     with _meta_lock:
-        # 섹터를 찾은 종목은 24시간, 못 찾은 종목은 1시간 뒤 다시 조회
-        hit = {t: _meta[t][1] for t in tickers if t in _meta and now - _meta[t][0] < (META_TTL if _meta[t][1] else 3600)}
+        # 섹터를 찾은 종목은 30일(파일 보관), 못 찾은 종목은 1시간 뒤 다시 조회
+        hit = {t: _meta[t][1] for t in tickers if t in _meta and now - _meta[t][0] < (META_DISK_TTL if _meta[t][1] else 3600)}
     return hit, [t for t in tickers if t not in hit]
 
 
@@ -196,6 +236,8 @@ def _meta_put(d: dict):
     with _meta_lock:
         for t, v in d.items():
             _meta[t] = (now, v)
+    if any(d.values()):
+        _meta_save()
 
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)

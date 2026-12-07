@@ -203,6 +203,8 @@ def fmt(x, d=2):
         return "-"
     if d >= 2 and 0 < abs(x) < 1:
         d = 4 if abs(x) >= 0.01 else 8
+    elif d == 2 and abs(x) >= 1000:   # 151,510.37 → 151,510 (원화·큰 가격에 소수점은 읽기만 어려움)
+        d = 0
     return f"{x:,.{d}f}"
 
 
@@ -464,9 +466,9 @@ def page_analyze():
             st.markdown("<div class='hero'><span class='sym'>무엇을 분석할까요?</span><br>"
                         "<span class='small'>위 검색창에 티커·한글 종목명·코드를 입력하고 목록에서 선택하세요. 아래는 빠른 선택입니다.</span></div>",
                         unsafe_allow_html=True)
-            quick = [("NVDA", "엔비디아"), ("AAPL", "애플"), ("TSLA", "테슬라"), ("SMH", "반도체 ETF"), ("QQQ", "나스닥100"), ("SPY", "S&P500"),
-                     ("005930.KS", "삼성전자"), ("000660.KS", "SK하이닉스"), ("BTC-USD", "비트코인"), ("ETH-USD", "이더리움"), ("SOL-USD", "솔라나"),
-                     ("^KS11", "코스피")]
+            quick = [("005930.KS", "삼성전자"), ("000660.KS", "SK하이닉스"), ("^KS11", "코스피"),            # 한국 → 미국 → 코인
+                     ("NVDA", "엔비디아"), ("AAPL", "애플"), ("TSLA", "테슬라"), ("SMH", "반도체 ETF"), ("QQQ", "나스닥100"), ("SPY", "S&P500"),
+                     ("BTC-USD", "비트코인"), ("ETH-USD", "이더리움"), ("SOL-USD", "솔라나")]
             cols = st.columns(6)
             for i, (t, nm) in enumerate(quick):
                 if cols[i % 6].button(f"{nm}\n\n{t}", key=f"q_{t}", width="stretch"):
@@ -1057,8 +1059,8 @@ def page_live():
                     "<span class='small'>종목 분석 화면에서 종목 이름 아래의 <b>☆ 관심종목 등록</b>을 누르면 여기에 추가되고, "
                     "실시간 시세·점수·신호를 감시합니다.</span></div>", unsafe_allow_html=True)
         cols = st.columns(6)
-        for i, (t, nm) in enumerate([("BTC-USD", "비트코인"), ("NVDA", "엔비디아"), ("005930.KS", "삼성전자"),
-                                      ("AAPL", "애플"), ("ETH-USD", "이더리움"), ("000660.KS", "SK하이닉스")]):
+        for i, (t, nm) in enumerate([("005930.KS", "삼성전자"), ("000660.KS", "SK하이닉스"), ("NVDA", "엔비디아"),
+                                      ("AAPL", "애플"), ("BTC-USD", "비트코인"), ("ETH-USD", "이더리움")]):
             if cols[i].button(f"☆ {nm}", key=f"seed_{t}", width="stretch"):
                 W.add(t, nm)
                 st.rerun()
@@ -1166,12 +1168,30 @@ def page_live():
 # 페이지: 매크로·심리
 # ---------------------------------------------------------------------------
 
+# 매크로 화면에서 쓰는 지표 (병렬로 미리 받아 두기 위해 밖으로 뺌). ^IRX 는 3개월 국채 금리 (2년물 아님)
+MACRO_TICKERS = {"VIX": "^VIX", "VIX9D": "^VIX9D", "달러인덱스": "DX-Y.NYB", "미 10년물": "^TNX", "금": "GC=F", "WTI": "CL=F",
+                 "원/달러": "KRW=X", "S&P500": "^GSPC", "나스닥": "^IXIC", "KOSPI": "^KS11", "KOSDAQ": "^KQ11", "비트코인": "BTC-USD",
+                 "반도체 SOXX": "SOXX", "구리": "HG=F", "엔/달러": "JPY=X", "미 3개월물": "^IRX", "러셀2000": "^RUT", "이더리움": "ETH-USD",
+                 "닛케이225": "^N225", "상해종합": "000001.SS", "항셍": "^HSI", "심천성분": "399001.SZ", "위안/달러": "CNY=X", "토픽스(ETF)": "1306.T"}
+ASIA_SUB = {"jp": [("토픽스(ETF)", "1306.T"), ("닛케이225", "^N225"), ("엔/달러", "JPY=X")],
+            "cn": [("상해종합", "000001.SS"), ("심천성분", "399001.SZ"), ("CSI300", "000300.SS"), ("위안/달러", "CNY=X")],
+            "hk": [("항셍", "^HSI"), ("항셍테크", "HSTECH.HK"), ("홍콩달러", "HKD=X")]}
+
+
 def page_market():
     st.markdown("## 🌡️ 시장 분위기 · 심리")
-    with st.spinner("FRED·CNN·CBOE·네이버 지표 수집 중…"):
-        reg = cached_regime()
-        us, kr = cached_us_sent(), cached_kr_sent()
-        cfg = D.crypto_fear_greed()
+    with st.spinner("시장 지표를 모으는 중…"):
+        # 필요한 데이터를 한꺼번에 병렬로 (하나씩 받으면 처음 열 때 20초 넘게 걸림)
+        from concurrent.futures import ThreadPoolExecutor
+        pre = [(S.ASIA_INDEX[m][0], "2y") for m in ("jp", "cn", "hk")] + [(S.ASIA_INDEX[m][2], "2y") for m in ("jp", "cn", "hk")]
+        pre += [(tk, "3mo") for tk in list(MACRO_TICKERS.values()) + [t for v in ASIA_SUB.values() for _, t in v]]
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            f_reg, f_us, f_kr, f_cfg = ex.submit(cached_regime), ex.submit(cached_us_sent), ex.submit(cached_kr_sent), ex.submit(D.crypto_fear_greed)
+            f_asia = {m: ex.submit(cached_asia_sent, m) for m in ("jp", "cn", "hk")}
+            f_pre = ex.submit(D.prefetch, pre)
+            reg, us, kr, cfg = f_reg.result(), f_us.result(), f_kr.result(), f_cfg.result()
+            asia = {m: f.result() for m, f in f_asia.items()}
+            f_pre.result()
     mood = ("돈이 풀리는 쪽 — 바닥 매수에 유리한 환경" if reg.multiplier > 1.01 else
             "돈이 마르는 쪽 — 매수는 조심, 금액을 줄이세요" if reg.multiplier < 0.99 else "특별히 좋지도 나쁘지도 않음")
     st.markdown(f"### 시장 분위기: <span class='badge' style='color:{reg.color};border-color:{reg.color}'>{reg.label}</span>",
@@ -1193,7 +1213,6 @@ def page_market():
                     key="mk_curve", default_range="5Y", name="10Y-2Y")
     _mx.caption(f"순유동성 = 연준 총자산(WALCL) − 재무부 TGA − 역레포(RRP). 유동성 감소·신용스프레드 급등 시 바닥 점수에 페널티, 개선 시 가산 (지금 ×{reg.multiplier:.2f}).")
 
-    asia = {m: cached_asia_sent(m) for m in ("jp", "cn", "hk")}
     st.markdown("<div class='small'>시장별 공포 점수 — 높을수록 공포가 크고(=역발상 바닥 쪽) 낮을수록 낙관</div>", unsafe_allow_html=True)
     gs = st.columns(5)
     gs[0].plotly_chart(gauge(us.score, "미국"), width="stretch")
@@ -1226,9 +1245,7 @@ def page_market():
                 with a2:
                     lw_line(fx["close"], f"{fx_name} (2년)", color="#FF9800", key=f"mk_fx_{m}", default_range="ALL",
                             name=fx_name, height=300)
-            sub = {"jp": [("토픽스", "^TPX"), ("닛케이225", "^N225"), ("엔/달러", "JPY=X")],
-                   "cn": [("상해종합", "000001.SS"), ("심천성분", "399001.SZ"), ("CSI300", "000300.SS"), ("위안/달러", "CNY=X")],
-                   "hk": [("항셍", "^HSI"), ("항셍테크", "HSTECH.HK"), ("홍콩달러", "HKD=X")]}[m]
+            sub = ASIA_SUB[m]
             cols = st.columns(len(sub))
             for col, (nm, tk) in zip(cols, sub):
                 hh = D.history(tk, period="3mo")
@@ -1261,10 +1278,7 @@ def page_market():
             st.dataframe(pd.DataFrame(fl).T, width="stretch")
 
     st.markdown("### 글로벌 매크로")
-    macro = {"VIX": "^VIX", "VIX9D": "^VIX9D", "달러인덱스": "DX-Y.NYB", "미 10년물": "^TNX", "금": "GC=F", "WTI": "CL=F",
-             "원/달러": "KRW=X", "S&P500": "^GSPC", "나스닥": "^IXIC", "KOSPI": "^KS11", "KOSDAQ": "^KQ11", "비트코인": "BTC-USD",
-             "반도체 SOXX": "SOXX", "구리": "HG=F", "엔/달러": "JPY=X", "미 2년물": "^IRX", "러셀2000": "^RUT", "이더리움": "ETH-USD",
-             "닛케이225": "^N225", "상해종합": "000001.SS", "항셍": "^HSI", "심천성분": "399001.SZ", "위안/달러": "CNY=X", "토픽스": "^TPX"}
+    macro = MACRO_TICKERS
     cols = st.columns(6)
     for i, (nm, tk) in enumerate(macro.items()):
         h = D.history(tk, period="3mo")
@@ -1555,6 +1569,16 @@ a.sb-brand .tt, a.sb-brand .tt * {text-decoration:none !important;} a.sb-brand .
         a1.selectbox("시세", [5, 10, 30, 60], key="live_px_sec", format_func=lambda s: f"{s}초마다")
         a2.selectbox("점수", [1, 3, 5, 10], key="live_calc_min", format_func=lambda m: f"{m}분마다")
 
+    # 아래(시세 · 시장 심리 · 스캔 요약)는 자리만 잡아 두고, 본문 화면을 먼저 그린 뒤 채운다 (render_sidebar_rest)
+    global _SB_SLOT
+    _SB_SLOT = st.container()
+    return page
+
+
+_SB_SLOT = None
+
+
+def render_sidebar_rest():
     # 시장 현황 (실시간 모드에서 30초마다 이 카드만 갱신)
     @st.fragment(run_every=30 if st.session_state["live"] else None)
     def _quotes():
@@ -1584,8 +1608,8 @@ a.sb-brand .tt, a.sb-brand .tt * {text-decoration:none !important;} a.sb-brand .
                         f"<div class='sb-track'><div style='width:{v:.0f}%;background:{col}'></div></div></div>")
         st.markdown(f"<div class='sb-sec'>시장 심리</div><div class='sb-card'>"
                     f"<div class='sb-reg' style='color:{reg.color}'><span class='sb-dot' style='background:{reg.color}'></span>{reg.label}"
-                    f"<span class='small' style='margin-left:auto'>×{reg.multiplier:.2f}</span></div>"
-                    f"<div class='small' style='margin:2px 0 6px 17px'>매크로 레짐 · 바닥 점수 배수</div>{fg_html}</div>",
+                    f"</div><div class='small' style='margin:2px 0 6px 17px'>금리 · 달러 · 유동성으로 본 시장 환경"
+                    f"{f' (바닥 점수 ×{reg.multiplier:.2f})' if abs(reg.multiplier - 1) > 0.005 else ''}</div>{fg_html}</div>",
                     unsafe_allow_html=True)
     except Exception:
         pass
@@ -1613,14 +1637,13 @@ a.sb-brand .tt, a.sb-brand .tt * {text-decoration:none !important;} a.sb-brand .
         lbl = " · ".join(f"{n}{w}" for n, w in parts)
         html += f"<div class='sb-wl'>{mk} <span style='font-weight:500;color:#5D6378'>{lbl}</span></div><div class='sb-w'>{bars}</div>"
     st.markdown(f"<div class='sb-sec'>바닥 점수 구성</div><div class='sb-card'>{html}"
-                f"<div class='small' style='margin-top:6px'>× 매크로 레짐 0.70 ~ 1.10</div></div>", unsafe_allow_html=True)
+                f"<div class='small' style='margin-top:6px'>× 시장 환경 0.70 ~ 1.10</div></div>", unsafe_allow_html=True)
 
     st.markdown("<div class='sb-sec'>등급</div><div class='sb-leg'>"
                 "<span><i style='background:#FF1744'></i>85+ 극단</span><span><i style='background:#00C853'></i>70+ 근접</span>"
                 "<span><i style='background:#64DD17'></i>60+ 구간</span><span><i style='background:#FFD600'></i>40+ 관찰</span></div>"
                 "<div class='sb-foot'>공개 데이터를 규칙대로 점수화한 참고 도구입니다. 미래 수익을 보장하지 않으며, "
                 "투자 판단과 책임은 본인에게 있습니다.</div>", unsafe_allow_html=True)
-    return page
 
 
 DRAG_SCROLL_JS = """<script>
@@ -1813,10 +1836,18 @@ try:   # 서버가 켜져 있고 누가 쓰고 있는 동안 단타 추천을 �
     from bottomfinder import swr as _SWR
     _SWR.touch()
     import importlib as _il
-    _SWR.warm({f"picks|{_m}": ((lambda _m=_m: _il.import_module("bottomfinder.daytrade_data").day_picks(_m)), 60, 900)
-               for _m in ("kr", "us", "crypto")}, every=30)
+    _jobs = {f"picks|{_m}": ((lambda _m=_m: _il.import_module("bottomfinder.daytrade_data").day_picks(_m)), 60, 900)
+             for _m in ("kr", "us", "crypto")}
+    # 공모주 · 신규 상장도 뒤에서 미리 (📅 일정 화면을 처음 열 때 기다리지 않게)
+    _jobs["ipo"] = ((lambda: _il.import_module("bottomfinder.ipo_data").prefetch_all() or 1), 600, 86400)
+    _SWR.warm(_jobs, every=30)
 except Exception:  # noqa: BLE001
     pass
 _t_page = time.time()
-PAGES[page]()
-print(f"[pagetime] {page} page {time.time() - _t_page:.2f}s · before {_t_page - _T_SCRIPT:.2f}s", flush=True)
+try:
+    PAGES[page]()
+finally:   # 본문을 먼저 보여 주고 사이드바 시세 · 심리는 그 다음에 (처음 열 때 몇 초 빨라짐)
+    print(f"[pagetime] {page} page {time.time() - _t_page:.2f}s · before {_t_page - _T_SCRIPT:.2f}s", flush=True)
+    if _SB_SLOT is not None:
+        with _SB_SLOT:
+            render_sidebar_rest()
