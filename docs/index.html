@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0E1117">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon.png">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -43,6 +43,19 @@
   #toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);z-index:30;display:none;max-width:92vw;
     background:#131722;border:1px solid #FFD54F;color:#F2F4F8;border-radius:12px;padding:10px 14px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
   #toast b{color:#FFD54F}
+  /* 카카오톡 등 앱 안 브라우저 안내 */
+  #inapp{position:fixed;left:0;right:0;top:0;z-index:40;display:none;padding:calc(10px + env(safe-area-inset-top)) 14px 12px;
+    background:#1B2233;border-bottom:1px solid #2962FF;color:#F2F4F8;font-size:14px;line-height:1.55;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+  #inapp b{color:#FFD54F} #inapp .acts{display:flex;gap:8px;margin-top:8px}
+  #inapp button{flex:1;border:0;border-radius:10px;padding:10px;font-size:14px;font-weight:800;cursor:pointer}
+  #inapp .go{background:linear-gradient(90deg,#2962FF,#00C2A8);color:#fff} #inapp .x{background:#2A3142;color:#D1D4DC;flex:0 0 72px}
+  /* 아이폰: 공유 버튼 위치를 가리키는 화살표 */
+  #iosArrow{position:fixed;left:50%;bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:25;display:none;
+    font-size:34px;animation:nudge 1s ease-in-out infinite;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
+  #iosArrow.ipad{left:auto;right:70px;bottom:auto;top:calc(4px + env(safe-area-inset-top));transform:rotate(180deg);animation:nudgeUp 1s ease-in-out infinite}
+  @keyframes nudge{50%{transform:translate(-50%,8px)}} @keyframes nudgeUp{50%{transform:rotate(180deg) translateY(8px)}}
+  .num{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#2962FF;color:#fff;font-size:12px;font-weight:800;flex:0 0 22px;margin-top:1px}
+  .share{display:inline-block;border:1px solid #64B5F6;border-radius:6px;padding:0 5px;color:#64B5F6;font-weight:800}
 </style>
 </head>
 <body>
@@ -57,6 +70,11 @@
         src="https://lucid-sigma.streamlit.app/?embed=true&embed_options=dark_theme"></iframe>
 
 <button id="installBtn" type="button">⬇ 앱 설치</button>
+<div id="iosArrow" aria-hidden="true">⬇️</div>
+<div id="inapp" role="alert">
+  <div id="inappMsg"></div>
+  <div class="acts"><button class="go" id="inappGo" type="button">브라우저로 열기</button><button class="x" id="inappX" type="button">닫기</button></div>
+</div>
 <button id="bellBtn" type="button">🔔 알림 켜기</button>
 <div id="toast" role="status"></div>
 
@@ -65,10 +83,14 @@
     <h2 id="sheetTitle">📱 Lucid-sigma 앱 설치</h2>
     <p>앱스토어 없이 무료로 설치됩니다. 설치하면 주소창 없이 전체 화면으로 열리고, 홈 화면에 웃는 얼굴 아이콘이 생겨요.</p>
     <div id="howAndroid">
-      <div class="step"><span class="i">🤖</span><div><b>안드로이드 (크롬)</b><br>아래 <b>지금 설치</b>를 누르거나, 오른쪽 위 <b>⋮ → 앱 설치</b>(또는 홈 화면에 추가)</div></div>
+      <div class="step"><span class="i">🤖</span><div><b>안드로이드 · 크롬</b><br>아래 <b>지금 설치</b>를 누르거나, 오른쪽 위 <b>⋮ → 앱 설치</b>(또는 홈 화면에 추가)</div></div>
+      <div class="step"><span class="i">🌐</span><div><b>안드로이드 · 삼성 인터넷</b><br>아래 <b>≡ 메뉴 → 현재 페이지 추가 → 홈 화면</b> (주소창에 ⬇ 아이콘이 보이면 그걸 눌러도 돼요)</div></div>
     </div>
     <div id="howIOS">
-      <div class="step"><span class="i">🍎</span><div><b>아이폰·아이패드 (사파리)</b><br>아래쪽 <b>공유 버튼(□↑)</b> → <b>홈 화면에 추가</b> → 추가<br><span style="color:var(--muted)">크롬·네이버 앱에서는 안 되니 사파리로 열어 주세요.</span></div></div>
+      <div class="step"><span class="num">1</span><div><b id="iosStep1">사파리 아래쪽 가운데 <span class="share">□↑</span> 공유 버튼</b>을 누르세요<br><span style="color:var(--muted)" id="iosStep1s">화면 맨 아래 화살표가 가리키는 곳이에요</span></div></div>
+      <div class="step"><span class="num">2</span><div>메뉴를 위로 올려 <b>➕ 홈 화면에 추가</b>를 누르세요<br><span style="color:var(--muted)">안 보이면 맨 아래 '작업 편집'에서 추가할 수 있어요</span></div></div>
+      <div class="step"><span class="num">3</span><div>오른쪽 위 <b>추가</b>를 누르면 끝! 홈 화면의 <b>웃는 얼굴 아이콘</b>으로 여세요<br><span style="color:var(--muted)">홈 화면 앱으로 열어야 알림도 받을 수 있어요 (iOS 16.4 이상)</span></div></div>
+      <div class="step" id="iosOther" style="display:none"><span class="i">⚠️</span><div>지금은 사파리가 아니에요. <b>사파리</b>에서 이 주소를 열어 주세요.<br><span style="color:var(--muted)">크롬이라면 주소창 오른쪽 <span class="share">□↑</span> → 홈 화면에 추가 로도 돼요</span></div></div>
     </div>
     <div id="howPC">
       <div class="step"><span class="i">💻</span><div><b>PC (크롬·엣지)</b><br>주소창 오른쪽의 <b>설치 아이콘(⊕)</b>을 누르거나 아래 <b>지금 설치</b></div></div>
@@ -92,8 +114,14 @@
     '서버를 깨우는 중이에요… 조금만 기다려 주세요.<br><a style="color:#64B5F6" href="https://lucid-sigma.streamlit.app" target="_blank" rel="noopener">사이트를 새 창에서 열기</a>', 15000);
 
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  const ua = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(ua) || (ua.includes('Mac') && 'ontouchend' in document);
-  const isAndroid = /Android/.test(ua);
+  const sim = (location.search.match(/[?&]ua=(\w+)/) || [])[1] || '';        // 시험용: ?ua=ios | ipad | android | kakao
+  const ua = navigator.userAgent;
+  const isIPad = sim === 'ipad' || /iPad/.test(ua) || (ua.includes('Mac') && 'ontouchend' in document);
+  const isIOS = sim === 'ios' || sim === 'ipad' || /iPhone|iPod/.test(ua) || isIPad;
+  const isAndroid = !isIOS && (sim === 'android' || sim === 'kakao' || /Android/.test(ua));
+  const isKakao = sim === 'kakao' || /KAKAOTALK/i.test(ua);
+  const inApp = isKakao || /NAVER\(inapp|; ?NAVER|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp|BAND\//i.test(ua);
+  const iosSafari = isIOS && !inApp && !/CriOS|FxiOS|EdgiOS|OPiOS|Whale/i.test(ua);
   const btn = document.getElementById('installBtn'), sheet = document.getElementById('sheet');
   let deferred = null;
 
@@ -109,12 +137,44 @@
   document.getElementById('howAndroid').style.display = isIOS ? 'none' : 'block';
   document.getElementById('howPC').style.display = isIOS || isAndroid ? 'none' : 'block';
 
-  btn.onclick = () => { sheet.style.display = 'flex'; };
-  document.getElementById('closeSheet').onclick = () => { sheet.style.display = 'none'; };
-  sheet.onclick = e => { if (e.target === sheet) sheet.style.display = 'none'; };
+  const arrow = document.getElementById('iosArrow');
+  if (isIPad) { arrow.classList.add('ipad');
+    document.getElementById('iosStep1').innerHTML = '사파리 오른쪽 위 <span class="share">□↑</span> 공유 버튼';
+    document.getElementById('iosStep1s').textContent = '화면 위쪽 화살표가 가리키는 곳이에요'; }
+  if (isIOS && !iosSafari) document.getElementById('iosOther').style.display = 'flex';
+  if (isIOS) { document.getElementById('doInstall').style.display = 'none'; document.getElementById('closeSheet').textContent = '알겠어요'; }
+  const openSheet = () => { sheet.style.display = 'flex'; if (iosSafari) { arrow.style.display = 'block'; if (!isIPad) sheet.querySelector('.box').style.paddingBottom = 'calc(64px + env(safe-area-inset-bottom))'; } };
+  const closeSheet = () => { sheet.style.display = 'none'; arrow.style.display = 'none'; };
+  btn.onclick = openSheet;
+  document.getElementById('closeSheet').onclick = closeSheet;
+  sheet.onclick = e => { if (e.target === sheet) closeSheet(); };
+  // 아이폰 사파리: 설치 버튼이 따로 없으니, 처음 한 번은 안내를 자동으로 띄운다
+  if (iosSafari && !standalone) {
+    let seen = null; try { seen = localStorage.getItem('ls_ios_guide'); } catch (e) {}
+    if (!seen) setTimeout(() => { openSheet(); try { localStorage.setItem('ls_ios_guide', '1'); } catch (e) {} }, 2500);
+  }
+  // 카카오톡·네이버·인스타 같은 '앱 안 브라우저'에서는 설치가 안 된다 → 진짜 브라우저로 열기
+  if (inApp && !standalone) {
+    const here = location.href.replace(/([?&])ua=\w+&?/, '$1').replace(/[?&]$/, '');
+    const box = document.getElementById('inapp'), msg = document.getElementById('inappMsg'), go = document.getElementById('inappGo');
+    const where = isKakao ? '카카오톡' : '이 앱';
+    msg.innerHTML = isIOS
+      ? '📱 <b>' + where + ' 안에서는 앱 설치가 안 돼요.</b><br>아래 버튼으로 <b>사파리</b>에서 열고 설치해 주세요.' +
+        (isKakao ? '' : '<br><span style="color:#8B90A0">버튼이 안 되면 오른쪽 아래 ⋯ (또는 공유) → <b>Safari로 열기</b></span>')
+      : '📱 <b>' + where + ' 안에서는 앱 설치가 안 돼요.</b><br>아래 버튼으로 <b>크롬</b>(또는 삼성 인터넷)에서 열고 설치해 주세요.';
+    go.textContent = isIOS ? '사파리로 열기' : '크롬으로 열기';
+    go.onclick = () => {
+      if (isKakao) location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(here);
+      else if (isAndroid) location.href = 'intent://' + here.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end';
+      else { try { navigator.clipboard.writeText(here); } catch (e) {} alert('주소를 복사했어요. 사파리를 열고 주소창에 붙여넣어 주세요.\n(또는 오른쪽 아래 ⋯ → Safari로 열기)'); }
+    };
+    document.getElementById('inappX').onclick = () => { box.style.display = 'none'; };
+    box.style.display = 'block';
+    btn.style.display = 'none';
+  }
   document.getElementById('doInstall').onclick = async () => {
     if (deferred) { deferred.prompt(); const r = await deferred.userChoice; deferred = null; if (r.outcome === 'accepted') btn.style.display = 'none'; }
-    else if (isIOS) alert('사파리 아래쪽 공유 버튼(□↑) → "홈 화면에 추가"를 눌러 주세요.');
+    else if (isIOS) openSheet();
     else alert('브라우저 메뉴(⋮)에서 "앱 설치" 또는 "홈 화면에 추가"를 눌러 주세요.');
   };
   // APK 파일을 올려 두었으면 'APK 받기' 버튼을 보여 줌
@@ -126,7 +186,8 @@
   const refreshBell = () => { bell.style.display = canNotify && Notification.permission !== 'granted' ? 'block' : 'none'; };
   refreshBell();
   bell.onclick = async () => {
-    if (!canNotify) { alert('이 브라우저는 알림을 지원하지 않습니다. 아이폰은 홈 화면에 추가한 앱에서만 알림이 됩니다.'); return; }
+    if (!canNotify) { if (isIOS) { inPage({title: '🍎 아이폰 알림 안내', body: '아이폰은 홈 화면에 추가한 앱에서만 알림이 와요. 먼저 홈 화면에 추가해 주세요.'}); openSheet(); }
+                      else alert('이 브라우저는 알림을 지원하지 않습니다.'); return; }
     const r = await Notification.requestPermission(); refreshBell();
     if (r === 'granted') show({title: '🔔 알림이 켜졌습니다', body: '감시 중인 단타 종목이 진입·T1·T2·STOP 에 닿으면 알려 드려요.', tag: 'ls-test'});
     else alert('알림이 차단되어 있습니다. 브라우저(또는 휴대폰 설정 → 앱 → Lucid-sigma → 알림)에서 허용해 주세요.');
@@ -161,6 +222,7 @@
       if ((t === 'ls-notify-toggle' && e.data.on) || t === 'ls-notify-permission') {
         if (canNotify && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (x) {} refreshBell(); }
         if (granted()) show({title: '🔔 알림이 켜졌습니다', body: '감시 중인 단타 종목이 진입·목표·손절에 닿으면 알려 드려요.', tag: 'ls-test'});
+        else if (isIOS && !standalone) { inPage({title: '🍎 아이폰은 앱으로 설치해야 알림이 와요', body: '사파리 공유 버튼(□↑) → 홈 화면에 추가 → 홈 화면의 웃는 얼굴 아이콘으로 열고 다시 켜 주세요.'}); openSheet(); }
         else { bell.style.display = 'block'; bell.classList.add('pulse');
           inPage({title: '🔔 알림 허용이 필요해요', body: '오른쪽 아래 노란 "🔔 알림 켜기"를 누르거나, 휴대폰 설정 → 앱 → Lucid-sigma → 알림을 켜 주세요.'}); }
       } else if (t === 'ls-notify-toggle') inPage({title: '🔕 알림을 껐습니다', body: '다시 켜려면 단타 화면의 "🔔 알림 켜기"를 누르세요.'});
@@ -169,7 +231,7 @@
   });
 
   // ?install 로 들어오면 안내를 바로 열기
-  if (location.search.includes('install') && !standalone) sheet.style.display = 'flex';
+  if (location.search.includes('install') && !standalone && !inApp) openSheet();
 </script>
 </body>
 </html>
