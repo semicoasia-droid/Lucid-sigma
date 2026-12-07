@@ -22,7 +22,7 @@ CSS = """<style>
   radial-gradient(700px 220px at 50% 120%,rgba(180,240,220,.12),transparent),#131722;border:1px solid #23283A;border-radius:18px;padding:20px 22px;margin-bottom:12px}
 .hm-hero h1{font-size:28px;margin:0;color:#F2F4F8;letter-spacing:-.02em}.hm-hero .s{color:#8B90A0;font-size:13px;margin-top:4px}
 .hm-sess{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.hm-sess span{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid #2A2E39;color:#C6CAD6;background:#161B27}
-.hm-sess span.on{border-color:#00C853;color:#00E676;background:rgba(0,200,83,.08)}
+.hm-sess span.on{border-color:#00C853;color:#00E676;background:rgba(0,200,83,.08)}.hm-sess small{font-size:11.5px;font-weight:600;opacity:.75}
 .hm-strip{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .hm-q{background:#131722;border:1px solid #23283A;border-radius:12px;padding:8px 10px;min-width:0}.hm-q .l{font-size:11px;color:#8B90A0;white-space:nowrap}
 .hm-q .v{font-size:15px;font-weight:800;color:#E6E8EE;font-variant-numeric:tabular-nums}.hm-q .c{font-size:12px;font-weight:700}
@@ -63,6 +63,21 @@ def _sessions() -> list[tuple[str, str]]:
     """(이름, 상태) — 상태: open · pre(개장 전) · post(장 마감) · holiday(주말·공휴일만). 미국은 뉴욕 시각·서머타임 반영."""
     from .. import market_hours as MH
     return [("🇰🇷 한국 정규장", MH.state_kst("kr")), ("🇺🇸 미국 정규장", MH.state_kst("us")), ("₿ 코인 24시간", "open")]
+
+
+@st.fragment(run_every=30)
+def _hero():
+    """맨 위 '오늘의 시장 한눈에' — 시각·장 상태·남은 시간을 30초마다 스스로 갱신 (실시간 자동 갱신을 꺼 둬도)."""
+    from .. import market_hours as MH
+    now = datetime.now(timezone(timedelta(hours=9)))
+    lab = {"open": "진행 중", "pre": "개장 전", "post": "장 마감", "holiday": "휴장"}
+    cells = []
+    for nm, s in _sessions():
+        mk = "kr" if "한국" in nm else "us" if "미국" in nm else ""
+        left = f" <small>· {MH.countdown(mk)}</small>" if mk else ""
+        cells.append(f"<span class='{'on' if s == 'open' else ''}'>{'● ' if s == 'open' else ''}{nm} {lab[s]}{left}</span>")
+    st.markdown(f"<div class='hm-hero'><h1>오늘의 시장 한눈에</h1><div class='s'>{now:%Y년 %m월 %d일 %H:%M} KST · Lucid-sigma</div>"
+                f"<div class='hm-sess'>{''.join(cells)}</div></div>", unsafe_allow_html=True)
 
 
 @st.cache_data(ttl=60, show_spinner=False)
@@ -259,11 +274,7 @@ def render():
                 pending.append(k)
     ex.shutdown(wait=False)
     strip, news, events = got["strip"], got["news"], got["events"]
-    _lab = {"open": "진행 중", "pre": "개장 전", "post": "장 마감", "holiday": "휴장"}
-    sess = "".join(f"<span class='{'on' if s == 'open' else ''}'>{'● ' if s == 'open' else ''}{nm} {_lab[s]}</span>"
-                   for nm, s in _sessions())
-    st.markdown(f"<div class='hm-hero'><h1>오늘의 시장 한눈에</h1><div class='s'>{now:%Y년 %m월 %d일 %H:%M} KST · Lucid-sigma</div>"
-                f"<div class='hm-sess'>{sess}</div></div>", unsafe_allow_html=True)
+    _hero()
 
     if pending:
         st.caption("⏳ " + " · ".join({"strip": "지수", "news": "뉴스", "events": "일정", "lights": "시장 신호등"}[k] for k in pending)

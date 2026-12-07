@@ -63,3 +63,29 @@ def state_kst(market: str, now: datetime | None = None) -> str:
         if kr_d > ny_d and is_trading_day("us", kr_d):
             return "pre"
     return s
+
+
+def _fmt_left(sec: float) -> str:
+    m = max(1, int(sec // 60) + (1 if sec % 60 else 0))
+    if m < 60:
+        return f"{m}분"
+    h, m = divmod(m, 60)
+    if h >= 24:
+        d, h = divmod(h, 24)
+        return f"{d}일 {h}시간" if h else f"{d}일"
+    return f"{h}시간 {m}분" if m else f"{h}시간"
+
+
+def countdown(market: str, now: datetime | None = None) -> str:
+    """'마감까지 2시간 8분' / '개장까지 45분' — 장 상태 옆에 붙이는 짧은 남은 시간."""
+    from datetime import timedelta
+    tz, op, cl, _ = _CFG[market]
+    n = (now or datetime.now(tz)).astimezone(tz)
+    if state(market, n) == "open":
+        return "마감까지 " + _fmt_left((datetime.combine(n.date(), cl, tz) - n).total_seconds())
+    d = n.date() if n.time() < op else n.date() + timedelta(days=1)
+    for _ in range(15):
+        if is_trading_day(market, d):
+            break
+        d += timedelta(days=1)
+    return "개장까지 " + _fmt_left((datetime.combine(d, op, tz) - n).total_seconds())
