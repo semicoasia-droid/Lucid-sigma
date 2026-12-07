@@ -1523,15 +1523,13 @@ def deliver(events: list[dict]):
 def watch_body(paused: bool, every: int | None):
     items = _watch_load()
     head = st.columns([3, 1.1])
-    head[0].markdown(f"<div class='dt-sec' style='margin-top:4px'>🔔 내 감시 종목 <span class='src'>{len(items)}개 · "
-                     f"{'일시정지' if paused else f'{every}초마다 현재가 확인'} · 레벨마다 한 번만 알림</span></div>", unsafe_allow_html=True)
+    head[0].markdown(f"<div class='dt-sec' style='margin-top:4px'>🔔 내 감시 종목 <span class='src'>{len(items)}개</span></div>",
+                     unsafe_allow_html=True)
     with head[1]:
         import streamlit.components.v1 as components
         components.html(_PERM_HTML, height=58)
     if not items:
-        st.markdown("<div class='dt-note'>추천 카드나 계획 패널의 <b>🔔 감시</b> 를 켜면 진입 트리거 · 목표 도달 · 손절선 이탈 때 알려 드립니다. "
-                    "알림은 앱/사이트가 열려 있는 동안 동작합니다(휴대폰은 백그라운드에서 앱이 멈출 수 있음) — 닫혀 있을 때도 받으려면 "
-                    "<b>알림 센터</b>에서 텔레그램을 연결하세요.</div>", unsafe_allow_html=True)
+        st.markdown("<div class='dt-note'>카드의 <b>🔔 감시</b>를 켜면 진입 · 목표 · 손절 때 알려 드려요.</div>", unsafe_allow_html=True)
         return
     prices = DT.watch_prices([x["ticker"] for x in items], 3.0)
     items, events = DT.check_watch(items, prices)
@@ -1647,28 +1645,22 @@ def picks_body(market: str, paused: bool, every: int | None):
     win, mf = r.get("window") or {}, r.get("mf") or {}
     picks = r.get("picks") or []
     st.markdown(f"<div style='display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px'>{live_badge(paused, every)}"
-                f"<span style='font-size:11.5px;color:{MUTED}'>{esc(r.get('source', ''))} → 후보 {r.get('n_scanned', 0)}개 중 "
-                f"{r.get('n_eval', 0)}개 분봉 분석 · {r.get('ms', 0) / 1000:.1f}초"
-                f"{' · 전체 재스캔 ' + str(full_every) + '초마다, 그 사이 현재가로 상태만 갱신' if (every or 99) < 20 else ''}</span></div>",
+                f"<span style='font-size:11.5px;color:{MUTED}'>{r.get('n_scanned', 0)}개 중 {r.get('n_eval', 0)}개 정밀 분석</span></div>",
                 unsafe_allow_html=True)
     if win.get("text"):
         st.markdown(f"<div class='pk-banner warn'>⏸ {esc(win['text'])}</div>", unsafe_allow_html=True)
-    if r.get("delayed"):
+    if r.get("delayed"):                                 # 데이터가 늦을 때만 경고 (평소 데이터 정보는 아래 '분석 정보'에)
         st.markdown(f"<div class='pk-banner warn'>{esc(r.get('delay_note'))}</div>", unsafe_allow_html=True)
-    else:
-        st.markdown(f"<div class='pk-banner info'>데이터: {esc(r.get('delay_note'))}</div>", unsafe_allow_html=True)
     if mf:
-        chips = "".join(f"<span class='dt-chip' style='color:{UP if i['above'] else DOWN}'>{esc(i['name'])} VWAP "
-                        f"{'위' if i['above'] else '아래'} {i['dist_pct']:+.2f}%</span>" for i in mf.get("items", []))
-        st.markdown(f"<div class='dt-chips'><span class='dt-chip' style='color:{TEXT}'>🧭 {esc(mf.get('text', ''))}</span>{chips}</div>",
+        tip = " · ".join(f"{i['name']} VWAP {'위' if i['above'] else '아래'} {i['dist_pct']:+.2f}%" for i in mf.get("items", []))
+        st.markdown(f"<div class='dt-chips'><span class='dt-chip' style='color:{TEXT}' title='{esc(tip)}'>🧭 {esc(mf.get('text', ''))}</span></div>",
                     unsafe_allow_html=True)
 
     rule = DT.SURE_RULE.get(market)
     show_all = False   # 확실 종목만 (검증 안 된 후보는 표시하지 않음)
     if rule:
-        st.markdown(f"<div class='pk-banner info'>✅ <b>확실 조건</b>: {esc(rule['text'])} — {esc(((DT.backtest_long().get('markets') or {}).get(market) or {}).get('period') or '과거')} 재현에서 이 조건만 따랐을 때 "
-                    f"승률 {rule['win'] * 100:.0f}% · 1회 평균 {rule['avg_r']:+.2f}R ({rule['n']}회, 수수료 포함). 미래 수익을 보장하지는 않습니다.</div>",
-                    unsafe_allow_html=True)
+        st.markdown(f"<div class='pk-banner info'>✅ 확실 조건을 통과한 종목만 보여 드려요 · "
+                    f"<b>과거 1년 승률 {rule['win'] * 100:.0f}%</b> ({rule['n']}회, 수수료 포함)</div>", unsafe_allow_html=True)
     else:
         st.markdown("<div class='pk-banner warn'>🇰🇷 한국은 과거 검증에서 <b>꾸준히 수익이 난 조건을 찾지 못해</b> ✅ 확실 추천을 내지 않습니다. "
                     "</div>", unsafe_allow_html=True)
@@ -1689,11 +1681,10 @@ def picks_body(market: str, paused: bool, every: int | None):
         left, right = st.columns([1.05, 1])
     with left:
         nact = sum(p["status"] in ("go", "wait") for p in picks)
-        st.markdown(f"<div class='dt-sec'>{'🏆 추천 순위' if show_all else '✅ 확실 추천'} <span class='src'>지금 행동 가능(🟢·🟡) {nact}개 · 진행 중(🔵) {len(picks) - nact}개 · "
-                    f"카드의 버튼 = 차트·매매 계획 보기</span></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='dt-sec'>{'🏆 추천 순위' if show_all else '✅ 확실 추천'} <span class='src'>{len(picks)}개</span></div>",
+                    unsafe_allow_html=True)
         if not picks and not show_all:
-            st.markdown("<div class='dt-note'>지금은 ✅ 확실 조건을 통과한 종목이 없습니다. <b>억지로 매매하지 않는 것도 규칙입니다.</b> "
-                        "장중에 조건을 만족하는 종목이 나오면 여기에 자동으로 뜹니다.</div>", unsafe_allow_html=True)
+            st.markdown("<div class='dt-note'>지금은 조건을 통과한 종목이 없어요. 나오면 여기에 자동으로 떠요.</div>", unsafe_allow_html=True)
         elif not picks:
             sk = r.get("skipped") or {}
             reason = " · ".join(f"{k} {v}" for k, v in sk.items())
@@ -1718,8 +1709,14 @@ def picks_body(market: str, paused: bool, every: int | None):
                 _pick_detail(sel, picks, r, mf, market)
         void = r.get("void") or []
         sk = r.get("skipped") or {}
-        if void or len(picks) > 8 or sk:
-            with st.expander(f"왜 빠졌나 — 조건 미달 {len(void)}개 · 셋업 없음/데이터 {sum(sk.values())}개"):
+        with st.expander("ℹ️ 분석 정보 · ✅ 조건 · 빠진 종목"):
+                if rule:
+                    st.markdown(f"**✅ 조건**: {esc(rule['text'])} · 1회 평균 {rule['avg_r']:+.2f}R. 과거 성적이 미래 수익을 보장하지 않습니다.")
+                st.markdown(f"**데이터**: {esc(r.get('source', ''))} → 후보 {r.get('n_scanned', 0)}개 중 {r.get('n_eval', 0)}개 분봉 분석 "
+                            f"({r.get('ms', 0) / 1000:.1f}초) · {esc(r.get('delay_note') or '')}")
+                if mf and mf.get("items"):
+                    st.markdown("**시장 방향**: " + " · ".join(f"{esc(i['name'])} VWAP {'위' if i['above'] else '아래'} {i['dist_pct']:+.2f}%"
+                                                            for i in mf["items"]))
                 if sk:
                     st.markdown("제외 사유 집계: " + " · ".join(f"**{esc(k)}** {v}" for k, v in sk.items()))
                 for p in picks[8:]:
@@ -1730,8 +1727,6 @@ def picks_body(market: str, paused: bool, every: int | None):
         with right:
             if sel:
                 _pick_detail(sel, picks, r, mf, market)
-            else:
-                st.markdown("<div class='dt-note'>추천 종목을 고르면 여기에 차트와 매매 계획이 표시됩니다.</div>", unsafe_allow_html=True)
 
     st.markdown("<div class='dt-sec'>🔎 스캐너 <span class='src'>행 더블클릭 → 위 차트·계획으로 · ☆ 관심종목</span></div>",
                 unsafe_allow_html=True)
@@ -1842,8 +1837,7 @@ def render_picks():
     _picks()
     with st.expander("📖 읽는 법 — 셋업 뜻 · 상태 배지 · 계획대로 매매하는 법", expanded=False):
         st.markdown(GUIDE)
-    st.markdown("<div class='dt-disc'>⚠️ 규칙 기반 참고 지표이며 투자 권유가 아닙니다. 단타는 손실 위험이 매우 큽니다 — 항상 손절가와 포지션 크기를 먼저 정하고, "
-                "실제 주문 전 증권사 실시간 시세·호가로 다시 확인하세요.</div>", unsafe_allow_html=True)
+    st.markdown("<div class='dt-disc'>⚠️ 투자 권유가 아닙니다 · 주문 전 손절가와 증권사 실시간 호가를 꼭 확인하세요.</div>", unsafe_allow_html=True)
 
 
 def render_live(ticker: str):
