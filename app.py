@@ -1049,11 +1049,38 @@ def _live_quotes_raw(tickers: tuple) -> dict:
     return out
 
 
+def _watch_trash(has_items: bool):
+    """최근에 빠진 관심종목 — 실수나 오류로 빠진 종목을 한 번에 되살린다."""
+    tr = W.trash()
+    if not tr:
+        return
+    with st.expander(f"🗑 최근에 빠진 종목 {len(tr)}개 — 눌러서 되살리기", expanded=not has_items):
+        st.caption("관심종목에서 빠진 종목을 최근 순서로 보관해 둬요. 실수로 빠졌다면 여기서 다시 넣을 수 있어요.")
+        names = " · ".join(f"{d.get('name') or d['ticker']}" for d in tr[:20])
+        st.markdown(f"<div class='small'>{__import__('html').escape(names)}{' …' if len(tr) > 20 else ''}</div>", unsafe_allow_html=True)
+        c1, c2 = st.columns([1, 2])
+        if c1.button(f"↩️ {len(tr)}개 모두 되살리기", type="primary", key="trash_all"):
+            back = {d["ticker"].upper(): d for d in tr}
+            ok = W._mutate(lambda cur: cur + [{k: v for k, v in d.items() if k != "removed"} for t, d in back.items()  # noqa: SLF001
+                                              if t not in {x["ticker"].upper() for x in cur}])
+            if ok:
+                st.toast(f"⭐ {len(tr)}개 종목을 되살렸어요")
+                st.rerun()
+        pick = c2.multiselect("골라서 되살리기", [d["ticker"] for d in tr], key="trash_pick", label_visibility="collapsed",
+                              placeholder="골라서 되살리기", format_func=lambda t: next((d.get("name") or t for d in tr if d["ticker"] == t), t))
+        if pick and st.button("↩️ 고른 종목 되살리기", key="trash_some"):
+            for t in pick:
+                d = next(d for d in tr if d["ticker"] == t)
+                W.add(t, d.get("name", ""))
+            st.rerun()
+
+
 def page_live():
     st.markdown("## ⭐ 관심종목 · 실시간 모니터")
     symbol_search("watch_search", mode="add",
                   placeholder="관심종목 추가 — 종목을 검색해서 클릭하면 바로 추가됩니다 (예: 테슬라, 005930, BTC)")
     items = W.load()
+    _watch_trash(bool(items))
     if not items:
         st.markdown("<div class='hero'><span class='sym'>아직 관심종목이 없습니다</span><br>"
                     "<span class='small'>종목 분석 화면에서 종목 이름 아래의 <b>☆ 관심종목 등록</b>을 누르면 여기에 추가되고, "
@@ -1131,15 +1158,15 @@ def page_live():
                                             "목표가 ↑": st.column_config.NumberColumn(format="%.4f", min_value=0),
                                             "삭제": st.column_config.CheckboxColumn()})
         if st.button("💾 저장", type="primary"):
-            keep = []
+            dels, ch = set(), {}
             for (_, r), d in zip(new.iterrows(), items):
                 if r["삭제"]:
+                    dels.add(d["ticker"])
                     continue
-                d["alert_below"] = None if pd.isna(r["매수 희망가 ↓"]) else float(r["매수 희망가 ↓"])
-                d["alert_above"] = None if pd.isna(r["목표가 ↑"]) else float(r["목표가 ↑"])
-                keep.append(d)
-            W.save(keep)
-            st.toast("저장했습니다")
+                ch[d["ticker"]] = {"alert_below": None if pd.isna(r["매수 희망가 ↓"]) else float(r["매수 희망가 ↓"]),
+                                   "alert_above": None if pd.isna(r["목표가 ↑"]) else float(r["목표가 ↑"])}
+            if W.update(ch, dels):   # 저장된 최신 목록 기준으로 고친다 (그 사이 다른 기기에서 추가한 종목은 지켜짐)
+                st.toast("저장했습니다")
             st.rerun()
     with t2:
         log = ROOT / "signals_log.csv"
