@@ -2000,7 +2000,7 @@ def _verdict(a: dict, what: str, market: str | None = None, sure: bool = True) -
     if not n or r is None:
         return ""
     m = _money(a, market, sure)
-    good = r > 0
+    good = (m["total"] > 0) if m else r > 0      # 실제로 판 금액 기준
     col_, bg = ("#00E676", "#0f2119") if good else ("#FF5252", "#281111")
     if m:
         txt = (f"<b>{esc(what)}: {'수익 구조' if good else '손실 구조'}</b> — 한 번에 100만원씩 사서 목표가 또는 손절가에 팔았다면, "
@@ -2020,9 +2020,9 @@ def _sure_card(label: str, a: dict, sub: str = "", market: str | None = None) ->
     if not n or r is None:
         return (f"<div class='dt-card'><div class='l'><span>{esc(label)}</span></div><div class='v' style='font-size:15px'>아직 기록 없음</div>"
                 f"<div class='sub'>{sub}</div></div>")
-    good = r > 0
-    c = "#00E676" if good else "#FF5252"
     m = _money(a, market)
+    good = (m["total"] > 0) if m else r > 0      # 실제로 판 금액 기준 (R 평균과 부호가 다를 수 있음)
+    c = "#00E676" if good else "#FF5252"
     if m:
         body = (f"100만원씩 100번 샀다면 <b style='color:{c}'>{'' if m['exact'] else '약 '}{_won(m['total'])}</b><br>"
                 f"({_money_line(m)} · 수수료 포함 · {n}회{' · 표본 적음' if n < 30 else ''})")
