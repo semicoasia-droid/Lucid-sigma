@@ -140,7 +140,22 @@ def stats(trades: list[dict]) -> dict:
     pos, neg = r[r > 0].sum(), -r[r < 0].sum()
     eq = np.cumsum(r)
     dd = float((np.maximum.accumulate(np.concatenate([[0], eq])) - np.concatenate([[0], eq])).max())
-    return {"n": n, "signals": allc, "win": round(win, 3), "avg_r": round(float(r.mean()), 3),
+    # 실제 매수가 → 실제 매도가(목표가·손절가·시간 정리 가격) 수익률(%) — 수수료 포함. 투자금 대비라 이해하기 쉽다.
+    pc = []
+    for t in tr:
+        try:
+            e, x = float(t["entry"]), float(t["exit_price"])
+            sg = 1 if t.get("side", "long") == "long" else -1
+            pc.append(sg * (x / e - 1) * 100 - COST_PCT.get(t.get("market"), 0.1))
+        except Exception:  # noqa: BLE001
+            pass
+    pct = {}
+    if pc and len(pc) == n:
+        p = np.array(pc)
+        pct = {"avg_pct": round(float(p.mean()), 3),
+               "win_pct": round(float(p[p > 0].mean()), 3) if (p > 0).any() else None,
+               "loss_pct": round(float(p[p <= 0].mean()), 3) if (p <= 0).any() else None}
+    return {**pct, "n": n, "signals": allc, "win": round(win, 3), "avg_r": round(float(r.mean()), 3),
             "pf": round(float(pos / neg), 2) if neg > 0 else None, "t2": round(sum(t["outcome"] == "T2" for t in tr) / n, 3),
             "stop": round(sum(t["outcome"] == "STOP" for t in tr) / n, 3),
             "nofill": round(sum(t.get("outcome") == "NOFILL" for t in trades) / allc, 3) if allc else None,

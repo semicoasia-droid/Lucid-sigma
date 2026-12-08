@@ -1934,6 +1934,10 @@ SC_GUIDE = """
 **R 이 뭔가요?** 한 번 거래에서 **손절로 잃는 돈을 1R** 로 봅니다. 예) 1번 거래에 1만원까지만 잃기로 정했다면 1R = 1만원.
 - +1R = 1만원 이익 · −1R = 1만원 손실 · **−0.05R = 1번 거래할 때마다 평균 500원씩 손해**
 
+**'100만원씩 100번 샀다면'** — 매번 100만원어치 사서, 목표가에 닿으면 목표가에 팔고 **손절가에 닿으면 손절가에 판** 결과를 모두 더한 금액입니다.
+손절해도 전부 잃는 게 아니라 **손절가까지 내려간 만큼만** 잃습니다 (예: 손절폭 −4.8% → 100만원에 약 −5만원, 수수료 포함).
+실제 기록은 실제 매수·매도가로, 과거 재현은 대표 손절폭으로 환산한 값('약')입니다.
+
 **어떤 숫자가 중요한가요?**
 1. **1회 평균 손익 (R)** — 가장 중요합니다. **+ 면 수익 구조, − 면 손실 구조.** 승률이 높아도 이게 − 면 결국 잃습니다.
 2. **승률** — 목표가에 먼저 닿은 비율. 높다고 무조건 좋은 게 아닙니다 (작게 먹고 크게 잃으면 승률은 높아도 손실).
@@ -1949,24 +1953,68 @@ SC_GUIDE = """
 """
 
 
-def _verdict(a: dict, what: str) -> str:
-    """처음 보는 사람용 한 줄 결론 — 1R = 1만원으로 100번 따라 했다면."""
+STAKE = 1_000_000   # 한 번에 100만원어치 산다고 보고 계산
+
+
+_ALL_RISK_PCT = {"kr": 2.39, "us": 1.36, "crypto": 1.19}   # 일반 추천 손절폭(%) 중앙값 — 1년 재현 거래
+
+
+def _money(a: dict, market: str | None = None, sure: bool = True) -> dict | None:
+    """100만원씩 샀을 때 — 이기면 목표가에 팔고, 지면 손절가에 판다. {total, win, loss, exact}.
+    실제 기록은 실제 매수·매도가로(exact), 과거 재현은 R 성적 × 대표 손절폭(%)으로 환산(약)."""
+    a = a or {}
+    if a.get("avg_pct") is not None:
+        return {"total": a["avg_pct"] / 100 * STAKE * 100, "exact": True,
+                "win": None if a.get("win_pct") is None else a["win_pct"] / 100 * STAKE,
+                "loss": None if a.get("loss_pct") is None else a["loss_pct"] / 100 * STAKE}
+    rp = (DT.SURE_RISK_PCT if sure else _ALL_RISK_PCT).get(market or "")
+    if rp is None or a.get("avg_r") is None:
+        return None
+    cost = DT.COST_PCT.get(market, 0.1)
+    per = a["avg_r"] * rp / 100 * STAKE                 # 1번 평균
+    loss = -(rp + cost) / 100 * STAKE                   # 손절가에 팔면 (손절폭 + 수수료)
+    w = a.get("win")
+    win = (per - (1 - w) * loss) / w if w else None     # 평균과 맞도록 거꾸로 계산 → 세 숫자가 항상 서로 맞는다
+    return {"total": per * 100, "exact": False, "win": win, "loss": loss}
+
+
+def _won(v: float) -> str:
+    v = round(v, -2)   # 100원 단위
+    return f"{'+' if v >= 0 else '−'}{abs(v):,.0f}원"
+
+
+def _money_line(m: dict) -> str:
+    """'이기면 +6,000원 · 지면(손절가에 팔면) −49,000원' (100만원 기준)."""
+    parts = []
+    if m.get("win") is not None:
+        parts.append(f"이기면 평균 {_won(m['win'])}")
+    if m.get("loss") is not None:
+        parts.append(f"지면 손절가에 팔아 평균 {_won(m['loss'])}")
+    return " · ".join(parts)
+
+
+def _verdict(a: dict, what: str, market: str | None = None, sure: bool = True) -> str:
+    """처음 보는 사람용 한 줄 결론 — 100만원씩 100번 따라 했다면 (손절가에 팔았을 때 기준)."""
     a = a or {}
     n, r, w = a.get("n") or 0, a.get("avg_r"), a.get("win")
     if not n or r is None:
         return ""
-    won = r * 100 * 10000
+    m = _money(a, market, sure)
     good = r > 0
     col_, bg = ("#00E676", "#0f2119") if good else ("#FF5252", "#281111")
-    txt = (f"<b>{esc(what)}: {'수익 구조' if good else '손실 구조'}</b> — 1번에 최대 1만원만 잃기로 하고(1R = 1만원) 100번 따라 했다면 "
-           f"<b style='color:{col_}'>{'+' if won >= 0 else '−'}{abs(won):,.0f}원</b> "
-           f"(100번 중 약 {round((w or 0) * 100)}번 이김 · 1번 평균 {'+' if r >= 0 else '−'}{abs(r) * 10000:,.0f}원 · 수수료 포함)")
+    if m:
+        txt = (f"<b>{esc(what)}: {'수익 구조' if good else '손실 구조'}</b> — 한 번에 100만원씩 사서 목표가 또는 손절가에 팔았다면, "
+               f"100번에 <b style='color:{col_}'>{'' if m['exact'] else '약 '}{_won(m['total'])}</b> "
+               f"(100번 중 약 {round((w or 0) * 100)}번 이김 · {_money_line(m)} · 수수료 포함)")
+    else:
+        txt = (f"<b>{esc(what)}: {'수익 구조' if good else '손실 구조'}</b> — 100번 중 약 {round((w or 0) * 100)}번 이김 · "
+               f"1번 평균 손절폭의 {r * 100:+.0f}% (수수료 포함)")
     if n < 30:
         txt += " · <span style='color:#FFD54F'>아직 거래 수가 적어 우연일 수 있음</span>"
     return f"<div class='pk-banner' style='background:{bg};border:1px solid {col_}55;color:{TEXT}'>{txt}</div>"
 
 
-def _sure_card(label: str, a: dict, sub: str = "") -> str:
+def _sure_card(label: str, a: dict, sub: str = "", market: str | None = None) -> str:
     a = a or {}
     n, r, w = a.get("n") or 0, a.get("avg_r"), a.get("win")
     if not n or r is None:
@@ -1974,12 +2022,16 @@ def _sure_card(label: str, a: dict, sub: str = "") -> str:
                 f"<div class='sub'>{sub}</div></div>")
     good = r > 0
     c = "#00E676" if good else "#FF5252"
-    won = r * 100 * 10000
+    m = _money(a, market)
+    if m:
+        body = (f"100만원씩 100번 샀다면 <b style='color:{c}'>{'' if m['exact'] else '약 '}{_won(m['total'])}</b><br>"
+                f"({_money_line(m)} · 수수료 포함 · {n}회{' · 표본 적음' if n < 30 else ''})")
+    else:
+        body = f"({n}회{' · 표본 적음' if n < 30 else ''})"
     return (f"<div class='dt-card' style='border-color:{c}55'><div class='l'><span>{esc(label)}</span>"
             f"<span style='color:{c}'>{'수익' if good else '손실'}</span></div>"
             f"<div class='v'>승률 {w * 100:.0f}%</div>"
-            f"<div class='sub'>100번 따라 했다면 <b style='color:{c}'>{'+' if won >= 0 else '−'}{abs(won):,.0f}원</b><br>"
-            f"(1번 최대 손실 1만원 기준 · {n}회{' · 표본 적음' if n < 30 else ''}){'<br>' + sub if sub else ''}</div></div>")
+            f"<div class='sub'>{body}{'<br>' + sub if sub else ''}</div></div>")
 
 
 def scorecard_body():
@@ -2007,7 +2059,7 @@ def scorecard_body():
         i_, o_ = (sg.get("is") or {}).get("avg_r"), (sg.get("oos") or {}).get("avg_r")
         both = "" if i_ is None or o_ is None else ("앞·뒤 구간 모두 수익 ✔" if i_ > 0 and o_ > 0 else "구간별로 엇갈림 ⚠️")
         cards.append(_sure_card(f"{nm} · {period}", a, f"조건: {esc(rule['text'])}" + (f"<br>{both}" if both else "")
-                                + (f"<br>{esc(lm['note'])}" if lm.get("note") else "")))
+                                + (f"<br>{esc(lm['note'])}" if lm.get("note") else ""), market=mk))
     TR.resolve_async()
     s = TR.live_summary()
     cards.append(_sure_card("📒 실제 확실 추천 기록", s.get("sure") or {}, "배포 이후 앱이 낸 ✅ 추천의 실제 결과"))
@@ -2080,7 +2132,7 @@ def _scorecard_detail(TR, s: dict):
     st.markdown(f"<div class='pk-banner info'>{esc(m.get('data', ''))} · {m.get('n_symbols')}종목 · {m.get('n_days')}거래일 "
                 f"({' ~ '.join(m.get('days') or [])}) · {esc(m.get('split') or '-')} 이전 = 앞 구간 · 이후 = 검증 구간 · "
                 f"생성 {esc(str(bt.get('generated', ''))[:16])} UTC</div>", unsafe_allow_html=True)
-    st.markdown(_verdict(o.get("all") or {}, f"과거 4주 {opts[mk]}"), unsafe_allow_html=True)
+    st.markdown(_verdict(o.get("all") or {}, f"과거 4주 {opts[mk]}", market=mk, sure=False), unsafe_allow_html=True)
     st.markdown(_kpis(o.get("all") or {}, [("앞 구간 → 검증 구간", f"{_f_r((o.get('is') or {}).get('avg_r'))} → {_f_r((o.get('oos') or {}).get('avg_r'))}",
                                             f"{(o.get('is') or {}).get('n', 0)}회 → {(o.get('oos') or {}).get('n', 0)}회 (규칙 조정은 앞 구간만 보고 결정)",
                                             _r_col((o.get('oos') or {}).get('avg_r')))]), unsafe_allow_html=True)
