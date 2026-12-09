@@ -47,11 +47,11 @@ FULL_CSS = r"""
  #barB{display:none;border-top:1px solid #1E2230;border-bottom:0;background:#0E1117;gap:4px;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
  .wrap.full #barB{display:flex}
  #barB button{flex:none;font-size:12.5px;padding:6px 9px}
- #barB .tkb{flex:1 1 auto;min-width:0;max-width:340px;overflow:hidden;text-overflow:ellipsis;text-align:left;background:#1E2230;border-color:#363A45;color:#fff}
- #barB .tkb.on{border-color:#2962FF}
- #barB .tkb{display:flex;align-items:center;gap:6px} #barB .tkb span{overflow:hidden;text-overflow:ellipsis} #barB .tkb .ls{display:none}
- @media (max-width:640px){ #barB .tkb .lf{display:none} #barB .tkb .ls{display:inline} }
- @media (max-width:640px){ #barB{gap:2px;padding-left:4px;padding-right:4px} #barB button{padding:6px 6px;font-size:11.5px} #barB .tkb{max-width:none} }
+ .tkb{flex:1 1 auto;min-width:0;max-width:340px;overflow:hidden;text-overflow:ellipsis;text-align:left;background:#1E2230;border-color:#363A45;color:#fff}
+ .tkb.on{border-color:#2962FF}
+ .tkb{display:flex;align-items:center;gap:6px} .tkb span{overflow:hidden;text-overflow:ellipsis} .tkb .ls{display:none}
+ @media (max-width:640px){ .tkb .lf{display:none} .tkb .ls{display:inline} }
+ @media (max-width:640px){ #barB{gap:2px;padding-left:4px;padding-right:4px} #barB button{padding:6px 6px;font-size:11.5px} .tkb{max-width:none} }
  #symm .box.sym{width:min(640px,96vw);height:min(620px,86vh)}
  .sq{display:flex;align-items:center;gap:8px;margin:10px 12px 6px;background:#131722;border:1px solid #363A45;border-radius:10px;padding:0 10px;color:#8C92A6}
  .sq:focus-within{border-color:#2962FF}
@@ -105,7 +105,8 @@ FULL_CSS = r"""
  .wrap.full #bar1{display:none!important}
  #barB .navs{display:flex;gap:0;overflow-x:auto;scrollbar-width:none;flex:1 1 auto;min-width:0;cursor:grab}
  #barB .navs::-webkit-scrollbar{display:none}
- #barB .tkb{flex:0 0 auto!important;max-width:52%!important}
+ #bar0 .tkb{flex:none!important;max-width:44vw!important;padding:5px 9px;font-weight:700;border-radius:8px}
+ .wrap.hasnav #barB{display:none!important}
  #tools button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
  .sr .ws{color:#FFD54F;font-style:normal;margin-right:3px}
  #bar0 .tb{display:inline-flex;align-items:center;gap:5px;color:#D1D4DC;font-size:12.5px}
@@ -940,7 +941,7 @@ function chips(id, list, get, set) { const el = document.getElementById(id);
 chips('stype', [['', '전체'], ['★', '★ 관심종목'], ['주식', '주식'], ['ETF', 'ETF'], ['지수', '지수'], ['코인', '코인']], () => sType, v => sType = v);
 chips('scty', [['', '모든 나라'], ['한국', '한국'], ['미국', '미국'], ['일본', '일본'], ['중국', '중국'], ['홍콩', '홍콩']], () => sCty, v => sCty = v);
 function openSearch(on, pre) { if (on == null) on = !symm.classList.contains('show'); symm.classList.toggle('show', on);
-  const b = document.querySelector('#barB .tkb'); if (b) b.classList.toggle('on', on);
+  const b = document.querySelector('.tkb'); if (b) b.classList.toggle('on', on);
   if (on) { csI.value = pre || ''; csRun(); setTimeout(() => { csI.focus(); const n = csI.value.length; csI.setSelectionRange(n, n); }, 30); } else csI.blur(); }
 function csPick(r) { if (!r) return; openSearch(false);
   if (r.s === SYM) return;
@@ -965,7 +966,9 @@ function setOvl(on) {   // 차트를 브라우저 화면 가득 덮기 (원래 �
   OVL = on; wrap.classList.toggle('inl', !on && !!D.page);
   if (fe) { try { const pd = fe.ownerDocument;
       if (on) { if (fe.dataset.bfOrig == null) fe.dataset.bfOrig = fe.getAttribute('style') || '';
-        fe.setAttribute('style', fe.dataset.bfOrig + ';position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;z-index:1000001!important;border:0!important;background:#131722');
+        const nv = pd.querySelector('.st-key-mnav'), nh = nv && getComputedStyle(nv).display !== 'none' ? Math.round(nv.getBoundingClientRect().height) : 0;
+        wrap.classList.toggle('hasnav', nh > 0);
+        fe.setAttribute('style', fe.dataset.bfOrig + `;position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:calc(100vh - ${nh}px)!important;height:calc(100dvh - ${nh}px)!important;max-width:none!important;z-index:1000001!important;border:0!important;background:#131722`);
         pd.documentElement.style.overflow = 'hidden'; }
       else if (fe.dataset.bfOrig != null) { fe.setAttribute('style', fe.dataset.bfOrig); delete fe.dataset.bfOrig; pd.documentElement.style.overflow = ''; }
     } catch (e) {} }
@@ -974,6 +977,8 @@ function setOvl(on) {   // 차트를 브라우저 화면 가득 덮기 (원래 �
   touchMode(); freeze(false);
   setTimeout(() => { charts.forEach(c => c.timeScale().applyOptions({})); legends(); }, 60);
 }
+window.addEventListener('pagehide', () => { try { if (fe) fe.ownerDocument.documentElement.style.overflow = ''; } catch (e) {} });
+try { parent.addEventListener('resize', () => { if (OVL && fe) { delete fe.dataset.bfOrigKeep; const o = fe.dataset.bfOrig; fe.setAttribute('style', o); delete fe.dataset.bfOrig; setOvl(true); } }); } catch (e) {}
 function setFull(on) {
   if (D.page && !on) return;          // 차트 메뉴는 늘 화면 가득
   FULL = on; wrap.classList.toggle('full', on); setOvl(on);
@@ -984,7 +989,7 @@ function setFull(on) {
 const bar0 = document.getElementById('bar0');
 if (!D.page) { mkBtn(bar0, '✕ 닫기', {}, false, () => setFull(false)); sep(bar0); }
 const barB = document.getElementById('barB');
-{ const kn = D.name && D.name !== SYM ? D.name : '', b = mkBtn(barB, '', {}, false, () => openSearch(), 'tkb');
+{ const kn = D.name && D.name !== SYM ? D.name : '', b = mkBtn(bar0, '', {}, false, () => openSearch(), 'tkb');
   b.innerHTML = svg('search', 16) + `<span class="lf">${esc((kn ? kn + ' · ' : '') + showSym(SYM) + ' · ' + D.tf)}</span><span class="ls">${esc(kn ? kn.replace(/,?\s+(Inc\.?|Incorporated|Corp\.?|Corporation|Co\.?|Company|Ltd\.?|Limited|Holdings?|plc|N\.V\.|S\.A\.|AG|SE|Group|Class [A-C])(\s.*)?$/i, '').replace(/,$/, '') : showSym(SYM).replace(/-USD$/, ''))}</span> ▾`;
   b.title = '눌러서 다른 종목으로 바꾸기'; }
 function goPage(lbl) {   // 앱 메뉴로 이동 (사이드바 메뉴를 대신 누름)
