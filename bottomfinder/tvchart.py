@@ -134,6 +134,7 @@ _HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewpor
 <div id="main"><div class="legend" id="lgw"><div id="lg"></div><div id="lg2"></div></div><div class="tip" id="tip"></div><div class="toast" id="toast"></div>
 <div id="selbar"></div><div id="tin"><input placeholder="메모 글자"><button class="btn p">확인</button></div></div>
 </div></div>
+<div class="bar" id="barB"></div>
 /*__FULL_HTML__*/
 </div>
 <script>
