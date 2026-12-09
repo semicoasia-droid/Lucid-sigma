@@ -304,7 +304,9 @@ def live_summary(items: list[dict] | None = None) -> dict:
     items = load_log() if items is None else items
     res = [x for x in items if x.get("outcome") not in (None, "open")]
     out = {"all": stats(res), "sure": stats([x for x in res if x.get("sure")]), "n_logged": len(items), "n_open": sum(x.get("outcome") == "open" for x in items),
-           "by_setup": {}, "by_market": {}, "by_grade": {}}
+           "by_setup": {}, "by_market": {}, "by_grade": {},
+           "sure_by_market": {mk: stats([x for x in res if x.get("sure") and x.get("market") == mk])
+                              for mk in sorted({x.get("market") for x in res if x.get("sure") and x.get("market")})}}
     for k, f in (("by_setup", "setup_key"), ("by_market", "market"), ("by_grade", "grade")):
         keys = sorted({x.get(f) for x in res if x.get(f)})
         out[k] = {kk: stats([x for x in res if x.get(f) == kk]) for kk in keys}

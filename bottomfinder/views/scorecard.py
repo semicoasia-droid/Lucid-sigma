@@ -201,52 +201,48 @@ def _daytrade_tab():
     st.caption("⚡ 단타 추천(🟢/🟡)은 뜨는 즉시 자동 기록되고, 1분봉으로 진입·목표·손절 중 무엇이 먼저 나왔는지 판정합니다. "
                "금액은 한 번에 100만원씩 사서 목표가에 닿으면 목표가에, 손절가에 닿으면 손절가에 판 것으로 계산했어요 (수수료 포함). "
                "자세한 표는 ⚡ 단타 → 📊 단타 성적표 탭에 있습니다.")
-    rows = []   # (이름, 설명, 통계, 시장, 확실추천 여부)
-    rows.append(("📒 실제 ✅ 확실 추천", "배포 이후 앱이 낸 ✅ 추천의 실제 결과", live.get("sure") or {}, None, True))
-    rows.append(("📒 실제 추천 전체 (🟢/🟡)", "✅ 가 아닌 추천까지 모두", live.get("all") or {}, None, False))
     lmk = (DT.backtest_long().get("markets") or {})
     mks = (DT.backtest_stats().get("markets") or {})
-    for mk in ("kr", "us", "crypto"):
-        rule = DT.SURE_RULE.get(mk)
-        if not rule:
-            continue
-        lm = lmk.get(mk) or {}
-        sg = (lm.get("sure") or (mks.get(mk) or {}).get("sure") or {})
-        a = sg.get("all") or {"n": rule["n"], "win": rule["win"], "avg_r": rule["avg_r"]}
-        rows.append((f"🧪 과거 {'1년' if lm else '4주'} ✅ · {MK_KO.get(mk, mk)}", lm.get("period") or "과거 재현", a, mk, True))
-    for mk, v in mks.items():
-        o = ((v.get("overall") or {}).get("all")) or {}
-        if o.get("n"):
-            rows.append((f"🧪 최근 4주 전체 추천 · {MK_KO.get(mk, mk)}", "✅ 가 아닌 추천까지 모두 (과거 재현)", o, mk, False))
-    body, neg = "", []
-    for name, sub, a, mk, sure in rows:
+    neg = []
+
+    def line(label: str, a: dict, mk: str | None, sure: bool) -> str:
+        a = a or {}
         n, w = a.get("n") or 0, a.get("win")
-        if not n or a.get("avg_r") is None:
-            if mk is None:
-                body += (f"<div class='dr dim'><div class='l'><b>{_h.escape(name)}</b><span>{_h.escape(sub)}</span></div>"
-                         f"<div class='r'><b>아직 기록 없음</b></div></div>")
-            continue
-        m = DTV._money(a, mk, sure)  # noqa: SLF001
+        m = DTV._money(a, mk, sure) if n and a.get("avg_r") is not None else None  # noqa: SLF001
         if not m:
-            continue
+            return (f"<div class='dr dim'><div class='l'><b>{_h.escape(label)}</b></div>"
+                    f"<div class='r'><b>아직 기록 없음</b></div></div>")
         good = m["total"] > 0
         if not good:
-            neg.append(name)
+            neg.append(label)
         col = "#00E676" if good else "#FF5252"
-        approx = "" if m["exact"] else "약 "
-        detail = DTV._money_line(m)  # noqa: SLF001
-        body += (f"<div class='dr'><div class='l'><b>{_h.escape(name)}</b>"
-                 f"<span>{n}회 · 승률 {(w or 0) * 100:.0f}%{' · 표본 적음' if n < 30 else ''} · {_h.escape(sub)}</span>"
-                 f"<span>{_h.escape(detail)}</span></div>"
-                 f"<div class='r'><small>100만원씩 100번</small><b style='color:{col}'>{approx}{DTV._won(m['total'])}</b></div></div>")  # noqa: SLF001
+        return (f"<div class='dr'><div class='l'><b>{_h.escape(label)}</b>"
+                f"<span>{n}회 · 승률 {(w or 0) * 100:.0f}%{' · 표본 적음' if n < 30 else ''}</span>"
+                f"<span>{_h.escape(DTV._money_line(m))}</span></div>"  # noqa: SLF001
+                f"<div class='r'><small>100만원씩 100번</small><b style='color:{col}'>{'' if m['exact'] else '약 '}"
+                f"{DTV._won(m['total'])}</b></div></div>")  # noqa: SLF001
+
+    body = ""
+    for mk in ("kr", "us", "crypto"):
+        lm = lmk.get(mk) or {}
+        rule = DT.SURE_RULE.get(mk) or {}
+        sg = (lm.get("sure") or (mks.get(mk) or {}).get("sure") or {})
+        past = sg.get("all") or ({"n": rule["n"], "win": rule["win"], "avg_r": rule["avg_r"]} if rule else {})
+        four = ((mks.get(mk) or {}).get("overall") or {}).get("all") or {}
+        body += (f"<div class='drs'><div class='dh'>{MK_KO.get(mk, mk)}</div>"
+                 + line("📒 실제 ✅ 확실 추천 기록", (live.get("sure_by_market") or {}).get(mk), None, True)
+                 + line(f"🧪 ✅ 확실 추천 · 과거 {'1년' if lm else '4주'} 재현", past, mk, True)
+                 + line("🧪 전체 추천(🟢/🟡) · 최근 4주 재현", four, mk, False)
+                 + "</div>")
     st.markdown(
-        "<style>.drs{background:#131722;border:1px solid #23283A;border-radius:12px;padding:4px 12px}"
+        "<style>.drs{background:#131722;border:1px solid #23283A;border-radius:12px;padding:4px 12px;margin-bottom:10px}"
+        ".dh{font-weight:800;font-size:15px;color:#fff;padding:8px 0 4px;border-bottom:1px solid #23283A}"
         ".dr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px dashed #1E2433}"
         ".dr:last-child{border-bottom:none}.dr .l b{display:block;color:#E6E8EE;font-size:14px}"
         ".dr .l span{display:block;color:#7C8296;font-size:12px;margin-top:2px;overflow-wrap:anywhere}"
         ".dr .r{text-align:right}.dr .r small{display:block;color:#7C8296;font-size:11px}"
         ".dr .r b{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}.dr.dim .r b{color:#6B7085;font-size:13px}</style>"
-        f"<div class='drs'>{body}</div>", unsafe_allow_html=True)
+        + body, unsafe_allow_html=True)
     st.caption("'약'이 붙은 금액은 과거 재현 성적(R)을 시장별 대표 손절폭으로 바꿔 계산한 값이고, 실제 기록은 실제 매수·매도가로 계산했어요.")
     if neg:
         st.markdown("<div class='sc-say'>⚠️ 빨간 금액인 구분은 <b>지금 규칙대로 계속 매매하면 손해가 쌓이는 구조</b>라는 뜻입니다. "
