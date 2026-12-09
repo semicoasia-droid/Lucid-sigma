@@ -1858,14 +1858,28 @@ APP_JS = """<script>
       + '[data-bfq="c"]::before{content:"?  설명";white-space:pre;visibility:visible;position:absolute;left:0;top:0;height:22px;padding:0 10px;border-radius:999px;border:1px solid #2A3245;background:#141925;color:#8C92A6;font:700 11.5px/22px Pretendard,sans-serif;box-sizing:border-box}'
       + '[data-bfq="c"]:hover::before{color:#fff;border-color:#5B8CFF}'
       + '[data-bfq="o"]{position:relative!important;cursor:pointer;padding:9px 12px 9px 34px!important;background:#121722!important;border:1px solid #1E2433!important;border-radius:10px!important;margin:2px 0 10px!important}'
-      + '[data-bfq="o"]::before{content:"?";position:absolute;left:9px;top:9px;width:18px;height:18px;border-radius:50%;background:#1E2A4A;border:1px solid #5B8CFF;color:#fff;font:800 11px/18px Pretendard,sans-serif;text-align:center}';
+      + '[data-bfq="o"]::before{content:"?";position:absolute;left:9px;top:9px;width:18px;height:18px;border-radius:50%;background:#1E2A4A;border:1px solid #5B8CFF;color:#fff;font:800 11px/18px Pretendard,sans-serif;text-align:center}'
+      + '[data-bfq="g"],[data-bfqh="1"]:has([data-bfq="g"]){display:none!important}'
+      + '[data-bfq="m"]{position:relative!important;cursor:pointer;padding:9px 12px 9px 34px!important;background:#121722!important;border:1px solid #1E2433!important;border-radius:10px!important;margin:2px 0 10px!important}';
     document.head.appendChild(qs);
+    // 바로 붙어 있는 설명들은 '? 설명' 하나로 묶는다 (첫째가 대표 · 나머지는 같이 열리고 닫힘)
+    const hold = el => el.closest('[data-testid="stElementContainer"]') || el;
+    const alone = el => { const h = hold(el); return h !== el && (h.innerText || '').trim() === (el.innerText || '').trim(); };   // 설명만 들어 있는 칸
+    const prevFolded = el => { let p = hold(el).previousElementSibling;
+      while (p && p.offsetHeight === 0 && !p.querySelector('[data-bfq="g"]')) p = p.previousElementSibling;
+      if (!p) return null; const q = p.matches('[data-bfq]') ? p : p.querySelector('[data-bfq]'); return q && q.dataset.bfq !== 's' ? q : null; };
     const fold = () => document.querySelectorAll('[data-testid="stCaptionContainer"], .td-note').forEach(el => {
       if (el.dataset.bfq || el.closest('[data-testid="stSidebar"], .st-key-mnav')) return;
-      el.dataset.bfq = (el.innerText || '').trim().length >= 60 ? 'c' : 's'; });
+      if ((el.innerText || '').trim().length < 60) { el.dataset.bfq = 's'; return; }
+      const pf = alone(el) ? prevFolded(el) : null;
+      if (!pf || !alone(pf)) { el.dataset.bfq = 'c'; return; }
+      hold(el).dataset.bfqh = '1';
+      const lead = pf._lead || pf; el._lead = lead; (lead._grp = lead._grp || []).push(el);
+      el.dataset.bfq = lead.dataset.bfq === 'o' ? 'm' : 'g'; });
     let qt = null; new MutationObserver(() => { clearTimeout(qt); qt = setTimeout(fold, 60); }).observe(document.body, {childList: true, subtree: true}); fold();
-    document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('[data-bfq="c"], [data-bfq="o"]'); if (!el || e.target.closest('a, button')) return;
-      el.dataset.bfq = el.dataset.bfq === 'c' ? 'o' : 'c'; }); }
+    document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('[data-bfq="c"], [data-bfq="o"], [data-bfq="m"]'); if (!el || e.target.closest('a, button')) return;
+      const lead = el._lead || el, st = lead.dataset.bfq === 'c' ? 'o' : 'c'; lead.dataset.bfq = st;
+      (lead._grp || []).forEach(m => { if (m.isConnected) m.dataset.bfq = st === 'o' ? 'm' : 'g'; }); }); }
   // 누르는 즉시 반응: 위쪽 얇은 진행 막대 + 메뉴를 옮기면 맨 위로 · 새 화면 부드럽게 나타나기 (앱처럼 느껴지게)
   if (!window.__bfBar) {
     window.__bfBar = true;
