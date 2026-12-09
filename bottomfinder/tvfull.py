@@ -403,9 +403,7 @@ function setTool(t) {
   if (!drawing) CUR = null; CURMOVED = false;
   const nm = TNAME[TOOL] || '';
   const n = NEED[TOOL];
-  say(TOOL === 'cursor' ? '' : FREE.has(TOOL) ? `${nm} — 누른 채로 그리세요 · Esc 취소` : n >= 99 ? `${nm} — 점을 차례로 찍고, 마지막 점을 한 번 더 누르면 끝 (Enter)`
-    : LASTPT === 'touch' ? `${nm} — 끌어서 십자선을 옮기고 톡 누르면 그 자리에 점이 찍혀요${n >= 2 ? ` (점 ${n}개)` : ''}`
-    : `${nm} — ${n >= 2 ? `클릭 → 클릭${n === 3 ? ' → 클릭' : ''} 으로 그려요` : '찍을 곳을 클릭하세요'} · Esc 취소`);
+  say('');
   freeze(false); touchMode(); drawLayer.update();
 }
 function finish() {
@@ -503,7 +501,7 @@ function selBar() {
   if (d.type === 'trend' || d.type === 'ray') h += `<button data-a="ext" title="선 늘리기">${['↔ 늘리기 없음', '→ 오른쪽으로', '⟷ 양쪽으로'][d.ext || 0]}</button>`;
   if (isTxt(d.type)) h += `<button data-a="edit">✎ 글자</button>`;
   h += `<span class="sp"></span><button data-a="set" title="자세한 설정 (그림을 두 번 눌러도 돼요)">⚙</button><button data-a="lock" title="${d.lock ? '잠금 풀기' : '위치 잠그기'}">${d.lock ? '🔒' : '🔓'}</button>` +
-       `<button data-a="dup" title="복제">⧉</button><button data-a="del" title="삭제 (Delete)">🗑</button>`;
+       `<button data-a="dup" title="복제">⧉</button><button data-a="del" title="삭제">🗑</button>`;
   if (POP === 'c') h += `<div class="pop"><div class="pal">${PALETTE.map(c => `<button data-c="${c}" class="${(d.c || '').toUpperCase() === c ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div>
     <div class="row2">직접 <input type="color" data-cc="1" value="${/^#[0-9a-f]{6}$/i.test(d.c || '') ? d.c.toLowerCase() : '#2962ff'}"> 불투명도 <input type="range" min="10" max="100" step="5" data-op="1" value="${Math.round((d.op ?? 1) * 100)}"> <span>${Math.round((d.op ?? 1) * 100)}%</span></div></div>`;
   if (POP === 'w') h += `<div class="pop" style="left:40px">${[1, 2, 3, 4].map(w => `<button class="opt${(d.w || 2) === w ? ' on' : ''}" data-w="${w}"><i style="border-top:${w}px solid #D1D4DC"></i>${w}px</button>`).join('')}</div>`;
@@ -605,7 +603,7 @@ const gCur = (g, list) => list.includes(PREF.lastTool[g]) ? PREF.lastTool[g] : l
 function openFly(g, secs, b) {
   if (fly.classList.contains('show') && fly.dataset.g === g) { fly.classList.remove('show'); return; }
   fly.dataset.g = g;
-  const row = k => `<div class="fi${k === TOOL ? ' on' : ''}" data-k="${k}">${svg(k, 20)}<span class="nm">${TNAME[k] || k}</span><span class="kb">${TKEY[k] || ''}</span>`
+  const row = k => `<div class="fi${k === TOOL ? ' on' : ''}" data-k="${k}">${svg(k, 20)}<span class="nm">${TNAME[k] || k}</span>`
     + `<span class="fs${PREF.favTools.includes(k) ? ' on' : ''}" data-fav="${k}" title="즐겨찾는 도구">${PREF.favTools.includes(k) ? '★' : '☆'}</span></div>`;
   fly.innerHTML = secs.map(([t, l]) => (t ? `<div class="fh">${t}</div>` : '') + (l.length ? l.map(row).join('') : '<div class="hint">도구 목록의 ☆ 를 누르면 여기에 모여요</div>')).join('<div class="fsep"></div>');
   const r = b.getBoundingClientRect(), w = wrap.getBoundingClientRect();
@@ -623,7 +621,7 @@ GROUPS.forEach(([g, secs]) => {
     if (list.length > 1 && e.target.closest('.more')) { openFly(g, secs, b); return; }
     fly.classList.remove('show'); const k = gCur(g, list); setTool(TOOL === k && k !== 'cursor' ? 'cursor' : k); });
   b._g = g; b._list = list;
-  b._paint = () => { const k = gCur(g, list); b.innerHTML = svg(k) + (list.length > 1 ? '<i class="more"></i>' : ''); b.title = (TNAME[k] || k) + (TKEY[k] ? ` (${TKEY[k]})` : '') + (list.length > 1 ? ' — ▸ 를 누르거나 길게 누르면 다른 도구' : ''); };
+  b._paint = () => { const k = gCur(g, list); b.innerHTML = svg(k) + (list.length > 1 ? '<i class="more"></i>' : ''); b.title = TNAME[k] || k; };
   b._paint(); gBtns.push(b);
   if (list.length > 1) { let tm = null;
     let p0 = null;
@@ -636,8 +634,8 @@ GROUPS.forEach(([g, secs]) => {
   if (g === 'cursor' || g === 'text') tsep();
 });
 function markTools() { gBtns.forEach(b => { const on = b._list.includes(TOOL);
-  if (on && PREF.lastTool[b._g] !== TOOL && b._list.length > 1) { PREF.lastTool[b._g] = TOOL; savePref(); b._paint(); }
-  b.classList.toggle('on', on); }); }
+  if (on && b._list.length > 1 && PREF.lastTool[b._g] !== TOOL) { PREF.lastTool[b._g] = TOOL; savePref(); }
+  b._paint(); b.classList.toggle('on', on); }); }
 document.addEventListener('pointerdown', e => { if (fly.classList.contains('show') && !e.target.closest('#fly,#tools')) fly.classList.remove('show'); }, true);
 const flag = (k, ic, on, off) => { const b = tbtn(svg(ic), on, () => { PREF[k] = !PREF[k]; savePref(); b.classList.toggle('on', !!PREF[k]); say2(PREF[k] ? on : off); redraw(); }); b.classList.toggle('on', !!PREF[k]); };
 flag('magnet', 'magnet', '자석 켬 — 점이 가까운 시가·고가·저가·종가에 붙어요', '자석 끔');
@@ -1042,7 +1040,7 @@ tb('eye', '표시', '차트에 보일 것 고르기', b => { const pick = () => 
 const rngBtns = () => [...bar1.querySelectorAll('button[data-r]')];
 tb('', '기간 ▾', '보이는 기간', b => dropMenu(b, [['보이는 기간', rngBtns().map((x, i) => [i, x.textContent, x.classList.contains('on')])]], v => rngBtns()[+v].click()));
 sep(bar0);
-tb('undo', '', '되돌리기 (Ctrl+Z)', undo); tb('redo', '', '다시 하기 (Ctrl+Y)', redo);
+tb('undo', '', '되돌리기', undo); tb('redo', '', '다시 하기', redo);
 { const s1 = document.createElement('span'); s1.className = 'sp1'; bar0.appendChild(s1); }
 function resetChart() {
   if (!confirm('차트 설정을 처음 상태로 되돌릴까요?\n\n켠 지표 버튼 · 아래 패널 · 추가한 지표 · 자석 같은 설정과 그림 모양 기본값이 처음으로 돌아가요.\n(그린 그림 · 즐겨찾기 · 내 지표 세트는 그대로예요)')) return;
