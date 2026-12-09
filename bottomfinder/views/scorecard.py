@@ -188,38 +188,68 @@ def _live_tab():
 
 
 def _daytrade_tab():
+    """단타 성적 요약 — ⚡ 단타 성적표와 같은 계산: 100만원씩 사서 목표가 또는 손절가에 판 금액."""
+    import html as _h
     try:
+        from .. import daytrade_data as DT
         from .. import daytrade_track as TR
+        from . import daytrade as DTV
         live = TR.live_summary()
     except Exception as e:  # noqa: BLE001
         st.warning(f"단타 기록을 불러오지 못했습니다: {e}")
         return
-    try:
-        bt = json.loads((ROOT / "data" / "dt_backtest.json").read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001
-        bt = {}
     st.caption("⚡ 단타 추천(🟢/🟡)은 뜨는 즉시 자동 기록되고, 1분봉으로 진입·목표·손절 중 무엇이 먼저 나왔는지 판정합니다. "
+               "금액은 한 번에 100만원씩 사서 목표가에 닿으면 목표가에, 손절가에 닿으면 손절가에 판 것으로 계산했어요 (수수료 포함). "
                "자세한 표는 ⚡ 단타 → 📊 단타 성적표 탭에 있습니다.")
-    rows = []
-    a = live.get("all") or {}
-    if a.get("n"):
-        rows.append({"구분": "실시간 기록 (전체)", "체결 건수": a["n"], "이긴 비율": a.get("win", 0) * 100, "평균 R": a.get("avg_r"),
-                     "PF": a.get("pf"), "누적 R": a.get("total_r")})
-    for mk, v in (bt.get("markets") or {}).items():
+    rows = []   # (이름, 설명, 통계, 시장, 확실추천 여부)
+    rows.append(("📒 실제 ✅ 확실 추천", "배포 이후 앱이 낸 ✅ 추천의 실제 결과", live.get("sure") or {}, None, True))
+    rows.append(("📒 실제 추천 전체 (🟢/🟡)", "✅ 가 아닌 추천까지 모두", live.get("all") or {}, None, False))
+    lmk = (DT.backtest_long().get("markets") or {})
+    mks = (DT.backtest_stats().get("markets") or {})
+    for mk in ("kr", "us", "crypto"):
+        rule = DT.SURE_RULE.get(mk)
+        if not rule:
+            continue
+        lm = lmk.get(mk) or {}
+        sg = (lm.get("sure") or (mks.get(mk) or {}).get("sure") or {})
+        a = sg.get("all") or {"n": rule["n"], "win": rule["win"], "avg_r": rule["avg_r"]}
+        rows.append((f"🧪 과거 {'1년' if lm else '4주'} ✅ · {MK_KO.get(mk, mk)}", lm.get("period") or "과거 재현", a, mk, True))
+    for mk, v in mks.items():
         o = ((v.get("overall") or {}).get("all")) or {}
         if o.get("n"):
-            rows.append({"구분": f"최근 4주 재현 · {MK_KO.get(mk, mk)}",
-                         "체결 건수": o["n"], "이긴 비율": o.get("win", 0) * 100, "평균 R": o.get("avg_r"), "PF": o.get("pf"),
-                         "누적 R": o.get("total_r")})
-    if not rows:
-        st.info("아직 단타 성적이 없습니다.")
-        return
-    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch",
-                 column_config={"이긴 비율": st.column_config.NumberColumn(format="%.0f%%"), "평균 R": st.column_config.NumberColumn(format="%+.2f"),
-                                "PF": st.column_config.NumberColumn(format="%.2f"), "누적 R": st.column_config.NumberColumn(format="%+.1f")})
-    neg = [r for r in rows if (r.get("평균 R") or 0) < 0]
+            rows.append((f"🧪 최근 4주 전체 추천 · {MK_KO.get(mk, mk)}", "✅ 가 아닌 추천까지 모두 (과거 재현)", o, mk, False))
+    body, neg = "", []
+    for name, sub, a, mk, sure in rows:
+        n, w = a.get("n") or 0, a.get("win")
+        if not n or a.get("avg_r") is None:
+            if mk is None:
+                body += (f"<div class='dr dim'><div class='l'><b>{_h.escape(name)}</b><span>{_h.escape(sub)}</span></div>"
+                         f"<div class='r'><b>아직 기록 없음</b></div></div>")
+            continue
+        m = DTV._money(a, mk, sure)  # noqa: SLF001
+        if not m:
+            continue
+        good = m["total"] > 0
+        if not good:
+            neg.append(name)
+        col = "#00E676" if good else "#FF5252"
+        approx = "" if m["exact"] else "약 "
+        detail = DTV._money_line(m)  # noqa: SLF001
+        body += (f"<div class='dr'><div class='l'><b>{_h.escape(name)}</b>"
+                 f"<span>{n}회 · 승률 {(w or 0) * 100:.0f}%{' · 표본 적음' if n < 30 else ''} · {_h.escape(sub)}</span>"
+                 f"<span>{_h.escape(detail)}</span></div>"
+                 f"<div class='r'><small>100만원씩 100번</small><b style='color:{col}'>{approx}{DTV._won(m['total'])}</b></div></div>")  # noqa: SLF001
+    st.markdown(
+        "<style>.drs{background:#131722;border:1px solid #23283A;border-radius:12px;padding:4px 12px}"
+        ".dr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px dashed #1E2433}"
+        ".dr:last-child{border-bottom:none}.dr .l b{display:block;color:#E6E8EE;font-size:14px}"
+        ".dr .l span{display:block;color:#7C8296;font-size:12px;margin-top:2px;overflow-wrap:anywhere}"
+        ".dr .r{text-align:right}.dr .r small{display:block;color:#7C8296;font-size:11px}"
+        ".dr .r b{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}.dr.dim .r b{color:#6B7085;font-size:13px}</style>"
+        f"<div class='drs'>{body}</div>", unsafe_allow_html=True)
+    st.caption("'약'이 붙은 금액은 과거 재현 성적(R)을 시장별 대표 손절폭으로 바꿔 계산한 값이고, 실제 기록은 실제 매수·매도가로 계산했어요.")
     if neg:
-        st.markdown("<div class='sc-say'>⚠️ 평균 R 이 0보다 작은 구분은 <b>지금 규칙대로 계속 매매하면 손해가 쌓이는 구조</b>라는 뜻입니다. "
+        st.markdown("<div class='sc-say'>⚠️ 빨간 금액인 구분은 <b>지금 규칙대로 계속 매매하면 손해가 쌓이는 구조</b>라는 뜻입니다. "
                     "단타는 비용(세금·수수료·슬리피지) 부담이 커서 특히 어렵습니다. 이 구분의 신호는 연습(소액·모의)으로만 쓰는 것을 권합니다.</div>",
                     unsafe_allow_html=True)
 
