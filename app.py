@@ -493,6 +493,9 @@ def page_chart():
     if a is None:
         st.error("데이터를 찾을 수 없습니다. 검색창에서 종목을 다시 선택하세요.")
         return
+    if st.session_state.get("_recent_last") != a.ticker:   # 차트에서 본 종목도 '최근 본 종목' 맨 앞으로 → 다음에 차트를 열면 이 종목부터
+        st.session_state["_recent_last"] = a.ticker
+        US.push_recent(a.ticker, a.name)
     px = a.px["close"].dropna()
     chg = (px.iloc[-1] / px.iloc[-2] - 1) * 100 if len(px) > 1 else 0
     st.markdown(f"<div style='display:flex;align-items:baseline;gap:10px;flex-wrap:wrap'><span style='font-size:1.25rem;font-weight:800'>{__import__('html').escape(a.name or a.ticker)}</span>"

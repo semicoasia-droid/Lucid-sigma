@@ -214,7 +214,183 @@ candle.setData(CANDLES);
 const HA = (() => { const o = []; let po = null, pc = null;
   for (let i = 0; i < N; i++) { const c = (O[i] + H[i] + L[i] + C[i]) / 4, op = po == null ? (O[i] + C[i]) / 2 : (po + pc) / 2;
     o.push({time: D.t[i], open: op, high: Math.max(H[i], op, c), low: Math.min(L[i], op, c), close: c}); po = op; pc = c; } return o; })();
-function setHA(on) { candle.setData(on ? HA : CANDLES); setMarkers(); const b = document.getElementById('bHA'); if (b) b.classList.toggle('on', on); legends(); }
+// ---------- 차트 모양 (TradingView 처럼: 바 · 캔들 · 할로우 · 거래량 캔들 · 라인 · 영역 · 기준선 · 컬럼 · 하이-로우 · 하이킨아시 · 렌코 · 라인 브레이크 · 카기 · P&F · 레인지 …) ----------
+// 기본 캔들(candle)은 그림 · 매매선 · 신호의 기준이라 그대로 두고(필요하면 투명하게), 고른 모양은 그 위에 따로 그린다.
+const CT_UP = '#ef5350', CT_DN = '#2962ff', NOC = 'rgba(0,0,0,0)';
+const CT_LIST = [
+  ['', [['bar', '바'], ['c', '캔들'], ['hollow', '할로우 캔들'], ['volc', '거래량 캔들']]],
+  ['', [['line', '라인'], ['linem', '마커 라인'], ['step', '스텝 라인']]],
+  ['', [['area', '영역'], ['hlc', 'HLC 영역'], ['base', '기준선']]],
+  ['', [['col', '컬럼'], ['hl', '하이-로우']]],
+  ['', [['fp', '거래량 풋프린트'], ['tpo', 'TPO (시간 가격 분포)'], ['svp', '세션 거래량 프로파일']]],
+  ['', [['ha', '하이킨아시'], ['renko', '렌코'], ['lb', '라인 브레이크'], ['kagi', '카기'], ['pnf', '포인트 & 피겨'], ['range', '레인지']]]];
+const CT_NAME = Object.fromEntries(CT_LIST.flatMap(x => x[1]));
+if (!PREF.ov.ct) PREF.ov.ct = PREF.ov.ha ? 'ha' : 'c';
+let CT = 'c', XS = [];
+const BOX = (() => { const n = Math.min(14, N - 1); let s = 0; for (let i = N - n; i < N; i++) s += Math.max(H[i] - L[i], Math.abs(H[i] - C[i - 1]), Math.abs(L[i] - C[i - 1]));
+  const a = s / Math.max(1, n); return a > 0 ? a : (C[N - 1] || 1) * 0.01; })();   // 렌코·카기 등 상자 크기 = ATR(14)
+const xs = (kind, opt) => { const s = main['add' + kind + 'Series']({priceFormat: pf, priceLineVisible: false, lastValueVisible: true, ...opt}); XS.push(s); return s; };
+const bodyC = (t, o, c, up, hollow) => ({time: t, open: o, high: Math.max(o, c), low: Math.min(o, c), close: c,
+  color: hollow ? NOC : up ? CT_UP : CT_DN, borderColor: up ? CT_UP : CT_DN, wickColor: NOC});
+function ctBricks(kind) {   // 시간축에 맞춘 벽돌형 차트: 새 벽돌이 생긴 봉에만 그 봉에서 만들어진 벽돌들을 한 칸으로
+  const out = [];
+  const box = BOX;
+  if (kind === 'renko') {   // 벽돌: 마지막 벽돌 위·아래로 한 칸 이상 넘으면 새 벽돌 (반대로는 두 칸)
+    let lo = Math.round(C[0] / box) * box, hi = lo + box;
+    for (let i = 0; i < N; i++) {
+      if (C[i] >= hi + box) { const n = Math.floor((C[i] - hi) / box), o = hi; hi += n * box; lo = hi - box; out.push(bodyC(D.t[i], o, hi, true)); }
+      else if (C[i] <= lo - box) { const n = Math.floor((lo - C[i]) / box), o = lo; lo -= n * box; hi = lo + box; out.push(bodyC(D.t[i], o, lo, false)); }
+      else out.push({time: D.t[i]}); }
+  } else if (kind === 'pnf') {   // X(오름) · O(내림) 열, 세 칸 반전
+    let top = Math.round(C[0] / box) * box, bot = top, dir = 0;
+    for (let i = 0; i < N; i++) { const c = C[i];
+      if (dir >= 0 && c >= top + box) { const o = dir === 0 ? bot : top; top += Math.floor((c - top) / box) * box; dir = 1; out.push(bodyC(D.t[i], o, top, true)); }
+      else if (dir <= 0 && c <= bot - box) { const o = dir === 0 ? top : bot; bot -= Math.floor((bot - c) / box) * box; dir = -1; out.push(bodyC(D.t[i], o, bot, false, true)); }
+      else if (dir > 0 && c <= top - 3 * box) { const o = top - box; bot = top - Math.floor((top - c) / box) * box; dir = -1; out.push(bodyC(D.t[i], o, bot, false, true)); }
+      else if (dir < 0 && c >= bot + 3 * box) { const o = bot + box; top = bot + Math.floor((c - bot) / box) * box; dir = 1; out.push(bodyC(D.t[i], o, top, true)); }
+      else out.push({time: D.t[i]}); }
+  } else if (kind === 'range') {
+    let o = O[0], hi = H[0], lo = L[0];
+    for (let i = 0; i < N; i++) { hi = Math.max(hi, H[i]); lo = Math.min(lo, L[i]);
+      if (hi - lo >= BOX) { out.push({time: D.t[i], open: o, high: hi, low: lo, close: C[i], color: C[i] >= o ? CT_UP : CT_DN, borderColor: C[i] >= o ? CT_UP : CT_DN, wickColor: C[i] >= o ? CT_UP : CT_DN});
+        o = C[i]; hi = C[i]; lo = C[i]; }
+      else out.push({time: D.t[i]}); }
+  } else if (kind === 'lb') {   // 3 라인 브레이크: 같은 방향은 직전 블록을 넘으면, 반대 방향은 최근 3블록을 모두 넘어야 새 블록
+    const bl = [{o: O[0], c: C[0]}]; out.push({time: D.t[0]});
+    for (let i = 1; i < N; i++) {
+      const last = bl[bl.length - 1], top = Math.max(last.o, last.c), bot = Math.min(last.o, last.c), k = bl.slice(-3);
+      const mx = Math.max(...k.map(b => Math.max(b.o, b.c))), mn = Math.min(...k.map(b => Math.min(b.o, b.c))), up = last.c >= last.o;
+      let nb = null;
+      if (up ? C[i] > top : C[i] > mx) nb = {o: top, c: C[i]};
+      else if (up ? C[i] < mn : C[i] < bot) nb = {o: bot, c: C[i]};
+      if (nb) { bl.push(nb); out.push(bodyC(D.t[i], nb.o, nb.c, nb.c >= nb.o)); } else out.push({time: D.t[i]}); }
+  }
+  return out;
+}
+function ctKagi() {
+  const out = []; let dir = 0, ext = C[0], sh = null, wa = null, yang = true;
+  for (let i = 0; i < N; i++) { const c = C[i];
+    if (dir >= 0) { if (c >= ext) { ext = c; dir = 1; } else if (ext - c >= BOX) { sh = ext; dir = -1; ext = c; } }
+    else { if (c <= ext) ext = c; else if (c - ext >= BOX) { wa = ext; dir = 1; ext = c; } }
+    if (sh != null && ext > sh) yang = true; if (wa != null && ext < wa) yang = false;
+    out.push({time: D.t[i], value: ext, color: yang ? CT_UP : CT_DN}); }
+  return out;
+}
+// 세션 묶음 (분봉: 하루 · 일봉: 한 달 · 주/월봉: 한 해) — 세션 거래량 프로파일 · TPO · 풋프린트용
+function ctSessions() {
+  const key = i => { const d = new Date((D.t[i] + 9 * 3600) * 1000); return D.intraday ? d.toISOString().slice(0, 10) : D.tf === '일' ? d.toISOString().slice(0, 7) : d.toISOString().slice(0, 4); };
+  const ss = []; let cur = null;
+  for (let i = 0; i < N; i++) { const k = key(i); if (!cur || cur.k !== k) { cur = {k, a: i, b: i}; ss.push(cur); } else cur.b = i; }
+  return ss.map(s => { let lo = Infinity, hi = -Infinity; for (let i = s.a; i <= s.b; i++) { lo = Math.min(lo, L[i]); hi = Math.max(hi, H[i]); }
+    const NB = 24, w = (hi - lo) / NB || 1, v = new Array(NB).fill(0), t = new Array(NB).fill(0), up = new Array(NB).fill(0);
+    for (let i = s.a; i <= s.b; i++) { const a = Math.max(0, Math.floor((L[i] - lo) / w)), b = Math.min(NB - 1, Math.floor((H[i] - lo) / w)), sh = (V[i] || 0) / (b - a + 1);
+      for (let k = a; k <= b; k++) { v[k] += sh; t[k] += 1; if (C[i] >= O[i]) up[k] += sh; } }
+    return {...s, lo, w, v, t, up, poc: v.indexOf(Math.max(...v)), tpoc: t.indexOf(Math.max(...t))}; });
+}
+class CtLayer {   // HLC 영역 채우기 · 세션 프로파일 · TPO · 풋프린트 그리기
+  constructor() { this.mode = null; this._req = null; const self = this;
+    this._view = {zOrder: () => 'bottom', renderer: () => ({draw: () => {}, drawBackground: t => self._bg(t)})}; }
+  attached({chart, series, requestUpdate}) { this.chart = chart; this.series = series; this._req = requestUpdate; }
+  detached() {} updateAllViews() {} paneViews() { return [this._view]; }
+  update() { if (this._req) this._req(); }
+  _bg(target) { if (!this.mode) return;
+    target.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => {
+      const ts = this.chart.timeScale(), s = this.series, r = ts.getVisibleLogicalRange(); if (!r) return;
+      const from = Math.max(0, Math.floor(r.from) - 1), to = Math.min(N - 1, Math.ceil(r.to) + 1), X = i => ts.timeToCoordinate(D.t[i]), Y = p => s.priceToCoordinate(p);
+      if (this.mode === 'hlc') {
+        ctx.beginPath(); let st = false;
+        for (let i = from; i <= to; i++) { const x = X(i), y = Y(H[i]); if (x == null || y == null) continue; st ? ctx.lineTo(x, y) : ctx.moveTo(x, y); st = true; }
+        for (let i = to; i >= from; i--) { const x = X(i), y = Y(L[i]); if (x == null || y == null) continue; ctx.lineTo(x, y); }
+        ctx.closePath(); ctx.fillStyle = 'rgba(41,98,255,.13)'; ctx.fill(); return;
+      }
+      const bs = ts.options().barSpacing || 6;
+      if (this.mode === 'bricks') {   // 렌코 · P&F · 라인 브레이크 · 레인지: 앞 벽돌부터 이 벽돌까지의 시간 폭을 채워서 (시간을 압축한 것처럼 읽히게)
+        const B = this.bricks, k0 = Math.max(0, B.findIndex(b => b.i >= from) - 1);
+        for (let k = k0; k < B.length; k++) { const b = B[k]; if (b.i > to + 1) break;
+          const xb = X(b.i), xa = k ? X(B[k - 1].i) : (xb == null ? null : xb - bs); if (xa == null || xb == null) continue;
+          const n = this.kind === 'renko' || this.kind === 'pnf' ? Math.max(1, Math.round(Math.abs(b.c - b.o) / BOX)) : 1, dw = (xb - xa) / n, step = (b.c - b.o) / n;
+          const col = b.up ? CT_UP : CT_DN;
+          for (let q = 0; q < n; q++) { const x0 = xa + q * dw + 1, y0 = Y(b.o + q * step), y1 = Y(b.o + (q + 1) * step); if (y0 == null || y1 == null) continue;
+            const top = Math.min(y0, y1), h = Math.max(1, Math.abs(y1 - y0)), w = Math.max(1, dw - 2);
+            if (this.kind === 'pnf') { ctx.strokeStyle = col; ctx.lineWidth = 1.6; const cx = x0 + w / 2, cy = top + h / 2, rr = Math.min(w, h) / 2 - 1;
+              if (rr < 1.5) { ctx.fillStyle = col; ctx.fillRect(x0, top, w, h); continue; }
+              ctx.beginPath(); if (b.up) { ctx.moveTo(cx - rr, cy - rr); ctx.lineTo(cx + rr, cy + rr); ctx.moveTo(cx + rr, cy - rr); ctx.lineTo(cx - rr, cy + rr); } else ctx.arc(cx, cy, rr, 0, 7); ctx.stroke(); }
+            else { ctx.fillStyle = b.up ? 'rgba(239,83,80,.85)' : 'rgba(41,98,255,.85)'; ctx.fillRect(x0, top, w, h);
+              ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.strokeRect(x0 + 0.5, top + 0.5, w - 1, h - 1); } }
+          if (this.kind === 'range' && b.h != null) { const yh = Y(b.h), yl = Y(b.l), cx = (xa + xb) / 2; if (yh != null && yl != null) { ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx, yh); ctx.lineTo(cx, yl); ctx.stroke(); } } }
+        return;
+      }
+      if (this.mode === 'fp') {   // 봉마다 가격대별 거래량 (오른쪽: 오른 봉 · 왼쪽: 내린 봉 추정)
+        if (bs < 26) { ctx.fillStyle = 'rgba(154,160,180,.7)'; ctx.font = '600 11px Pretendard, sans-serif'; ctx.fillText('확대하면 봉마다 가격대별 거래량이 보여요', 10, 18); }
+        for (let i = from; i <= to; i++) { const x = X(i); if (x == null) continue; const yh = Y(H[i]), yl = Y(L[i]); if (yh == null || yl == null) continue;
+          const nb = Math.max(1, Math.min(8, Math.round((yl - yh) / 9))), h = (yl - yh) / nb, w = bs * 0.42;
+          for (let k = 0; k < nb; k++) { const share = 1 - Math.abs((k + 0.5) / nb - 0.5) * 1.2; const a = 0.12 + 0.5 * share * Math.min(1, (V[i] || 0) / (this.vavg || 1));
+            ctx.fillStyle = C[i] >= O[i] ? `rgba(239,83,80,${a})` : `rgba(41,98,255,${a})`;
+            ctx.fillRect(C[i] >= O[i] ? x + 1 : x - w - 1, yh + k * h + 0.5, w, Math.max(1, h - 1)); } }
+        return;
+      }
+      (this.ss || []).forEach(S => { if (S.b < from || S.a > to) return;
+        const xa = X(S.a), xb = X(S.b); if (xa == null || xb == null) return;
+        const span = Math.max(6, xb - xa + bs * 0.8), arr = this.mode === 'tpo' ? S.t : S.v, mx = Math.max(...arr) || 1, pk = this.mode === 'tpo' ? S.tpoc : S.poc;
+        for (let k = 0; k < arr.length; k++) { const y1 = Y(S.lo + (k + 1) * S.w), y2 = Y(S.lo + k * S.w); if (y1 == null || y2 == null) continue;
+          const w = arr[k] / mx * span * 0.9;
+          if (this.mode === 'svp') { const uw = S.v[k] ? w * S.up[k] / S.v[k] : 0;
+            ctx.fillStyle = k === pk ? 'rgba(255,171,64,.45)' : 'rgba(239,83,80,.22)'; ctx.fillRect(xa - bs * 0.4, y1 + 0.5, uw, Math.max(1, y2 - y1 - 1));
+            ctx.fillStyle = k === pk ? 'rgba(255,171,64,.3)' : 'rgba(41,98,255,.22)'; ctx.fillRect(xa - bs * 0.4 + uw, y1 + 0.5, w - uw, Math.max(1, y2 - y1 - 1)); }
+          else { ctx.fillStyle = k === pk ? 'rgba(255,171,64,.55)' : 'rgba(38,198,218,.28)';
+            const cells = arr[k], cw = Math.max(2, w / Math.max(1, cells)); for (let c = 0; c < cells; c++) ctx.fillRect(xa - bs * 0.4 + c * cw, y1 + 1, Math.max(1, cw - 1), Math.max(1, y2 - y1 - 2)); } }
+        const yp = Y(S.lo + (pk + 0.5) * S.w); if (yp != null) { ctx.strokeStyle = 'rgba(255,171,64,.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xa - bs * 0.4, yp); ctx.lineTo(xa - bs * 0.4 + span, yp); ctx.stroke(); }
+      });
+    });
+  }
+}
+const ctLayer = new CtLayer();
+candle.attachPrimitive(ctLayer);
+function setCT(t) {
+  if (!CT_NAME[t]) t = 'c';
+  CT = t; PREF.ov.ct = t; PREF.ov.ha = t === 'ha'; savePref();
+  XS.forEach(s => { try { main.removeSeries(s); } catch (e) {} }); XS = [];
+  ctLayer.mode = null;
+  const show = {upColor: CT_UP, downColor: CT_DN, borderVisible: false, wickUpColor: CT_UP, wickDownColor: CT_DN, lastValueVisible: true};
+  const hide = {upColor: NOC, downColor: NOC, wickUpColor: NOC, wickDownColor: NOC, borderVisible: false, lastValueVisible: false};
+  const keep = ['c', 'ha', 'hollow', 'volc', 'svp', 'tpo', 'fp'].includes(t);
+  candle.applyOptions(keep ? show : hide);
+  if (t === 'ha') candle.setData(HA);
+  else if (t === 'hollow') { candle.applyOptions({borderVisible: true});
+    candle.setData(CANDLES.map((b, i) => { const col = i && C[i] < C[i - 1] ? CT_DN : CT_UP; return {...b, color: C[i] >= O[i] ? NOC : col, borderColor: col, wickColor: col}; })); }
+  else if (t === 'volc') { const av = sma(V.map(v => v || 0), 20);
+    candle.setData(CANDLES.map((b, i) => { const a = Math.max(0.25, Math.min(1, ((V[i] || 0) / (av[i] || V[i] || 1)) * 0.55)), up = C[i] >= O[i];
+      const col = up ? `rgba(239,83,80,${a})` : `rgba(41,98,255,${a})`; return {...b, color: col, wickColor: col}; })); }
+  else candle.setData(t === 'fp' ? CANDLES.map(b => ({...b, color: NOC, borderColor: b.close >= b.open ? CT_UP : CT_DN})) : CANDLES);
+  if (t === 'fp') candle.applyOptions({borderVisible: true});
+  const cl = D.t.map((x, i) => ({time: x, value: C[i]}));
+  if (t === 'bar') xs('Bar', {upColor: CT_UP, downColor: CT_DN, thinBars: false}).setData(CANDLES);
+  else if (t === 'line') xs('Line', {color: '#2962FF', lineWidth: 2}).setData(cl);
+  else if (t === 'linem') xs('Line', {color: '#2962FF', lineWidth: 2, pointMarkersVisible: true, pointMarkersRadius: 2.5}).setData(cl);
+  else if (t === 'step') xs('Line', {color: '#2962FF', lineWidth: 2, lineType: 1}).setData(cl);
+  else if (t === 'area') xs('Area', {lineColor: '#2962FF', lineWidth: 2, topColor: 'rgba(41,98,255,.4)', bottomColor: 'rgba(41,98,255,0)'}).setData(cl);
+  else if (t === 'hlc') { ctLayer.mode = 'hlc';
+    xs('Line', {color: 'rgba(239,83,80,.8)', lineWidth: 1, lastValueVisible: false, crosshairMarkerVisible: false}).setData(D.t.map((x, i) => ({time: x, value: H[i]})));
+    xs('Line', {color: 'rgba(41,98,255,.8)', lineWidth: 1, lastValueVisible: false, crosshairMarkerVisible: false}).setData(D.t.map((x, i) => ({time: x, value: L[i]})));
+    xs('Line', {color: '#D1D4DC', lineWidth: 2}).setData(cl); }
+  else if (t === 'base') { let lo = Infinity, hi = -Infinity; for (let i = Math.max(0, N - 150); i < N; i++) { lo = Math.min(lo, C[i]); hi = Math.max(hi, C[i]); }
+    xs('Baseline', {baseValue: {type: 'price', price: (lo + hi) / 2}, topLineColor: CT_UP, topFillColor1: 'rgba(239,83,80,.28)', topFillColor2: 'rgba(239,83,80,.04)',
+      bottomLineColor: CT_DN, bottomFillColor1: 'rgba(41,98,255,.04)', bottomFillColor2: 'rgba(41,98,255,.28)', lineWidth: 2}).setData(cl); }
+  else if (t === 'col') { let lo = Infinity; for (let i = 0; i < N; i++) lo = Math.min(lo, L[i]);
+    xs('Histogram', {base: lo}).setData(D.t.map((x, i) => ({time: x, value: C[i], color: i && C[i] < C[i - 1] ? 'rgba(41,98,255,.75)' : 'rgba(239,83,80,.75)'}))); }
+  else if (t === 'hl') xs('Candlestick', {upColor: '#5B8CFF', downColor: '#5B8CFF', borderVisible: false, wickVisible: false})
+    .setData(D.t.map((x, i) => ({time: x, open: L[i], high: H[i], low: L[i], close: H[i]})));
+  else if (['renko', 'pnf', 'range', 'lb'].includes(t)) { ctLayer.mode = 'bricks'; ctLayer.kind = t;
+    ctLayer.bricks = ctBricks(t).map((b, i) => b.open == null ? null : {i, o: b.open, c: b.close, up: b.close >= b.open, h: t === 'range' ? b.high : null, l: t === 'range' ? b.low : null}).filter(Boolean);
+    xs('Line', {color: NOC, lineWidth: 1, crosshairMarkerVisible: false, lastValueVisible: false}).setData(D.t.map((x, i) => ({time: x, value: C[i]}))); }
+  else if (t === 'kagi') xs('Line', {color: CT_UP, lineWidth: 2, lineType: 1}).setData(ctKagi());
+  else if (t === 'svp' || t === 'tpo') { ctLayer.ss = ctSessions(); ctLayer.mode = t; }
+  else if (t === 'fp') { ctLayer.vavg = V.reduce((a, b) => a + (b || 0), 0) / Math.max(1, N); ctLayer.mode = 'fp'; }
+  ctLayer.update(); setMarkers();
+  const b = document.getElementById('bHA'); if (b) b.classList.toggle('on', t === 'ha');
+  legends();
+}
+function setHA(on) { setCT(on ? 'ha' : (CT === 'ha' ? 'c' : CT)); }
 candle.priceScale().applyOptions({scaleMargins: {top: 0.06, bottom: 0.2}});
 let VZ = 1, VOFF = 0;   // 세로 배율(1보다 작으면 확대) · 위아래 이동(가격 범위 대비 비율)
 const vzOn = () => VZ !== 1 || VOFF !== 0;
@@ -469,7 +645,7 @@ function legends(i) {
   const prev = i > 0 ? C[i - 1] : O[i], ch = (C[i] / prev - 1) * 100, cls = ch >= 0 ? 'up' : 'dn';
   let cm = '';
   if (cmpSeries.length) cm = '<br>' + D.cmp.map((c, j) => `<span style="color:${CMPCOL[j % 4]}">${c.name}</span>`).join(' · ') + ' <span style="color:#5D6378">(% 비교)</span>';
-  document.getElementById('lg').innerHTML = `<b style="color:#9AA0B4">${D.tf}${PREF.ov.ha ? ' · 하이킨아시' : ''}</b> 시 <b>${f(O[i])}</b> 고 <b>${f(H[i])}</b> 저 <b>${f(L[i])}</b> 종 <b class="${cls}">${f(C[i])}</b> <span class="${cls}">${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%</span>${cm}`;
+  document.getElementById('lg').innerHTML = `<b style="color:#9AA0B4">${D.tf}${CT !== 'c' ? ' · ' + CT_NAME[CT] : ''}</b> 시 <b>${f(O[i])}</b> 고 <b>${f(H[i])}</b> 저 <b>${f(L[i])}</b> 종 <b class="${cls}">${f(C[i])}</b> <span class="${cls}">${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%</span>${cm}`;
   Object.values(panes).forEach(p => p.lg.innerHTML = p.leg(i));
   legCustom(i);
 }
@@ -546,7 +722,7 @@ mkBtn(bar2, '↺ 초기화', {}, false, () => resetChart()).title = '차트 설�
 /*__FULL_JS__*/
 // ---------- 시작 ----------
 Object.keys(OV).forEach(k => { if (PREF.ov[k] && !(OV[k].only === 'intraday' && !D.intraday)) setOv(k, true); });
-setPlan(); setSR(PREF.ov.sr); setMarkers(); setCmp(false); setHA(!!PREF.ov.ha);
+setPlan(); setSR(PREF.ov.sr); setMarkers(); setCmp(false); setCT(PREF.ov.ct);
 [...new Set(['score'].concat(PREF.panels || []))].forEach(k => { if (PANES[k] && !(k === 'score' && !D.bot.length)) addPane(k); });  // 바닥/고점 점수는 항상 기본 표시
 document.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', !!panes[b.dataset.p]));
 const dd = D.days || (D.intraday ? 5 : 366);
