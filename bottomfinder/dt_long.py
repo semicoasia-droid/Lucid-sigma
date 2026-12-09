@@ -174,6 +174,11 @@ def update(days: int = 3, markets=("kr", "us", "crypto"), log=print) -> dict:
                 new += r
         cut = str((datetime.now(timezone.utc) - timedelta(days=days)).date())
         new = [t for t in new if t["date"] >= cut]       # 앞쪽 날은 RVOL·일봉 준비가 덜 돼 버림
+        try:                                             # 💰 모의 투자 데이터에도 최근 ✅ 거래를 이어 붙인다
+            from . import dt_sim as SIM
+            SIM.update_from(mk, new, cut, dict(uni), log=log)
+        except Exception as e:  # noqa: BLE001
+            log(f"모의 투자 갱신 실패 ({mk}): {e}")
         data = merge(data, mk, new, "1m")
         log(f"{mk}: 최근 {days}일 {len(new)}건 갱신 · 보관 {len(data[mk])}건 · {time.time() - t0:.0f}s")
     save(data)

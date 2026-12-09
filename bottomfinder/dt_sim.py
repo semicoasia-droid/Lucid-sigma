@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 import math
 from bisect import bisect_right
 from pathlib import Path
@@ -135,3 +136,57 @@ def run(market: str, capital: float, d0: str | None = None, d1: str | None = Non
                "avg_win": (sum(x["pnl"] for x in done if x["pnl"] > 0) / wins) if wins else None,
                "avg_loss": (sum(x["pnl"] for x in done if x["pnl"] <= 0) / (n - wins)) if n - wins else None}
     return {"trades": done, "excluded": excluded, "skipped": skipped, "summary": summary, "daily": daily, "by_ticker": by_ticker}
+
+
+# ---------------------------------------------------------------------------
+# 매일 자동 갱신 (GitHub Actions dt-daily → dt_long.update 가 호출)
+# ---------------------------------------------------------------------------
+
+KEEP_DAYS = 365
+KR_NAMES_FALLBACK: dict = {}
+
+
+def rows_from_replay(market: str, trades: list[dict]) -> list[dict]:
+    """TR._replay_one 결과 중 ✅ 확실 추천으로 체결·정리된 거래 → 모의 투자 행."""
+    out = []
+    for t in trades:
+        if not t.get("sure") or t.get("side", "long") != "long" or not t.get("triggered"):
+            continue
+        if t.get("outcome") in (None, "open", "NOFILL") or t.get("fill_price") is None or t.get("exit_price") is None:
+            continue
+        sell_ts = t.get("exit_time") or t.get("trigger_time")
+        out.append({"m": market, "t": t["ticker"], "buy_ts": str(t["trigger_time"])[:16], "sell_ts": str(sell_ts)[:16],
+                    "buy": round(float(t["fill_price"]), 6), "sell": round(float(t["exit_price"]), 6),
+                    "out": "T1" if t["outcome"] in ("T1", "T2") else t["outcome"], "r": t.get("r_multiple")})
+    return out
+
+
+def _fx_recent(days: int = 10) -> dict:
+    try:
+        import yfinance as yf
+        h = yf.Ticker("KRW=X").history(period=f"{days}d")
+        return {str(i.date()): round(float(v), 2) for i, v in h["Close"].items()}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def update_from(market: str, trades: list[dict], cut: str, names: dict | None = None, log=print) -> int:
+    """cut(YYYY-MM-DD) 이후 그 시장의 모의 투자 행을 새 재현 결과로 교체 · 1년 넘은 행 삭제 · 환율·이름 보충. 추가된 행 수."""
+    data = json.loads(PATH.read_text(encoding="utf-8")) if PATH.exists() else {"fx": {}, "trades": [], "names": {}}
+    new = rows_from_replay(market, trades)
+    keep = [x for x in data.get("trades", []) if not (x["m"] == market and x["buy_ts"][:10] >= cut)]
+    rows = sorted(keep + new, key=lambda x: x["buy_ts"])
+    if rows:
+        import datetime as _dt
+        oldest = (_dt.date.fromisoformat(rows[-1]["buy_ts"][:10]) - _dt.timedelta(days=KEEP_DAYS)).isoformat()
+        rows = [x for x in rows if x["buy_ts"][:10] >= oldest]
+    fx = {**(data.get("fx") or {}), **_fx_recent()}
+    nm = data.get("names") or {}
+    for x in new:
+        if x["t"] not in nm:
+            nm[x["t"]] = (names or {}).get(x["t"]) or x["t"]
+    data.update(generated=datetime.now().isoformat(timespec="seconds"), fx=fx, trades=rows, names=nm)
+    PATH.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    _CACHE["mtime"] = None
+    log(f"모의 투자 {market}: 최근 ✅ {len(new)}건 반영 · 보관 {sum(x['m'] == market for x in rows)}건")
+    return len(new)

@@ -32,5 +32,5 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/dt_trades_long.json.gz data/dt_backtest_long.json
+          git add data/dt_trades_long.json.gz data/dt_backtest_long.json data/dt_sim_trades.json
           git diff --cached --quiet || (git commit -m "단타 성적표 일간 갱신" && git pull --rebase -q && git push)

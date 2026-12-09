@@ -70,9 +70,11 @@ def simulate(plan: dict, bars: pd.DataFrame, t0: pd.Timestamp, market: str, end_
     mfe = mae = 0.0
     half = 0.0
 
-    def done(outcome, exit_px, r):
+    def done(outcome, exit_px, r, at=None):
         return {**out, "outcome": outcome, "triggered": fill is not None,
                 "trigger_time": str(fill_ts) if fill_ts is not None else None,
+                "fill_price": None if fill is None else round(float(sgn * fill), 8),
+                "exit_time": None if at is None or fill is None else str(at),
                 "exit_price": None if exit_px is None else float(exit_px),
                 "r_multiple": None if r is None else round(float(r) - (cost_r if fill is not None else 0), 3),
                 "mfe_r": round(float(mfe), 2) if fill is not None else None,
@@ -88,7 +90,7 @@ def simulate(plan: dict, bars: pd.DataFrame, t0: pd.Timestamp, market: str, end_
                 fill, fill_ts = max(E, O), ts
                 if lo <= S:                               # 체결 봉에서 손절가도 터치 → 보수적으로 STOP
                     mae = (lo - fill) / R
-                    return done("STOP", sgn * min(S, fill), (min(S, fill) - fill) / R)
+                    return done("STOP", sgn * min(S, fill), (min(S, fill) - fill) / R, ts)
                 mfe, mae = max(0.0, (hi - fill) / R), min(0.0, (lo - fill) / R)
                 continue
             if lo <= S:
@@ -98,23 +100,23 @@ def simulate(plan: dict, bars: pd.DataFrame, t0: pd.Timestamp, market: str, end_
         if not t1_hit:
             if lo <= S:
                 px_ = min(S, O)
-                return done("STOP", sgn * px_, (px_ - fill) / R)
+                return done("STOP", sgn * px_, (px_ - fill) / R, ts)
             if hi >= T1 and abs(t2 - t1) < 1e-12:            # 목표 1개 = 전량 익절
-                return done("T1", sgn * T1, (T1 - fill) / R)
+                return done("T1", sgn * T1, (T1 - fill) / R, ts)
             if hi >= T1:
                 t1_hit, half = True, 0.5 * (T1 - fill) / R
                 if hi >= T2:
-                    return done("T2", sgn * T2, half + 0.5 * (T2 - fill) / R)
+                    return done("T2", sgn * T2, half + 0.5 * (T2 - fill) / R, ts)
                 continue
             if ts >= fill_ts + pd.Timedelta(minutes=TIME_STOP or hold):
-                return done("TIME", sgn * C, (C - fill) / R)
+                return done("TIME", sgn * C, (C - fill) / R, ts)
         else:
             if lo <= fill:
-                return done("T1", sgn * fill, half)
+                return done("T1", sgn * fill, half, ts)
             if hi >= T2:
-                return done("T2", sgn * T2, half + 0.5 * (T2 - fill) / R)
+                return done("T2", sgn * T2, half + 0.5 * (T2 - fill) / R, ts)
             if ts >= fill_ts + pd.Timedelta(minutes=hold):
-                return done("T1", sgn * C, half + 0.5 * (C - fill) / R)
+                return done("T1", sgn * C, half + 0.5 * (C - fill) / R, ts)
     if not final:
         o2 = {**out, "triggered": fill is not None, "trigger_time": str(fill_ts) if fill_ts is not None else None}
         if fill is not None:
@@ -124,8 +126,8 @@ def simulate(plan: dict, bars: pd.DataFrame, t0: pd.Timestamp, market: str, end_
         return done("NOFILL", None, None)
     last = sgn * float(b["close"].iloc[-1])
     if t1_hit:
-        return done("T1", sgn * last, half + 0.5 * (last - fill) / R)
-    return done("TIME", sgn * last, (last - fill) / R)
+        return done("T1", sgn * last, half + 0.5 * (last - fill) / R, b.index[-1])
+    return done("TIME", sgn * last, (last - fill) / R, b.index[-1])
 
 
 def stats(trades: list[dict]) -> dict:
@@ -495,7 +497,7 @@ def _replay_one(args) -> list[dict]:
                            "grade": ev["grade"], "score": ev["score"], "status_at_log": ev["status"], "rr": round(ev["rr"], 2),
                            "risk_pct": round(ev["risk_pct"], 2), "sure": bool(ev.get("sure")), "rvol": ev.get("rvol"),
                            "bias": ev.get("bias"), "vw_slope": ev.get("vw_slope"), "ext": ev.get("ext"), "trend": ev.get("trend"), "chg": ev.get("chg"),
-                           "net_rr": ev.get("net_rr"), "hm": ev.get("hm"), **res})
+                           "net_rr": ev.get("net_rr"), "hm": ev.get("hm"), "entry": ev.get("entry"), **res})
     return trades
 
 
