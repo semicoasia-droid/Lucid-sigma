@@ -2157,7 +2157,12 @@ def render_scorecard():
     scorecard_body()
 
 
-TABS = ["🎯 지금 단타 추천", "📊 단타 성적표"]
+TABS = ["🎯 지금 단타 추천", "📊 단타 성적표", "💰 모의 투자"]
+
+
+def render_sim():
+    from . import dt_sim_view as SV
+    SV.render()
 
 
 def render():
@@ -2167,7 +2172,7 @@ def render():
                 f"미국 {DT.SESSION_KO[DT.us_session()]} · 한국 {DT.SESSION_KO[DT.kr_session()]} · 코인 24시간</span></div>",
                 unsafe_allow_html=True)
     tabs = st.tabs(TABS, key="dt_tab", on_change="rerun")
-    fns = (render_picks, render_scorecard)
+    fns = (render_picks, render_scorecard, render_sim)
     for i, tab in enumerate(tabs):
         if getattr(tab, "open", True) is False:       # 선택된 탭만 계산 (숨은 탭은 갱신도 안 함)
             continue
