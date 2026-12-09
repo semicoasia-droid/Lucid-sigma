@@ -104,7 +104,8 @@ FULL_CSS = r"""
  .wrap.full #bar1{display:none!important}
  #barB .navs{display:flex;gap:0;overflow-x:auto;scrollbar-width:none;flex:1 1 auto;min-width:0;cursor:grab}
  #barB .navs::-webkit-scrollbar{display:none}
- #barB .tkb{flex:0 1 auto!important;max-width:42%!important}
+ #barB .tkb{flex:0 0 auto!important;max-width:52%!important}
+ #tools button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
  .sr .ws{color:#FFD54F;font-style:normal;margin-right:3px}
  #bar0 .tb{display:inline-flex;align-items:center;gap:5px;color:#D1D4DC;font-size:12.5px}
  #bar0 .tb svg{flex:none}
@@ -389,7 +390,7 @@ const touchMode = () => { mainEl.style.touchAction = FULL && (OVL || TOOL !== 'c
 // ---------- 그리기: TradingView 처럼 — 도구를 고르면 점선 십자선, 클릭 → 클릭 ----------
 // 마우스: 십자선이 마우스를 따라다니고 클릭할 때마다 점이 찍힘 (누른 채 끌어도 됨)
 // 손가락: 화면을 끌면 십자선이 따라 움직이고(손가락에 가리지 않게), 톡 누르면 그 자리에 점이 찍힘
-let LASTPT = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', TDOWN = null;
+let LASTPT = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', TDOWN = null, CURMOVED = false;
 window.addEventListener('pointerdown', e => { if (e.pointerType) LASTPT = e.pointerType; }, true);
 const XH = hide => main.applyOptions({crosshair: {vertLine: {visible: !hide, labelVisible: !hide}, horzLine: {visible: !hide, labelVisible: !hide}}});
 function setTool(t) {
@@ -398,11 +399,11 @@ function setTool(t) {
   const drawing = TOOL !== 'cursor' && !FREE.has(TOOL);
   XH(drawing);
   if (drawing && LASTPT === 'touch' && !CUR) CUR = {x: plotW() / 2, y: mainEl.clientHeight / 2};
-  if (!drawing) CUR = null;
+  if (!drawing) CUR = null; CURMOVED = false;
   const nm = TNAME[TOOL] || '';
   const n = NEED[TOOL];
   say(TOOL === 'cursor' ? '' : FREE.has(TOOL) ? `${nm} — 누른 채로 그리세요 · Esc 취소` : n >= 99 ? `${nm} — 점을 차례로 찍고, 마지막 점을 한 번 더 누르면 끝 (Enter)`
-    : LASTPT === 'touch' ? `${nm} — 톡 누르거나, 끌어서 십자선을 맞추고 떼면 점이 찍혀요${n >= 2 ? ` (점 ${n}개)` : ''}`
+    : LASTPT === 'touch' ? `${nm} — 끌어서 십자선을 옮기고 톡 누르면 그 자리에 점이 찍혀요${n >= 2 ? ` (점 ${n}개)` : ''}`
     : `${nm} — ${n >= 2 ? `클릭 → 클릭${n === 3 ? ' → 클릭' : ''} 으로 그려요` : '찍을 곳을 클릭하세요'} · Esc 취소`);
   freeze(false); touchMode(); drawLayer.update();
 }
@@ -439,7 +440,7 @@ mainEl.addEventListener('pointerdown', e => {
   if (TOOL !== 'cursor') {
     BLOCK = true; e.preventDefault(); e.stopPropagation(); freeze(true);
     if (FREE.has(TOOL)) { const pt = toPt(q.x, q.y); if (!pt) return; TEMP = {id: uid(), type: TOOL, pts: [pt], ...styleOf(TOOL)}; DRAG = {pen: true}; return; }
-    if (e.pointerType === 'touch') { TDOWN = {f: q}; DRAG = {touch: true}; follow({x: Math.min(q.x, plotW() - 1), y: q.y}); return; }
+    if (e.pointerType === 'touch') { TDOWN = {f: q, c: CUR ? {...CUR} : null, moved: false}; DRAG = {touch: true}; return; }
     const had = !!TEMP; CUR = q; placeAt(q); DOWN = q; DRAG = {mk: true, created: !had && !!TEMP}; return;
   }
   const tol = e.pointerType === 'touch' ? 14 : 7, cur = DRAWS().find(d => d.id === SEL);
@@ -459,7 +460,10 @@ mainEl.addEventListener('pointermove', e => {
   if (!DRAG && e.pointerType === 'mouse') mainEl.style.cursor = TOOL !== 'cursor' ? 'none' : !PREF.drawHide && DRAWS().some(d => hitOne(d, q, 6)) ? 'pointer' : '';
   if (TOOL !== 'cursor') {
     if (TEMP && FREE.has(TEMP.type)) { if (DRAG) { const pt = toPt(q.x, q.y), last = sp(TEMP.pts[TEMP.pts.length - 1]); if (pt && Math.hypot(last.x - q.x, last.y - q.y) > 3) TEMP.pts.push(pt); drawLayer.update(); } return; }
-    if (DRAG && DRAG.touch) { follow({x: clamp(q.x, 0, plotW() - 1), y: clamp(q.y, 0, mainEl.clientHeight - 1)}); return; }
+    if (DRAG && DRAG.touch && TDOWN) { const dx = q.x - TDOWN.f.x, dy = q.y - TDOWN.f.y;
+      if (!TDOWN.moved && Math.hypot(dx, dy) < 8) return; TDOWN.moved = true; CURMOVED = true;
+      const b = TDOWN.c || TDOWN.f;   // 십자선이 있으면 손가락이 움직인 만큼만 옮김 (손가락에 가리지 않게)
+      follow({x: clamp(b.x + dx, 0, plotW() - 1), y: clamp(b.y + dy, 0, mainEl.clientHeight - 1)}); return; }
     if (e.pointerType !== 'touch') follow({x: Math.min(q.x, plotW() - 1), y: q.y});
     return; }
   if (DRAG && DRAG.d) { const dx = q.x - DRAG.q0.x, dy = q.y - DRAG.q0.y; if (Math.abs(dx) + Math.abs(dy) > 2) DRAG.moved = true; if (!DRAG.moved) return;
@@ -474,7 +478,11 @@ function toPtRaw(x, y) { const l = x2l(x), p = candle.coordinateToPrice(y); retu
 window.addEventListener('pointerup', e => {
   const was = DRAG; DRAG = null; setTimeout(() => BLOCK = false, 0);
   if (!FULL || !was) return;
-  if (was.touch) { if (CUR) placeAt(CUR); TDOWN = null; freeze(false); return; }
+  if (was.touch) { const td = TDOWN; TDOWN = null;
+    if (td && !td.moved) {   // 톡: 십자선을 옮겨 두었으면 그 자리에, 아니면 누른 자리에 점
+      if (CURMOVED && CUR) placeAt(CUR); else { const q = {x: Math.min(td.f.x, plotW() - 1), y: td.f.y}; follow(q); placeAt(q); }
+      CURMOVED = false; }
+    freeze(false); return; }
   if (was.pen) { finish(); freeze(false); return; }
   if (was.mk) { const q = relQ(e);
     if (was.created && TEMP && DOWN && Math.hypot(q.x - DOWN.x, q.y - DOWN.y) > 10) placeAt({x: Math.min(q.x, plotW() - 1), y: q.y});   // 누른 채 끌어서 그리기
@@ -617,8 +625,12 @@ GROUPS.forEach(([g, secs]) => {
   b._paint = () => { const k = gCur(g, list); b.innerHTML = svg(k) + (list.length > 1 ? '<i class="more"></i>' : ''); b.title = (TNAME[k] || k) + (TKEY[k] ? ` (${TKEY[k]})` : '') + (list.length > 1 ? ' — ▸ 를 누르거나 길게 누르면 다른 도구' : ''); };
   b._paint(); gBtns.push(b);
   if (list.length > 1) { let tm = null;
-    b.addEventListener('pointerdown', () => { clearTimeout(tm); tm = setTimeout(() => { b._lp = true; openFly(g, secs, b); }, 450); });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => clearTimeout(tm)));
+    let p0 = null;
+    b.addEventListener('pointerdown', e => { clearTimeout(tm); p0 = [e.clientX, e.clientY];
+      tm = setTimeout(() => { b._lp = true; try { navigator.vibrate && navigator.vibrate(12); } catch (_) {} openFly(g, secs, b); }, 380); });
+    b.addEventListener('pointermove', e => { if (p0 && Math.hypot(e.clientX - p0[0], e.clientY - p0[1]) > 12) clearTimeout(tm); });
+    ['pointerup', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => { clearTimeout(tm); p0 = null; }));
+    b.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') clearTimeout(tm); });
     b.addEventListener('contextmenu', e => { e.preventDefault(); openFly(g, secs, b); }); }
   if (g === 'cursor' || g === 'text') tsep();
 });
@@ -974,7 +986,7 @@ const bar0 = document.getElementById('bar0');
 if (!D.page) { mkBtn(bar0, '✕ 닫기', {}, false, () => setFull(false)); sep(bar0); }
 const barB = document.getElementById('barB');
 { const kn = D.name && D.name !== SYM ? D.name : '', b = mkBtn(barB, '', {}, false, () => openSearch(), 'tkb');
-  b.innerHTML = svg('search', 16) + `<span class="lf">${esc((kn ? kn + ' · ' : '') + showSym(SYM) + ' · ' + D.tf)}</span><span class="ls">${esc(kn && /[가-힣]/.test(kn) ? kn : showSym(SYM).replace(/-USD$/, ''))}</span> ▾`;
+  b.innerHTML = svg('search', 16) + `<span class="lf">${esc((kn ? kn + ' · ' : '') + showSym(SYM) + ' · ' + D.tf)}</span><span class="ls">${esc(kn ? kn.replace(/,?\s+(Inc\.?|Incorporated|Corp\.?|Corporation|Co\.?|Company|Ltd\.?|Limited|Holdings?|plc|N\.V\.|S\.A\.|AG|SE|Group|Class [A-C])(\s.*)?$/i, '').replace(/,$/, '') : showSym(SYM).replace(/-USD$/, ''))}</span> ▾`;
   b.title = '눌러서 다른 종목으로 바꾸기'; }
 function goPage(lbl) {   // 앱 메뉴로 이동 (사이드바 메뉴를 대신 누름)
   try { const pd = parent.document, nz = t => t.replace(/\s/g, ''), L = nz(lbl), opts = [...pd.querySelectorAll('[data-testid="stSidebar"] [data-testid="stRadioOption"]')];
