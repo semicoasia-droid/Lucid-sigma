@@ -36,7 +36,7 @@ def _bar_index(times: np.ndarray, ts: pd.Timestamp) -> int | None:
 def build(px: pd.DataFrame, bf: pd.DataFrame, tf: pd.DataFrame, plan: dict | None, *, key: str = "chart",
           tf_name: str = "일", intraday: bool = False, bars_per_day: float = 1.0, height: int = 720,
           currency: str = "USD", compare: dict[str, pd.Series] | None = None, events: list[dict] | None = None,
-          default_days: float | None = None, show_score: bool = True, page: bool = False, name: str = "") -> str:
+          default_days: float | None = None, show_score: bool = True, page: bool = False, name: str = "", extra: dict | None = None) -> str:
     px = px.dropna(subset=["open", "high", "low", "close"])
     px = px[~px.index.duplicated(keep="last")]
     bf, tf = bf.reindex(px.index), tf.reindex(px.index)
@@ -94,6 +94,7 @@ def build(px: pd.DataFrame, bf: pd.DataFrame, tf: pd.DataFrame, plan: dict | Non
         "intraday": intraday, "bpd": bars_per_day, "nd": nd, "cur": currency, "key": key, "tf": tf_name,
         "days": default_days, "score": show_score, "page": page, "name": name,
     }
+    data.update(extra or {})
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     return _HTML.replace("__LIB__", LIB).replace("__H__", str(height)).replace("__DATA__", payload)
 

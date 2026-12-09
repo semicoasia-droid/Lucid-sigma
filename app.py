@@ -55,6 +55,7 @@ ROOT = Path(__file__).parent
 st.set_page_config(page_title="Lucid-sigma", page_icon=str(Path(__file__).parent / "static" / "favicon.png"), layout="wide", initial_sidebar_state="auto")
 from bottomfinder import splash as _SPLASH   # noqa: E402
 _SPLASH.show()   # 앱을 켤 때 반도체 칩 시작 화면 (맨 처음 요소 → 한 번만 재생)
+UI.page_helpers(_SPLASH.JS, key="bf_splash")   # 다 불러오면 시작 화면을 닫음
 
 # --- Plotly 다크 템플릿 (TradingView 톤) ---
 _tpl = go.layout.Template(pio.templates["plotly_dark"])
@@ -312,6 +313,15 @@ TF_DEFAULT_DAYS = {"1분": 1, "3분": 1, "5분": 5, "15분": 5, "30분": 31, "1�
                    "일": 366, "주": 1827, "월": 0}
 
 
+def _chart_extra(tfs: list, page: bool) -> dict:
+    """차트 전체보기용: 봉 목록 · 관심종목 · 아래 메뉴."""
+    try:
+        watch = [{"t": d.get("ticker", ""), "n": d.get("name", "") or ""} for d in W.load() if d.get("ticker")][:80]
+    except Exception:  # noqa: BLE001
+        watch = []
+    return {"tfs": tfs, "watch": watch, "menus": [[NAV_SHORT.get(k, k), NAV_LABELS.get(k, k)] for k in CHART_NAV]}
+
+
 def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: bool = False):
     tfs = list(CD.TIMEFRAMES)
     tfsel = st.segmented_control("봉", tfs, default=US.setting("chart_tf", "일") if US.setting("chart_tf", "일") in tfs else "일",
@@ -333,7 +343,7 @@ def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: boo
     note = f" · 무료 분봉 제공 범위 {CD.LIMIT_NOTE[tfsel]}" if tfsel in CD.LIMIT_NOTE else ""
     html = TV.build(px, bf, tf, a.plan, key=a.ticker, tf_name=tfsel, intraday=intraday, bars_per_day=CD.bars_per_day(px, tfsel),
                     currency=cur, events=chart_events(a.ticker) if not intraday or tfsel in ("1시간", "2시간", "3시간", "4시간") else [],
-                    default_days=TF_DEFAULT_DAYS.get(tfsel), height=height, page=page, name=a.name or "")
+                    default_days=TF_DEFAULT_DAYS.get(tfsel), height=height, page=page, name=a.name or "", extra=_chart_extra(tfs, page))
     components.html(html, height=height + 4)
     st.markdown(f"<div class='small' style='margin-top:-6px'>▲B 바닥 신호 · ▼T 고점 신호 · ●E 실적 ●D 배당락 ●S 분할 · "
                 f"⛶ 전체보기 = 그리기 도구 · 지표 추가 · 켠 지표·그림은 저장돼요{note}</div>", unsafe_allow_html=True)
@@ -492,6 +502,96 @@ def page_chart():
     render_tv_chart(a, key="pg", height=800, page=True)
 
 
+ANX_CSS = """<style>
+.anx-h{font-size:22px;font-weight:800;color:#F2F4F8;letter-spacing:-.02em;margin:6px 2px 2px}
+.anx-sub{font-size:13px;color:#7C8296;margin:0 2px 14px}
+.anx-sec{display:flex;align-items:baseline;justify-content:space-between;font-size:15px;font-weight:800;color:#E6E8EE;margin:20px 2px 8px;letter-spacing:-.01em}
+.anx-sec span{font-size:11.5px;font-weight:600;color:#6C7286}
+.anx-chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 1px 4px}
+.anx-chips::-webkit-scrollbar{display:none}
+.anx-chip{flex:none;display:flex;align-items:center;gap:8px;padding:7px 14px 7px 7px;border-radius:999px;background:#151A26;border:1px solid #232A3B;cursor:pointer;
+  color:#E6E8EE;font-size:13.5px;font-weight:700;white-space:nowrap;transition:background .15s,border-color .15s}
+.anx-chip:hover{background:#1B2233;border-color:#2F3A55}
+.anx-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;background:#121722;border:1px solid #1E2433;border-radius:16px;padding:4px 14px}
+.anx-r{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid #1A2030;cursor:pointer;transition:opacity .15s;-webkit-tap-highlight-color:transparent}
+.anx-r:active{opacity:.6}
+.anx-list .anx-r:nth-last-child(-n+2){border-bottom:0}
+.anx-lg{width:36px;height:36px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:800;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.anx-chip .anx-lg{width:26px;height:26px;font-size:11.5px}
+.anx-nm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.anx-nm b{font-size:15px;color:#F2F4F8;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}
+.anx-nm small{font-size:12px;color:#6C7286;font-weight:500}
+.anx-px{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-variant-numeric:tabular-nums}
+.anx-px b{font-size:15px;color:#F2F4F8;font-weight:700}
+.anx-px small{font-size:12.5px;font-weight:700}
+.anx-up{color:#F04452}.anx-dn{color:#3182F6}.anx-fl{color:#8C92A6}
+.anx-sc{font-size:12.5px;font-weight:800;padding:4px 9px;border-radius:999px;background:rgba(0,200,140,.12);color:#2BD9A0}
+@media (max-width:768px){ .anx-list{grid-template-columns:1fr;padding:2px 14px} .anx-list .anx-r:nth-last-child(2){border-bottom:1px solid #1A2030}
+  .anx-h{font-size:21px} }
+</style>"""
+_ANX_POP = [("005930.KS", "삼성전자"), ("000660.KS", "SK하이닉스"), ("^KS11", "코스피"), ("NVDA", "엔비디아"), ("AAPL", "애플"), ("TSLA", "테슬라"),
+            ("SMH", "반도체 ETF"), ("QQQ", "나스닥100"), ("SPY", "S&P500"), ("BTC-USD", "비트코인"), ("ETH-USD", "이더리움"), ("SOL-USD", "솔라나")]
+
+
+def _anx_badge(t: str, nm: str) -> str:
+    import html as _h
+    h = sum(ord(c) * (i + 7) for i, c in enumerate(t)) % 360
+    ch = (str(nm or t).lstrip("^").strip() or "?")[0].upper()
+    return f"<span class='anx-lg' style='background:linear-gradient(135deg,hsl({h},58%,46%),hsl({(h + 40) % 360},62%,34%))'>{_h.escape(ch)}</span>"
+
+
+def _anx_sub(t: str) -> str:
+    mk = {"kr": "한국", "us": "미국", "crypto": "코인", "jp": "일본", "cn": "중국", "hk": "홍콩"}.get(D.market_of(t), "")
+    if t.startswith("^"):
+        mk = "지수"
+    return f"{t.replace('.KS', '').replace('.KQ', '').replace('-USD', '').lstrip('^')}{' · ' + mk if mk else ''}"
+
+
+def _anx_px(t: str, q: dict | None) -> str:
+    if not q or q.get("가격") is None:
+        return "<span class='anx-px'><b class='anx-fl'>—</b></span>"
+    p, c = float(q["가격"]), float(q.get("등락%") or 0)
+    mk = D.market_of(t)
+    ps = f"{p:,.0f}" if mk == "kr" or (p >= 1000 and not t.startswith("^")) else f"{p:,.2f}"
+    cls = "anx-up" if c > 0 else "anx-dn" if c < 0 else "anx-fl"
+    return f"<span class='anx-px'><b>{ps}</b><small class='{cls}'>{c:+.2f}%</small></span>"
+
+
+def _anx_row(t: str, nm: str, right: str) -> str:
+    import html as _h
+    return (f"<div class='anx-r' data-bfnav='{_h.escape(t)}'>{_anx_badge(t, nm)}<span class='anx-nm'><b>{_h.escape(nm)}</b>"
+            f"<small>{_h.escape(_anx_sub(t))}</small></span>{right}</div>")
+
+
+@st.fragment(run_every=6)
+def _anx_popular():
+    q = live_quotes(tuple(t for t, _ in _ANX_POP), block=False) or {}
+    st.markdown("<div class='anx-sec'>인기 종목<span>한국 · 미국 · 코인</span></div><div class='anx-list'>"
+                + "".join(_anx_row(t, nm, _anx_px(t, q.get(t))) for t, nm in _ANX_POP) + "</div>", unsafe_allow_html=True)
+
+
+def analyze_home():
+    """📈 분석 첫 화면 — 증권사 앱처럼: 최근 본 종목 · 인기 종목(시세) · 지금 바닥권 상위. 누르면 바로 분석."""
+    import html as _h
+    st.markdown(ANX_CSS + "<div class='anx-h'>무엇을 분석할까요?</div><div class='anx-sub'>종목을 누르면 바로 분석해요</div>", unsafe_allow_html=True)
+    rec = [r for r in (US.get("recent", []) or []) if r.get("t")][:10]
+    if rec:
+        st.markdown("<div class='anx-sec'>최근 본 종목</div><div class='anx-chips'>" + "".join(
+            f"<span class='anx-chip' data-bfnav='{_h.escape(r['t'])}'>{_anx_badge(r['t'], r.get('n') or r['t'])}"
+            f"{_h.escape(UI.short_name(r.get('n') if r.get('n') and r.get('n') != r['t'] else r['t'].replace('-USD', ''), 12))}</span>" for r in rec) + "</div>",
+            unsafe_allow_html=True)
+    _anx_popular()
+    res = DS.load()
+    if res:
+        df = pd.DataFrame(res["rows"])
+        d = df[df["total"].notna()].sort_values("total", ascending=False).head(6)
+        if len(d):
+            st.markdown(f"<div class='anx-sec'>지금 바닥권 상위<span>{res['time'][5:16].replace('T', ' ')} 기준</span></div><div class='anx-list'>"
+                        + "".join(_anx_row(r["ticker"], UI.short_name(r["name"] if r["name"] and r["name"] != r["ticker"] else r["ticker"].replace("-USD", ""), 16),
+                                           f"<span class='anx-sc'>바닥 {r['total']:.0f}점</span>") for _, r in d.iterrows()) + "</div>", unsafe_allow_html=True)
+
+
 def page_analyze():
     nav = UI.nav_channel()   # 검색에서 고른 종목 — 계산 중인 화면을 끊고 바로 연다
     pk = getattr(nav, "pick", None)
@@ -502,39 +602,7 @@ def page_analyze():
     raw = (st.session_state.get("ticker") or "").strip()
     if not raw:
         with st.container(key="an_home"):   # 빠른 선택 화면 (종목을 고르면 아래 CSS 로 바로 숨김)
-            st.markdown("<div class='hero'><span class='sym'>무엇을 분석할까요?</span><br>"
-                        "<span class='small'>위 검색창에 티커·한글 종목명·코드를 입력하고 목록에서 선택하세요. 아래는 빠른 선택입니다.</span></div>",
-                        unsafe_allow_html=True)
-            quick = [("005930.KS", "삼성전자"), ("000660.KS", "SK하이닉스"), ("^KS11", "코스피"),            # 한국 → 미국 → 코인
-                     ("NVDA", "엔비디아"), ("AAPL", "애플"), ("TSLA", "테슬라"), ("SMH", "반도체 ETF"), ("QQQ", "나스닥100"), ("SPY", "S&P500"),
-                     ("BTC-USD", "비트코인"), ("ETH-USD", "이더리움"), ("SOL-USD", "솔라나")]
-            cols = st.columns(6)
-            for i, (t, nm) in enumerate(quick):
-                if cols[i % 6].button(f"{nm}\n\n{t}", key=f"q_{t}", width="stretch"):
-                    st.session_state["ticker"] = t
-                    st.rerun()
-            rec = US.get("recent", []) or []
-            if rec:
-                st.markdown("#### 🕘 최근 본 종목")
-                cols = st.columns(min(6, len(rec)))
-                for i, r in enumerate(rec[:6]):
-                    _n = r.get('n') if r.get('n') and r.get('n') != r['t'] else r['t'].replace('-USD', '')
-                    if cols[i].button(f"{UI.short_name(_n, 14)}\n\n{r['t']}", key=f"rc_{r['t']}", width="stretch"):
-                        st.session_state["ticker"] = r["t"]
-                        st.rerun()
-            res = DS.load()
-            if res:
-                df = pd.DataFrame(res["rows"])
-                d = df[df["total"].notna()].sort_values("total", ascending=False).head(6)
-                if len(d):
-                    st.markdown(f"#### 🔥 지금 바닥권 상위 <span class='small'>(스캔 {res['time'][:16].replace('T', ' ')})</span>", unsafe_allow_html=True)
-                    cols = st.columns(6)
-                    for i, (_, r) in enumerate(d.iterrows()):
-                        lab = (f"{UI.short_name(r['name'], 14)}\n\n{r['ticker']} · {r['total']:.0f}점" if r['name'] and r['name'] != r['ticker']
-                               else f"{r['ticker'].replace('-USD', '')}\n\n바닥 {r['total']:.0f}점")
-                        if cols[i].button(lab, key=f"qb_{r['ticker']}", width="stretch"):
-                            st.session_state["ticker"] = r["ticker"]
-                            st.rerun()
+            analyze_home()
         return
     # 빠른 선택에서 종목을 누르면 분석이 끝날 때까지 이전 화면의 버튼들이 화면에 남아 섞여 보이므로 즉시 숨긴다
     st.markdown("<style>.st-key-an_home{display:none!important}</style>", unsafe_allow_html=True)
@@ -1758,20 +1826,49 @@ MOBILE_CSS = """<style>
   h2 {font-size: 1.35rem !important;}
   [data-testid="stHorizontalBlock"] {gap: .9rem !important;}
   .big-score {line-height: 1.1; margin-bottom: 2px;} [data-testid="stColumn"] .small {line-height: 1.45;}
-  .st-key-mnav {display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 999990; background: rgba(14,17,23,.96);
-      backdrop-filter: blur(8px); border-top: 1px solid #23283A; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)) 6px;}
-  .st-key-mnav [data-testid="stButtonGroup"] [role="radiogroup"] {justify-content: flex-start;}
-  .st-key-mnav [data-testid="stButtonGroup"] [role="radiogroup"] {flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 2px;}
-  .st-key-mnav [data-testid="stButtonGroup"] [role="radiogroup"]::-webkit-scrollbar {display: none;}
-  .st-key-mnav button {background: transparent !important; border: 0 !important; box-shadow: none !important; flex: none; padding: 8px 11px !important; min-height: 0 !important;}
-  .st-key-mnav button p {font-size: 15px !important; font-weight: 500 !important; color: #8E94A6 !important; letter-spacing: -0.01em; white-space: nowrap;}
+  .st-key-mnav {display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 999990;
+      background: linear-gradient(180deg, rgba(12,26,58,.97), rgba(8,18,42,.99)); backdrop-filter: blur(10px);
+      border-top: 1px solid rgba(91,140,255,.18); box-shadow: 0 -6px 24px rgba(0,0,0,.35); padding: 5px 4px calc(4px + env(safe-area-inset-bottom)) 4px;}
+  .st-key-mnav [data-testid="stElementContainer"], .st-key-mnav [data-testid="stButtonGroup"], .st-key-mnav [data-testid="stButtonGroup"] > div {width: 100% !important; max-width: none !important;}
+  .st-key-mnav [data-testid="stButtonGroup"] [role="radiogroup"] {display: flex; flex-wrap: nowrap; justify-content: space-around; gap: 0; width: 100%;}
+  .st-key-mnav button {flex: 1 1 0 !important; min-width: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important;
+      display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 0 5px !important; min-height: 0 !important; height: auto !important; border-radius: 10px !important;}
+  .st-key-mnav button::before {content: ""; flex: none; width: 24px; height: 24px; background: #8C9AB8; -webkit-mask: var(--ic) center/contain no-repeat; mask: var(--ic) center/contain no-repeat; transition: background .15s, transform .15s;}
+  .st-key-mnav button:active::before {transform: scale(.9);}
+  .st-key-mnav button p {font-size: 12.5px !important; font-weight: 500 !important; color: #8C9AB8 !important; letter-spacing: -0.02em; white-space: nowrap; margin: 0 !important;}
+  .st-key-mnav button[aria-checked="true"]::before {background: #FFFFFF; filter: drop-shadow(0 0 6px rgba(91,140,255,.55));}
   .st-key-mnav button[aria-checked="true"] p {color: #FFFFFF !important; font-weight: 800 !important;}
+  .st-key-mnav [role="radiogroup"] > button:nth-of-type(1) {--ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M3.5 10.5L12 4l8.5 6.5V20a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z'/></svg>");}
+  .st-key-mnav [role="radiogroup"] > button:nth-of-type(2) {--ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><rect x='3.5' y='3.5' width='17' height='17' rx='3'/><path d='M8 16.5v-4M12 16.5v-9M16 16.5v-6'/></svg>");}
+  .st-key-mnav [role="radiogroup"] > button:nth-of-type(3) {--ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M7.5 3v3.5M7.5 17v4M16.5 4.5v3M16.5 17v3'/><rect x='5.5' y='6.5' width='4' height='10.5' rx='1'/><rect x='14.5' y='7.5' width='4' height='9.5' rx='1'/></svg>");}
+  .st-key-mnav [role="radiogroup"] > button:nth-of-type(4) {--ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M13.5 2.5L4.5 14h7l-1 7.5 9-11.5h-7z'/></svg>");}
+  .st-key-mnav [role="radiogroup"] > button:nth-of-type(5) {--ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3h8.5L19 7.5V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z'/><path d='M14 3v5h5M8.5 12.5h7M8.5 16.5h7'/></svg>");}
+  .st-key-mnav [role="radiogroup"] > button:nth-of-type(6) {--ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><rect x='3.5' y='3.5' width='7' height='7' rx='1.6'/><rect x='13.5' y='3.5' width='7' height='7' rx='1.6'/><rect x='3.5' y='13.5' width='7' height='7' rx='1.6'/><path d='M17 13.5v7M13.5 17h7'/></svg>");}
 }
 </style>"""
 
 # 단축키 + 설치형 웹앱(PWA) 연결 — 부모 문서에 한 번만 설치
 APP_JS = """<script>
 (function () {
+  if (!window.__bfNavClick) { window.__bfNavClick = true;
+    document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('[data-bfnav]');
+      if (el && typeof window.__bfNav === 'function') { e.preventDefault(); window.__bfNav(el.getAttribute('data-bfnav')); } }); }
+  // 긴 설명은 ? 로 접어 두고, 누르면 펼침 (화면이 덜 복잡하게)
+  if (!window.__bfQ) { window.__bfQ = true;
+    const qs = document.createElement('style');
+    qs.textContent = '[data-bfq="c"]{position:relative!important;display:block!important;height:24px!important;min-height:24px!important;max-height:24px!important;width:62px!important;overflow:hidden!important;cursor:pointer;margin:2px 0 8px!important;padding:0!important;border:0!important;background:none!important;font-size:0!important;line-height:0!important}'
+      + '[data-bfq="c"] *{visibility:hidden!important}'
+      + '[data-bfq="c"]::before{content:"?  설명";white-space:pre;visibility:visible;position:absolute;left:0;top:0;height:22px;padding:0 10px;border-radius:999px;border:1px solid #2A3245;background:#141925;color:#8C92A6;font:700 11.5px/22px Pretendard,sans-serif;box-sizing:border-box}'
+      + '[data-bfq="c"]:hover::before{color:#fff;border-color:#5B8CFF}'
+      + '[data-bfq="o"]{position:relative!important;cursor:pointer;padding:9px 12px 9px 34px!important;background:#121722!important;border:1px solid #1E2433!important;border-radius:10px!important;margin:2px 0 10px!important}'
+      + '[data-bfq="o"]::before{content:"?";position:absolute;left:9px;top:9px;width:18px;height:18px;border-radius:50%;background:#1E2A4A;border:1px solid #5B8CFF;color:#fff;font:800 11px/18px Pretendard,sans-serif;text-align:center}';
+    document.head.appendChild(qs);
+    const fold = () => document.querySelectorAll('[data-testid="stCaptionContainer"], .td-note').forEach(el => {
+      if (el.dataset.bfq || el.closest('[data-testid="stSidebar"], .st-key-mnav')) return;
+      el.dataset.bfq = (el.innerText || '').trim().length >= 60 ? 'c' : 's'; });
+    let qt = null; new MutationObserver(() => { clearTimeout(qt); qt = setTimeout(fold, 60); }).observe(document.body, {childList: true, subtree: true}); fold();
+    document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('[data-bfq="c"], [data-bfq="o"]'); if (!el || e.target.closest('a, button')) return;
+      el.dataset.bfq = el.dataset.bfq === 'c' ? 'o' : 'c'; }); }
   // 누르는 즉시 반응: 위쪽 얇은 진행 막대 + 메뉴를 옮기면 맨 위로 · 새 화면 부드럽게 나타나기 (앱처럼 느껴지게)
   if (!window.__bfBar) {
     window.__bfBar = true;
@@ -1828,6 +1925,8 @@ APP_JS = """<script>
       const t = e.target.closest('button, [role="radio"], label, [role="option"], a[href^="?"]');
       if (!t || t.closest('[role="tablist"], summary, [data-testid="stExpander"] > details > summary, #bf-bar')) return;
       if (t.closest('[data-testid="stSidebar"]') && t.closest('label') && !t.closest('[role="radiogroup"]')) return;   // 토글·체크박스 글자
+      const more = t.closest('.st-key-mnav button');
+      if (more && more.innerText.trim() === '더보기') { const ex = doc.querySelector('[data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapsedControl"] button, button[aria-label="Expand sidebar"]'); if (ex) setTimeout(() => ex.click(), 0); }
       const isNav = !!t.closest('[data-testid="stSidebar"] [role="radiogroup"], .st-key-mnav, a[href^="?home"]');
       start(isNav);
     }, true);
@@ -1945,14 +2044,16 @@ APP_JS = """<script>
 })();
 </script>"""
 
-MOBILE_NAV = ["🏠 홈", "종목 분석", "📉 차트", "⚡ 단타", "📡 실시간 뉴스", "⭐ 관심종목", "🏆 시가총액", "🚀 모멘텀", "⚙️ 설정"]
+NAV_SHORT = {"🏠 홈": "홈", "종목 분석": "분석", "📉 차트": "차트", "⚡ 단타": "단타", "📡 실시간 뉴스": "뉴스", "⭐ 관심종목": "관심종목", "🏆 시가총액": "시가총액", "🚀 모멘텀": "모멘텀", "⚙️ 설정": "설정"}
+CHART_NAV = ["🏠 홈", "종목 분석", "📉 차트", "⚡ 단타", "📡 실시간 뉴스", "⭐ 관심종목", "🏆 시가총액", "🚀 모멘텀", "⚙️ 설정"]
+MOBILE_NAV = ["🏠 홈", "종목 분석", "📉 차트", "⚡ 단타", "📡 실시간 뉴스", "더보기"]   # 휴대폰 아래 메뉴 (더보기 = 전체 메뉴 열기)
 
 
 def mobile_nav():
     """휴대폰에서만 보이는 아래쪽 메뉴 (PC 에서는 숨김)."""
     def _go():
         v = st.session_state.get("mnav_pick")
-        if v:
+        if v and v in PAGES:
             st.session_state["page"] = v
     cur = st.session_state.get("page")
     st.session_state["mnav_pick"] = cur if cur in MOBILE_NAV else None   # 사이드바로 이동해도 아래 메뉴 표시가 따라가게
@@ -1960,7 +2061,7 @@ def mobile_nav():
         st.segmented_control("메뉴", MOBILE_NAV, key="mnav_pick", on_change=_go, label_visibility="collapsed",
                              format_func=lambda k: {"🏠 홈": "홈", "종목 분석": "분석", "📉 차트": "차트", "⚡ 단타": "단타", "📡 실시간 뉴스": "뉴스", "⭐ 관심종목": "관심종목", "🏆 시가총액": "시가총액", "🚀 모멘텀": "모멘텀",
                                                     "🔔 알림 센터": "알림", "🔥 바닥권 종목": "바닥권", "📊 성적표": "성적표",
-                                                    "📅 일정": "일정", "⚙️ 설정": "설정"}[k])
+                                                    "📅 일정": "일정", "⚙️ 설정": "설정", "더보기": "더보기"}[k])
 
 
 auth_gate()
