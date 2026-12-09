@@ -36,7 +36,7 @@ def _bar_index(times: np.ndarray, ts: pd.Timestamp) -> int | None:
 def build(px: pd.DataFrame, bf: pd.DataFrame, tf: pd.DataFrame, plan: dict | None, *, key: str = "chart",
           tf_name: str = "일", intraday: bool = False, bars_per_day: float = 1.0, height: int = 720,
           currency: str = "USD", compare: dict[str, pd.Series] | None = None, events: list[dict] | None = None,
-          default_days: float | None = None, show_score: bool = True, page: bool = False) -> str:
+          default_days: float | None = None, show_score: bool = True, page: bool = False, name: str = "") -> str:
     px = px.dropna(subset=["open", "high", "low", "close"])
     px = px[~px.index.duplicated(keep="last")]
     bf, tf = bf.reindex(px.index), tf.reindex(px.index)
@@ -92,7 +92,7 @@ def build(px: pd.DataFrame, bf: pd.DataFrame, tf: pd.DataFrame, plan: dict | Non
         "bot": _arr(bf["score_sm"], 1) if "score_sm" in bf else [], "top": _arr(tf["top_score"].ewm(span=3).mean(), 1) if "top_score" in tf else [],
         "mk": markers, "ev": ev, "lines": lines, "sr": sr, "cmp": cmp,
         "intraday": intraday, "bpd": bars_per_day, "nd": nd, "cur": currency, "key": key, "tf": tf_name,
-        "days": default_days, "score": show_score, "page": page,
+        "days": default_days, "score": show_score, "page": page, "name": name,
     }
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     return _HTML.replace("__LIB__", LIB).replace("__H__", str(height)).replace("__DATA__", payload)
@@ -539,6 +539,7 @@ mkBtn(bar1, '로그', {}, PREF.ov.log, b => { b.classList.toggle('on'); PREF.ov.
 lbl(bar2, '패널');
 Object.entries(PANES).forEach(([k, p]) => { if (k === 'score' && !D.bot.length) return; mkBtn(bar2, p.lbl, {p: k}, false, () => togglePane(k, !panes[k])); });
 sep(bar2); mkBtn(bar2, '⤢ 맞춤', {}, false, () => { VZ = 1; VOFF = 0; applyVZ(); main.timeScale().fitContent(); });
+mkBtn(bar2, '↺ 초기화', {}, false, () => resetChart()).title = '차트 설정을 처음 상태로';
 
 /*__FULL_JS__*/
 // ---------- 시작 ----------

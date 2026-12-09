@@ -331,7 +331,7 @@ def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: boo
     note = f" · 무료 분봉 제공 범위 {CD.LIMIT_NOTE[tfsel]}" if tfsel in CD.LIMIT_NOTE else ""
     html = TV.build(px, bf, tf, a.plan, key=a.ticker, tf_name=tfsel, intraday=intraday, bars_per_day=CD.bars_per_day(px, tfsel),
                     currency=cur, events=chart_events(a.ticker) if not intraday or tfsel in ("1시간", "2시간", "3시간", "4시간") else [],
-                    default_days=TF_DEFAULT_DAYS.get(tfsel), height=height, page=page)
+                    default_days=TF_DEFAULT_DAYS.get(tfsel), height=height, page=page, name=a.name or "")
     components.html(html, height=height + 4)
     st.markdown(f"<div class='small' style='margin-top:-6px'>▲B 바닥 신호 · ▼T 고점 신호 · ●E 실적 ●D 배당락 ●S 분할 · "
                 f"⛶ 전체보기 = 그리기 도구 · 지표 추가 · 켠 지표·그림은 저장돼요{note}</div>", unsafe_allow_html=True)
@@ -462,6 +462,10 @@ def page_chart():
         st.session_state["sym_search_q"] = ""
     symbol_search()
     raw = (st.session_state.get("ticker") or "").strip()
+    if not raw:   # 종목을 안 골랐으면 최근 본 종목 → 없으면 삼성전자로 바로 연다 (차트 안 왼쪽 아래에서 검색해 바꿀 수 있음)
+        rec = US.get("recent", []) or []
+        raw = rec[0]["t"] if rec and rec[0].get("t") else "005930.KS"
+        st.session_state["ticker"] = raw
     if not raw:
         st.markdown("<div class='hero'><span class='sym'>어떤 차트를 볼까요?</span><br>"
                     "<span class='small'>위 검색창에서 종목을 고르세요. 왼쪽 도구로 선·피보나치·손익비를 그리고, ƒx 지표로 지표를 마음껏 추가할 수 있어요.</span></div>",
