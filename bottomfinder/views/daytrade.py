@@ -1574,7 +1574,7 @@ def watch_body(paused: bool, every: int | None):
         with st.expander(f"최근 알림 {len(log)}건"):
             for e in log:
                 st.markdown(f"- `{e['at'][11:]}` {esc(e['text']).replace(chr(10), ' · ')}")
-    st.caption("알림은 이 화면이 열려 있는 동안 동작합니다 (휴대폰은 백그라운드에서 멈출 수 있음). 앱을 닫아도 받으려면 알림 센터에서 텔레그램을 연결하세요.")
+    st.caption("알림은 이 화면이 열려 있는 동안 동작합니다 (휴대폰은 백그라운드에서 멈출 수 있음). 앱을 닫아도 받으려면 ⚙️ 설정에서 텔레그램을 연결하세요.")
 
 
 def _bt_market_banner(market: str, where: str = "picks"):
@@ -2186,17 +2186,12 @@ def render_scorecard():
     scorecard_body()
 
 
-TABS = ["🎯 지금 단타 추천", "📊 단타 성적표", "💰 모의 투자", "₿ 코인 추세"]
+TABS = ["🎯 지금 단타 추천", "📊 단타 성적표", "💰 모의 투자"]
 
 
 def render_sim():
     from . import dt_sim_view as SV
     SV.render()
-
-
-def render_coin_trend():
-    from . import coin_trend_view as CV
-    CV.render()
 
 
 def render():
@@ -2206,7 +2201,7 @@ def render():
                 f"미국 {DT.SESSION_KO[DT.us_session()]} · 한국 {DT.SESSION_KO[DT.kr_session()]} · 코인 24시간</span></div>",
                 unsafe_allow_html=True)
     tabs = st.tabs(TABS, key="dt_tab", on_change="rerun")
-    fns = (render_picks, render_scorecard, render_sim, render_coin_trend)
+    fns = (render_picks, render_scorecard, render_sim)
     for i, tab in enumerate(tabs):
         if getattr(tab, "open", True) is False:       # 선택된 탭만 계산 (숨은 탭은 갱신도 안 함)
             continue

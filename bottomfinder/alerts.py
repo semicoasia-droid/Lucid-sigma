@@ -277,6 +277,13 @@ def run_for_current_user(user: dict | None = None, send: bool = True, log=print,
         names.update(dict(zip(hold["ticker"], hold["name"])))
     nm = lambda t: f"{names.get(t, t)} ({t})" if names.get(t, t) != t else t  # noqa: E731
 
+    # 0) 차트 가격 알림 — 선(구간)을 지날 때마다
+    from . import level_alerts as LA
+    lv = [r for r in rules if r.get("kind") == "level"]
+    rules = [r for r in rules if r.get("kind") != "level"]
+    for e in LA.check({t: s["price"] for t, s in snaps.items()}, state, lv):
+        fire(f"lvlx|{e['rule']['id']}", nm(e["ticker"]) if names.get(e["ticker"]) else f"{e['name']} ({e['ticker']})", "📍 가격 알림",
+             f"{e['msg']}\n현재가 {_p(e['price'])}", 0, e["price"])
     # 1) 사용자 규칙
     for r in rules:
         targets = []

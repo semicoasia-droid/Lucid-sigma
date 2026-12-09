@@ -70,7 +70,7 @@ def _settings():
                 US.set_setting(k, v)
             st.toast("저장했어요")
             st.rerun()
-        st.caption("알림은 🔔 알림 센터에서 텔레그램을 연결해 두면 앱을 닫아도 와요. 내 증권사를 고르면 그 증권사 공모주만 알려 드려요 (안 고르면 전부).")
+        st.caption("알림은 ⚙️ 설정에서 텔레그램을 연결해 두면 앱을 닫아도 와요. 내 증권사를 고르면 그 증권사 공모주만 알려 드려요 (안 고르면 전부).")
 
 
 def _kr_card(r: dict, mine: list[str]) -> str:

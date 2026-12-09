@@ -7,6 +7,11 @@
 """
 
 FULL_CSS = r"""
+.alrov{position:absolute;inset:0;z-index:30;cursor:crosshair;touch-action:none}
+.alrov .alrh{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:#1E2230;border:1px solid #FFD54F;color:#FFE082;border-radius:10px;padding:6px 10px;font-size:13px;white-space:nowrap;z-index:2}
+.alrov .alrh button{margin-left:8px;background:#2A2E39;color:#fff;border:0;border-radius:6px;padding:3px 8px;cursor:pointer}
+.alrov .alrl{display:none;position:absolute;left:0;right:0;border-top:2px dashed #FFD54F;color:#FFD54F;font-size:12px;text-align:right;padding-right:70px;pointer-events:none}
+
  .fullbtn{background:#2962FF!important;color:#fff!important;border-color:#2962FF!important}
  #bar0{display:none;background:#0E1117}
  .wrap.full{height:100vh;height:100dvh;border-radius:0;border:0}
@@ -180,6 +185,10 @@ FULL_HTML = r"""
   <div id="srs"></div>
   <div class="sft">↑ ↓ 로 고르고 Enter 로 열기 · Esc 닫기 · 차트에서 바로 글자를 쳐도 검색이 열려요</div>
 </div></div>
+<div class="modal" id="almm"><div class="box sm">
+  <div class="bh"><b>🔔 가격 알림</b><span style="flex:1"></span><button class="cl" data-close="almm">✕</button></div>
+  <div class="frm" id="almF"></div>
+</div></div>
 <div id="fly"></div>
 <div class="toast2" id="toast2"></div>
 """
@@ -225,6 +234,7 @@ function toPt(x, y) { let l = x2l(x), p = candle.coordinateToPrice(y); if (l == 
 
 // ---------- 선 아이콘 (직접 그린 얇은 선 아이콘) ----------
 const ICON = {
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   cursor: '<path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
   trend: '<path d="M5 19L19 5"/><circle cx="5" cy="19" r="1.9"/><circle cx="19" cy="5" r="1.9"/>',
   ray: '<path d="M6 18L21 3"/><circle cx="6" cy="18" r="1.9"/><circle cx="12.5" cy="11.5" r="1.9"/>',
@@ -996,7 +1006,15 @@ const dlg = document.getElementById('dlg'), qEl = document.getElementById('q'), 
 let CAT = 'pop';
 const CATS = [['fav', '⭐ 즐겨찾기'], ['pop', '🔥 많이 쓰는 지표'], ['all', '📈 기술적 지표'], ['app', '🎯 이 앱 전용'], ['pick', '🧩 추천 조합'], ['mine', '💾 내 지표 세트'], ['on', '✅ 지금 켠 지표']];
 function openDlg(cat) { if (cat) CAT = cat; dlg.classList.add('show'); qEl.value = ''; renderCats(); renderItems(); if (!MOBILE) setTimeout(() => qEl.focus(), 30); }
-function renderCats() { catsEl.innerHTML = CATS.map(([k, t]) => `<button data-k="${k}" class="${CAT === k ? 'on' : ''}">${t}${k === 'on' ? ` (${PREF.ind.length})` : ''}</button>`).join(''); }
+// 위쪽 버튼 · 이 앱 전용으로 켠 것 (가격 위 선 · 아래 패널 · 매물대/매매선/신호)
+function builtOn() { const out = [], seen = new Set();
+  Object.keys(OV).forEach(k => { if (PREF.ov[k] && !(OV[k].only === 'intraday' && !D.intraday)) { out.push(['ov', k, OV[k].lbl, '가격 위']); seen.add(k); } });
+  Object.keys(panes).forEach(k => { if (PANES[k]) { out.push(['pane', k, PANES[k].lbl, '아래 패널']); seen.add(k); } });
+  APPI.forEach(a => { if (!seen.has(a[0]) && a[3] !== 'pane' && a[3] !== 'ov' && appOn(a) && !(a[3] === 'plan' && !D.lines.some(l => l.g === a[0])) && !(a[0] === 'ev' && !D.ev.length))
+    out.push(['app', a[0], a[1], '이 앱 전용']); });
+  return out; }
+const onCount = () => PREF.ind.filter(x => IND[x.id]).length + builtOn().length;
+function renderCats() { catsEl.innerHTML = CATS.map(([k, t]) => `<button data-k="${k}" class="${CAT === k ? 'on' : ''}">${t}${k === 'on' ? ` (${onCount()})` : ''}</button>`).join(''); }
 catsEl.onclick = e => { const b = e.target.closest('button'); if (!b) return; CAT = b.dataset.k; qEl.value = ''; renderCats(); renderItems(); };
 qEl.oninput = () => renderItems();
 qEl.onkeydown = e => e.stopPropagation();
@@ -1019,7 +1037,10 @@ function renderItems() {
     (PREF.sets.map((s, i) => `<div class="it" data-set="${i}"><div><div class="nm">${s.nm}</div><div class="ds">${s.ind.map(x => IND[x.id] ? IND[x.id].lab(pOf(x)) : '').join(' · ')}</div></div><span class="bt"><button data-apply="${i}">적용</button><button data-del="${i}">🗑</button></span></div>`).join('') ||
      `<div class="hint">아직 저장한 세트가 없어요.</div>`);
   else if (CAT === 'on') h = PREF.ind.filter(x => IND[x.id]).map(inst => `<div class="it" style="cursor:default"><span style="color:${colOf(inst, 0)};font-size:16px">●</span><div><div class="nm">${IND[inst.id].lab(pOf(inst))}</div><div class="ds">${IND[inst.id].nm}</div></div>
-      <span class="bt"><button data-set="${inst.u}">⚙ 설정</button><button data-rm="${inst.u}">✕</button></span></div>`).join('') || `<div class="hint">아직 추가한 지표가 없어요. 왼쪽 분류에서 골라 보세요.</div>`;
+      <span class="bt"><button data-set="${inst.u}">⚙ 설정</button><button data-rm="${inst.u}">✕</button></span></div>`).join('')
+    + builtOn().map(([kind, k, nm, where]) => `<div class="it" style="cursor:default"><span style="color:#5B9CFF;font-size:16px">●</span><div><div class="nm">${nm}</div><div class="ds">${where} · 위쪽 버튼으로 켠 지표</div></div>
+      <span class="bt"><button data-off="${kind}:${k}" title="끄기">✕</button></span></div>`).join('')
+    || `<div class="hint">켠 지표가 없어요. 왼쪽 분류에서 골라 보세요.</div>`;
   itemsEl.innerHTML = h;
 }
 function appRow(a) { const on = appOn(a); return `<div class="it" data-app="${a[0]}"><div><div class="nm">${a[1]}</div><div class="ds">이 앱 전용 · ${a[2]}</div></div><span class="ok" style="color:${on ? '#00E676' : '#5D6378'}">${on ? '✓ 켜짐' : '꺼짐'}</span></div>`; }
@@ -1037,6 +1058,11 @@ itemsEl.onclick = e => {
   const b = t.closest('button');
   if (b && b.dataset.more) { addInd(b.dataset.more); renderItems(); renderCats(); say2('하나 더 켰어요 · 이름표의 ⚙ 로 기간을 바꾸세요'); return; }
   if (b && b.dataset.rm) { removeInd(b.dataset.rm); renderCats(); return; }
+  if (b && b.dataset.off) { const [kind, k] = b.dataset.off.split(':');
+    if (kind === 'ov') { PREF.ov[k] = false; savePref(); setOv(k, false); syncBar(); }
+    else if (kind === 'pane') togglePane(k, false);
+    else toggleApp(k);
+    renderItems(); renderCats(); return; }
   if (b && b.dataset.set && CAT === 'on') { openSet(b.dataset.set); return; }
   if (b && b.dataset.save) { const nm = prompt('세트 이름 (예: 내 단타 세트)', `내 세트 ${PREF.sets.length + 1}`); if (!nm) return;
     PREF.sets.push({nm: nm.slice(0, 30), ind: JSON.parse(JSON.stringify(PREF.ind))}); savePref(); renderItems(); say2('💾 저장했어요'); return; }
@@ -1229,6 +1255,65 @@ Object.assign(ICON, {ct_bar: '<g fill="none" stroke="currentColor" stroke-width=
 const ctBtn = tb('ct_' + (CT || 'c'), '', '차트 모양', b => dropMenu(b, CT_LIST.map(([t, l]) => [t, l.map(([v, n]) => [v, svg('ct_' + v, 18) + n, CT === v])]), v => {
   setCT(v); ctBtn.innerHTML = svg('ct_' + CT, 18); say2(CT_NAME[CT] + (['renko', 'pnf', 'kagi', 'range', 'lb'].includes(CT) ? ` — 상자 크기 ${BOX.toFixed(D.nd)} (ATR 14)` : '')); }));
 sep(bar0);
+// ================= 📍 가격 알림 (선 · 구간을 지날 때마다) =================
+let ALR = (D.alerts || []).map(a => ({...a})), alrLines = [];
+const pfx = v => Number(v).toLocaleString(undefined, {maximumFractionDigits: Math.max(0, D.nd)});
+function drawAlerts() {
+  alrLines.forEach(l => { try { candle.removePriceLine(l); } catch (e) {} }); alrLines = [];
+  ALR.forEach(a => { const z = a.lo !== a.hi;
+    [a.lo].concat(z ? [a.hi] : []).forEach((p, j) => alrLines.push(candle.createPriceLine({price: p, color: '#FFD54F', lineWidth: z ? 1 : 2, lineStyle: 2,
+      axisLabelVisible: true, title: z ? (j ? '🔔 구간 위' : '🔔 구간 아래') : '🔔'}))); });
+}
+function alrBus(msg) {   // 앱(서버)에 저장: 부모 화면의 숨은 입력칸에 적고 Enter
+  try { const pd = parent.document, inp = pd.querySelector('.st-key-chart_alert_bus input'); if (!inp) return false;
+    const set = Object.getOwnPropertyDescriptor(parent.HTMLInputElement.prototype, 'value').set;
+    set.call(inp, JSON.stringify({...msg, at: Date.now()})); inp.dispatchEvent(new parent.Event('input', {bubbles: true}));
+    inp.dispatchEvent(new parent.KeyboardEvent('keydown', {key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true})); return true; } catch (e) { return false; } }
+function alrAdd(lo, hi) {
+  if (!isFinite(lo) || !isFinite(hi) || lo <= 0) return; [lo, hi] = [Math.min(lo, hi), Math.max(lo, hi)];
+  const r = 10 ** D.nd; lo = Math.round(lo * r) / r; hi = Math.round(hi * r) / r;
+  const a = {id: 'c' + Math.random().toString(36).slice(2, 10), lo, hi};
+  if (!alrBus({op: 'add', id: a.id, t: D.key, n: D.name || D.key, lo, hi})) { say2('저장하지 못했어요 — 차트 메뉴에서 다시 시도해 주세요'); return; }
+  ALR.push(a); drawAlerts(); renderAlm(); say2(lo === hi ? `🔔 ${pfx(lo)} 지날 때마다 알림` : `🔔 ${pfx(lo)} ~ ${pfx(hi)} 구간 지날 때마다 알림`);
+}
+function alrDel(id) { if (!alrBus({op: 'del', id})) { say2('지우지 못했어요'); return; } ALR = ALR.filter(a => a.id !== id); drawAlerts(); renderAlm(); }
+// 차트에서 가격 찍기: 화면을 한 번(구간은 두 번) 누르면 그 높이의 가격
+let alrPick = null;
+function alrStart(n) {
+  document.getElementById('almm').classList.remove('show');
+  const ov = document.createElement('div'); ov.className = 'alrov';
+  ov.innerHTML = `<div class="alrh">${n === 1 ? '🔔 알림 걸 가격을 누르세요' : '🔔 구간의 한쪽 끝을 누르세요'} <button>취소</button></div><div class="alrl"></div>`;
+  mainEl.appendChild(ov); alrPick = {n, pts: [], ov};
+  const ln = ov.querySelector('.alrl');
+  ov.querySelector('button').onclick = e => { e.stopPropagation(); ov.remove(); alrPick = null; };
+  ov.addEventListener('pointermove', e => { const y = e.clientY - mainEl.getBoundingClientRect().top; ln.style.top = y + 'px'; ln.style.display = 'block';
+    const p = candle.coordinateToPrice(y); ln.textContent = p != null ? pfx(p) : ''; });
+  ov.addEventListener('pointerup', e => { if (e.target.closest('button')) return; const y = e.clientY - mainEl.getBoundingClientRect().top, p = candle.coordinateToPrice(y);
+    if (p == null) return; alrPick.pts.push(p);
+    if (alrPick.pts.length < alrPick.n) { ov.querySelector('.alrh').firstChild.textContent = '🔔 구간의 다른 쪽 끝을 누르세요 '; return; }
+    const pts = alrPick.pts; ov.remove(); alrPick = null; alrAdd(Math.min(...pts), Math.max(...pts)); });
+}
+function renderAlm() {
+  const f = document.getElementById('almF'); if (!f) return; const last = C[N - 1];
+  f.innerHTML = `<div class="hint" style="margin:0 0 8px">가격이 선(또는 구간)을 <b>지날 때마다</b> 알려 드려요. 앱이 열려 있으면 1분마다 화면·소리·휴대폰 알림, 앱을 닫아도 텔레그램을 연결해 두면 서버가 확인해 보내 드려요.</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><button class="btn p" data-al="1">📍 차트에서 가격 찍기</button><button class="btn" data-al="2">▭ 구간 찍기 (두 번)</button></div>
+    <div style="display:flex;gap:6px;align-items:center;margin-bottom:10px"><input id="alrIn" type="number" step="any" placeholder="가격 직접 입력" value="${last}" style="flex:1;min-width:0">
+      <button class="btn" data-al="in">추가</button></div>
+    <div style="color:#9AA0B4;font-size:12px;margin-bottom:4px">${D.name || D.key} 알림 ${ALR.length}개 · 현재가 ${pfx(last)}</div>` +
+    (ALR.map(a => `<div class="it" style="cursor:default"><span style="color:#FFD54F">🔔</span><div style="flex:1"><div class="nm">${a.lo === a.hi ? pfx(a.lo) : pfx(a.lo) + ' ~ ' + pfx(a.hi) + ' 구간'}</div>
+      <div class="ds">${a.lo === a.hi ? (last >= a.lo ? '지금 선 위 · 내려가며 지나면 알림' : '지금 선 아래 · 올라가며 지나면 알림') : (last > a.hi ? '지금 구간 위' : last < a.lo ? '지금 구간 아래' : '지금 구간 안')}</div></div>
+      <span class="bt"><button data-ald="${a.id}" title="지우기">✕</button></span></div>`).join('') || '<div class="hint">아직 알림이 없어요.</div>');
+}
+function openAlm() { renderAlm(); document.getElementById('almm').classList.add('show'); }
+document.getElementById('almF').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.ald) alrDel(b.dataset.ald);
+  else if (b.dataset.al === 'in') { const v = parseFloat(document.getElementById('alrIn').value); alrAdd(v, v); }
+  else if (b.dataset.al) alrStart(+b.dataset.al); });
+document.getElementById('almF').addEventListener('keydown', e => e.stopPropagation());
+document.getElementById('almm').addEventListener('click', e => { if (e.target.id === 'almm') e.target.classList.remove('show'); });
+drawAlerts();
+
+tb('bell', '알림', '가격 알림 — 선·구간을 지날 때마다', () => openAlm());
 tb('fx', '지표', '지표 추가 ( / )', () => openDlg());
 tb('tmpl', '템플릿', '추천 조합 · 내 지표 세트', () => openDlg('pick'));
 tb('star', '즐겨찾기', '즐겨찾는 지표', () => openDlg('fav'));

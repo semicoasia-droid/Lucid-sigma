@@ -321,6 +321,23 @@ def _chart_extra(tfs: list, page: bool) -> dict:
     return {"tfs": tfs, "watch": watch, "menus": [[NAV_SHORT.get(k, k), NAV_LABELS.get(k, k)] for k in CHART_NAV]}
 
 
+def _lvl_bus():
+    """차트(iframe)가 숨은 입력칸에 적어 보낸 가격 알림 추가/삭제를 저장한다."""
+    import json as _js
+    from bottomfinder import level_alerts as LA
+    st.session_state["_lvl_bus_hit"] = True
+    try:
+        m = _js.loads(st.session_state.get("chart_alert_bus") or "{}")
+        if m.get("op") == "add":
+            r = LA.add(m["t"], m.get("n") or m["t"], float(m["lo"]), float(m["hi"]), m.get("id"))
+            st.toast(f"🔔 {r['name']} {LA.describe(r)} — 지날 때마다 알려 드릴게요")
+        elif m.get("op") == "del":
+            LA.delete(m["id"])
+            st.toast("🔕 가격 알림을 지웠어요")
+    except Exception as e:  # noqa: BLE001
+        st.toast(f"알림 저장 실패: {e}")
+
+
 def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: bool = False):
     tfs = list(CD.TIMEFRAMES)
     tfsel = st.segmented_control("봉", tfs, default=US.setting("chart_tf", "일") if US.setting("chart_tf", "일") in tfs else "일",
@@ -340,9 +357,22 @@ def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: boo
         else:
             px, bf, tf = fr
     note = f" · 무료 분봉 제공 범위 {CD.LIMIT_NOTE[tfsel]}" if tfsel in CD.LIMIT_NOTE else ""
+    _extra = _chart_extra(tfs, page)
+    if page:   # 📍 가격 알림: 저장 통로(숨은 입력칸) + 이 종목 알림 목록
+        st.text_input("bus", key="chart_alert_bus", on_change=_lvl_bus, label_visibility="collapsed")
+        st.markdown("<style>.st-key-chart_alert_bus{position:absolute!important;left:-9999px!important;height:0!important;overflow:hidden!important}</style>",
+                    unsafe_allow_html=True)
+        sk = f"_lvl_snap_{a.ticker}"
+        if not st.session_state.pop("_lvl_bus_hit", False) or sk not in st.session_state:   # 알림 저장 직후 다시 그릴 때는 차트를 새로 띄우지 않게 그대로
+            try:
+                from bottomfinder import level_alerts as LA
+                st.session_state[sk] = LA.for_ticker(a.ticker)
+            except Exception:  # noqa: BLE001
+                st.session_state[sk] = []
+        _extra["alerts"] = st.session_state[sk]
     html = TV.build(px, bf, tf, a.plan, key=a.ticker, tf_name=tfsel, intraday=intraday, bars_per_day=CD.bars_per_day(px, tfsel),
                     currency=cur, events=chart_events(a.ticker) if not intraday or tfsel in ("1시간", "2시간", "3시간", "4시간") else [],
-                    default_days=TF_DEFAULT_DAYS.get(tfsel), height=height, page=page, name=a.name or "", extra=_chart_extra(tfs, page))
+                    default_days=TF_DEFAULT_DAYS.get(tfsel), height=height, page=page, name=a.name or "", extra=_extra)
     components.html(html, height=height + 4)
     st.markdown(f"<div class='small' style='margin-top:-6px'>▲B 바닥 신호 · ▼T 고점 신호 · ●E 실적 ●D 배당락 ●S 분할 · "
                 f"⛶ 전체보기 = 그리기 도구 · 지표 추가 · 켠 지표·그림은 저장돼요{note}</div>", unsafe_allow_html=True)
@@ -1213,7 +1243,7 @@ def page_live():
                     f"{'<b style=\"color:#00E676\">monitor.bat 실행 중</b>' if mon else '<b style=\"color:#FF9100\">꺼짐</b> — 창을 닫아도 알림을 받으려면 monitor.bat 을 실행하세요'}"
                     f"</div>", unsafe_allow_html=True)
     else:
-        st.markdown(f"<div class='small'>{len(tickers)}종목 감시 중 · 앱을 닫아도 알림을 받으려면 🔔 알림 센터에서 텔레그램을 연결하세요</div>",
+        st.markdown(f"<div class='small'>{len(tickers)}종목 감시 중 · 앱을 닫아도 알림을 받으려면 ⚙️ 설정에서 텔레그램을 연결하세요</div>",
                     unsafe_allow_html=True)
 
     @st.fragment(run_every=price_every())
@@ -1574,7 +1604,7 @@ def _live(fn, every: int):
     return run
 
 
-PAGES = {"🏠 홈": _live(_view("home"), 60), "종목 분석": page_analyze, "📉 차트": page_chart, "⚡ 단타": _view("daytrade"), "📡 실시간 뉴스": _view("newsroom"), "⭐ 관심종목": page_live, "📊 성적표": _view("scorecard"), "🔔 알림 센터": lambda: V_AL.render(True),
+PAGES = {"🏠 홈": _live(_view("home"), 60), "종목 분석": page_analyze, "📉 차트": page_chart, "⚡ 단타": _view("daytrade"), "📡 실시간 뉴스": _view("newsroom"), "⭐ 관심종목": page_live, "📊 성적표": _view("scorecard"), 
          "🏆 시가총액": _view("mcap", live_quotes), "🚀 모멘텀": _view("momentum_view", True), "🔥 바닥권 종목": page_bottoms,
          "⚖️ 종목 비교": lambda: V_CMP.render(cached_analyze), "📅 일정": V_CAL.render,
          "매크로·심리": page_market_all, "스마트머니": _live(_view("smartmoney"), 60), "⚙️ 설정": lambda: V_SET.render(list(PAGES), NAV_LABELS)}
@@ -1593,7 +1623,7 @@ if "goto" in st.session_state:
     st.session_state["page"], st.session_state["ticker"] = st.session_state.pop("goto")
 
 NAV_LABELS = {"🏠 홈": "홈", "종목 분석": "종목 분석", "📉 차트": "차트", "⚡ 단타": "단타", "📡 실시간 뉴스": "실시간 뉴스 · 속보", "⭐ 관심종목": "관심종목 · 실시간", "📊 성적표": "신호 성적표",
-              "🔔 알림 센터": "알림 센터", "🏆 시가총액": "시가총액 · 히트맵", "🚀 모멘텀": "성장주 매수 타이밍",
+              "🏆 시가총액": "시가총액 · 히트맵", "🚀 모멘텀": "성장주 매수 타이밍",
               "🔥 바닥권 종목": "바닥권 종목", "⚖️ 종목 비교": "종목 비교",
               "📅 일정": "일정 · 공모주 청약", "매크로·심리": "매크로 · 금리 · 시장 체력", "스마트머니": "스마트머니", "⚙️ 설정": "설정"}
 
@@ -2071,7 +2101,7 @@ def mobile_nav():
     with st.container(key="mnav"):
         st.segmented_control("메뉴", MOBILE_NAV, key="mnav_pick", on_change=_go, label_visibility="collapsed",
                              format_func=lambda k: {"🏠 홈": "홈", "종목 분석": "분석", "📉 차트": "차트", "⚡ 단타": "단타", "📡 실시간 뉴스": "뉴스", "⭐ 관심종목": "관심종목", "🏆 시가총액": "시가총액", "🚀 모멘텀": "모멘텀",
-                                                    "🔔 알림 센터": "알림", "🔥 바닥권 종목": "바닥권", "📊 성적표": "성적표",
+                                                    "🔥 바닥권 종목": "바닥권", "📊 성적표": "성적표",
                                                     "📅 일정": "일정", "⚙️ 설정": "설정", "더보기": "더보기"}[k])
 
 
@@ -2136,6 +2166,29 @@ try:   # 중요한 바깥 데이터가 끊겼을 때만 맨 위에 안내 띠 (�
                     f"padding:8px 12px;font-size:13px;margin:0 0 10px'>{_hb}</div>", unsafe_allow_html=True)
 except Exception:  # noqa: BLE001
     pass
+
+
+@st.fragment(run_every=60)
+def _level_watch():
+    try:
+        from bottomfinder import level_alerts as LA
+        rules = LA.load()
+        if not rules:
+            return
+        from bottomfinder import daytrade_data as _DT
+        px_ = _DT.watch_prices(list(dict.fromkeys(r["tickers"][0] for r in rules)), 3.0)
+        state = US.get("alert_state", {}, max_age=0) or {}
+        evs = LA.check({t: v["price"] for t, v in px_.items()}, state, rules)
+        US.put("alert_state", state)
+        if evs:
+            from bottomfinder.views import daytrade as _DV
+            _DV.deliver([{"ticker": e["ticker"], "name": e["name"], "label": "가격 알림", "level": "entry", "tag": f"lvl{e['rule']['id']}",
+                          "text": f"📍 {e['name']} 가격 알림\n{e['msg']} · 현재가 {LA._fmt(e['price'])}"} for e in evs])
+    except Exception as _e:  # noqa: BLE001
+        print(f"[level_watch] {_e}", flush=True)
+
+
+_level_watch()
 _t_page = time.time()
 try:
     PAGES[page]()

@@ -20,12 +20,11 @@ def render(pages: list[str], labels: dict):
                       format_func=lambda x: f"{x}초마다")
     calc = st.selectbox("점수 재계산 주기", [1, 3, 5, 10], index=[1, 3, 5, 10].index(s.get("live_calc_min", 3)),
                         format_func=lambda x: f"{x}분마다")
-    chat = st.text_input("텔레그램 ID", value=s.get("telegram_chat_id", ""), help="연결 방법은 🔔 알림 센터 → 📱 텔레그램 탭에 있어요")
     if st.session_state.pop("_settings_saved", False):
         st.success("✅ 설정을 저장했습니다.")
     if st.button("💾 설정 저장", type="primary"):
         s.pop("color_rule", None)
-        s.update(start_page=start, live_px_sec=px, live_calc_min=calc, telegram_chat_id=chat.strip())
+        s.update(start_page=start, live_px_sec=px, live_calc_min=calc)
         ok = US.put("settings", s)
         # 사이드바의 시세·점수 주기 상자는 이미 화면에 그려져 있어 여기서 바로 바꿀 수 없다 → 다음 화면을 그리기 전에 적용
         st.session_state["_apply_live"] = (px, calc)
@@ -34,6 +33,8 @@ def render(pages: list[str], labels: dict):
             st.error("저장에 실패했습니다. 잠시 후 다시 시도해 주세요.")
         else:
             st.rerun()
+    st.divider()
+    _alerts_section()
     st.divider()
     _health_section(s)
     st.divider()
@@ -174,3 +175,25 @@ def _health_section(s: dict):
                 "@media(max-width:640px){.hl-r{grid-template-columns:1fr;gap:1px}.hl-r .c{text-align:left}}</style>"
                 f"<div class='hm-card' style='background:#121722;border:1px solid #1E2433;border-radius:12px;padding:6px 12px'>{rows}</div>",
                 unsafe_allow_html=True)
+
+
+def _alerts_section():
+    """📍 차트 가격 알림 목록 + 📱 텔레그램 연결 (예전 '알림 센터' 메뉴 대신)."""
+    from .. import level_alerts as LA
+    from .alerts_center import _setup
+    st.markdown("### 🔔 알림")
+    rules = LA.load()
+    st.markdown("#### 📍 차트 가격 알림")
+    if not rules:
+        st.caption("차트 위쪽 🔔 알림 버튼으로 가격선이나 구간을 찍어 두면, 가격이 그곳을 지날 때마다 알려 드려요.")
+    for r in rules:
+        c1, c2 = st.columns([5, 1], vertical_alignment="center")
+        c1.markdown(f"**{r.get('name') or r['tickers'][0]}** <span class='small'>{r['tickers'][0]}</span> · {LA.describe(r)} 지날 때마다"
+                    f" <span class='small'>({r.get('created', '')})</span>", unsafe_allow_html=True)
+        if c2.button("🗑", key=f"lvl_del_{r['id']}", help="이 알림 지우기"):
+            LA.delete(r["id"])
+            for k in [k for k in st.session_state if str(k).startswith("_lvl_snap_")]:
+                del st.session_state[k]
+            st.rerun()
+    st.caption("앱이 열려 있으면 1분마다 확인해 화면 · 소리 · 휴대폰 알림으로, 앱을 닫아도 텔레그램을 연결해 두면 서버가 확인해 보내 드려요.")
+    _setup(False)
