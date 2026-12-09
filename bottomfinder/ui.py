@@ -244,6 +244,61 @@ def device_uid(current: str | None, force: str | None = None, key: str = "bf_uid
     return v if v and len(v) <= 64 and v.replace("-", "").isalnum() else None
 
 
+# 1-2b. 기기 사이 설정 맞추기 — 차트 설정처럼 브라우저(localStorage)에만 있던 값을 서버(내 설정)에도 저장해
+#       '기기 연결'로 같은 사용자가 된 다른 기기에서도 똑같이 쓰게 한다.
+#       이 기기에서 바뀌면 → 서버로 보냄 · 서버 값이 다르고 이 기기에서 안 바뀌었으면 → 서버 값으로 바꿈.
+_SYNC_JS = r"""
+export default function (component) {
+  const { data, setTriggerValue } = component;
+  const srvAll = data.server || {};
+  const keys = data.keys || [];
+  const snapK = k => 'bf_sync_snap:' + k;
+  function check() {
+    for (const k of keys) {
+      const local = localStorage.getItem(k), snap = localStorage.getItem(snapK(k)), srv = srvAll[k] || null;
+      if (snap === null && srv) {                       // 이 기기에서 처음 맞추기 → 서버(다른 기기) 값을 따른다
+        localStorage.setItem(k, srv); localStorage.setItem(snapK(k), srv); continue;
+      }
+      if (local !== null && local !== snap) {            // 이 기기에서 바뀜 → 서버로
+        localStorage.setItem(snapK(k), local);
+        if (local !== srv) { setTriggerValue('push', JSON.stringify({k: k, v: local, ts: Date.now()})); return; }
+        continue;
+      }
+      if (srv && srv !== local) { localStorage.setItem(k, srv); localStorage.setItem(snapK(k), srv); }   // 다른 기기에서 바뀜 → 받기
+    }
+  }
+  window.__bfSyncCheck = () => { try { check(); } catch (e) {} };
+  window.__bfSyncCheck();
+  if (!window.__bfSyncL) {                               // 차트(같은 사이트의 다른 창)에서 값이 바뀌면 바로 알 수 있다
+    window.__bfSyncL = true;
+    let t = null;
+    window.addEventListener('storage', e => {
+      if (!e.key || e.key.startsWith('bf_sync_snap:')) return;
+      clearTimeout(t); t = setTimeout(() => window.__bfSyncCheck && window.__bfSyncCheck(), 1500);
+    });
+  }
+}
+"""
+_sync = st.components.v2.component("bf_lsync", js=_SYNC_JS)
+SYNC_KEYS = ("ls_chart_prefs",)
+
+
+def sync_settings(server: dict, key: str = "bf_lsync") -> dict | None:
+    """브라우저 설정 ↔ 서버 설정. 이 기기에서 바뀐 값이 있으면 {"k","v"} 를 돌려준다 (호출한 쪽이 서버에 저장)."""
+    import json as _json
+    with _hidden(key):
+        res = _sync(key=key, data={"keys": list(SYNC_KEYS), "server": {k: server.get(k) for k in SYNC_KEYS if server.get(k)}},
+                    on_push_change=lambda: None)
+    v = getattr(res, "push", None)
+    if not v:
+        return None
+    try:
+        d = _json.loads(v)
+        return d if d.get("k") in SYNC_KEYS and isinstance(d.get("v"), str) and len(d["v"]) < 20000 else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 # 1-3. 브라우저 번역 — 서버가 번역하지 못한 영어 뉴스(.bf-tr)를 사용자 브라우저에서 번역해 바꿔 끼운다.
 #      (클라우드 서버에서는 번역 서비스가 느리거나 막히는 일이 많다) 번역 결과는 기기에 저장해 다시 요청하지 않는다.
 _TR_JS = r"""

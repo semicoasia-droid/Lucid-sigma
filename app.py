@@ -1896,6 +1896,39 @@ APP_JS = """<script>
       else if (e.key === '?') alert('단축키\\n\\n/  검색창으로 이동\\nW  지금 종목 관심종목 등록/해제\\n1~9  메뉴 이동\\n?  이 도움말');
     });
   }
+  // 'Connection error' 창 대신 — 서버와 잠깐 끊기면(사이트 재시작·휴대폰 화면 꺼짐·네트워크 흔들림) 작은 안내만 보여 주고,
+  // 서버가 돌아오면 저절로 다시 불러온다. Streamlit 이 스스로 다시 연결하면 그대로 둔다.
+  if (!window.__bfConn) {
+    window.__bfConn = true;
+    const health = new URL('_stcore/health', location.href).toString();
+    let pill = null, poll = null, since = 0;
+    const errBox = () => [...document.querySelectorAll('[role="dialog"]')].find(d => /Connection error|Is Streamlit still running/i.test(d.innerText || ''));
+    const hideBox = d => { const root = d.closest('[data-baseweb="modal"]') || d.parentElement || d; root.style.setProperty('display', 'none', 'important'); };
+    const showPill = () => {
+      if (pill) return;
+      pill = document.createElement('div');
+      pill.textContent = '🔄 서버와 다시 연결하는 중…';
+      pill.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:1000002;background:#1E2A4A;color:#fff;'
+        + 'border:1px solid #2962FF;border-radius:999px;padding:6px 14px;font:600 13px sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.4)';
+      document.body.appendChild(pill);
+    };
+    const stop = () => { clearInterval(poll); poll = null; if (pill) { pill.remove(); pill = null; } };
+    const watch = () => {
+      if (poll) return;
+      since = Date.now();
+      poll = setInterval(async () => {
+        const d = errBox();
+        if (!d) { stop(); return; }                       // Streamlit 이 스스로 다시 연결함
+        hideBox(d); showPill();
+        try {
+          const r = await fetch(health, {cache: 'no-store'});
+          if (r.ok && Date.now() - since > 2500) location.reload();   // 서버가 돌아옴 → 다시 불러오기
+        } catch (e) {}
+      }, 2000);
+    };
+    new MutationObserver(() => { const d = errBox(); if (d) { hideBox(d); showPill(); watch(); } })
+      .observe(document.body, {childList: true, subtree: true});
+  }
 })();
 </script>"""
 
@@ -1918,6 +1951,13 @@ def mobile_nav():
 
 
 auth_gate()
+try:   # 차트 설정 등 브라우저에만 있던 설정을 서버(내 설정)와 맞춘다 → '기기 연결'한 기기끼리 같은 차트 설정
+    _ls = US.setting("ls_sync", {}) or {}
+    _push = UI.sync_settings(_ls if isinstance(_ls, dict) else {})
+    if _push and _ls.get(_push["k"]) != _push["v"]:
+        US.set_setting("ls_sync", {**(_ls if isinstance(_ls, dict) else {}), _push["k"]: _push["v"]})
+except Exception:  # noqa: BLE001
+    pass
 _star_hit = UI.star_channel()   # 어느 화면의 ☆ 이든 — 화면 계산을 기다리지 않고 바로 저장
 if _star_hit and st.session_state.get("_star_last") != _star_hit.get("ts"):
     st.session_state["_star_last"] = _star_hit.get("ts")
