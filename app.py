@@ -1827,23 +1827,18 @@ MOBILE_CSS = """<style>
   [data-testid="stHorizontalBlock"] {gap: .9rem !important;}
   .big-score {line-height: 1.1; margin-bottom: 2px;} [data-testid="stColumn"] .small {line-height: 1.45;}
   .st-key-mnav {display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 999990;
-      background: linear-gradient(180deg, rgba(12,26,58,.97), rgba(8,18,42,.99)); backdrop-filter: blur(10px);
-      border-top: 1px solid rgba(91,140,255,.18); box-shadow: 0 -6px 24px rgba(0,0,0,.35); padding: 5px 4px calc(4px + env(safe-area-inset-bottom)) 4px;}
+      background: rgba(11,14,22,.97); backdrop-filter: blur(10px); border-top: 1px solid rgba(255,255,255,.06);
+      padding: 2px 6px calc(2px + env(safe-area-inset-bottom)) 6px;}
   .st-key-mnav [data-testid="stElementContainer"], .st-key-mnav [data-testid="stButtonGroup"], .st-key-mnav [data-testid="stButtonGroup"] > div {width: 100% !important; max-width: none !important;}
-  .st-key-mnav [data-testid="stButtonGroup"] [role="radiogroup"] {display: flex; flex-wrap: nowrap; justify-content: space-around; gap: 0; width: 100%;}
-  .st-key-mnav button {flex: 1 1 0 !important; min-width: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important;
-      display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 0 5px !important; min-height: 0 !important; height: auto !important; border-radius: 10px !important;}
-  .st-key-mnav button::before {content: ""; flex: none; width: 24px; height: 24px; background: #8C9AB8; -webkit-mask: var(--ic) center/contain no-repeat; mask: var(--ic) center/contain no-repeat; transition: background .15s, transform .15s;}
-  .st-key-mnav button:active::before {transform: scale(.9);}
-  .st-key-mnav button p {font-size: 12.5px !important; font-weight: 500 !important; color: #8C9AB8 !important; letter-spacing: -0.02em; white-space: nowrap; margin: 0 !important;}
-  .st-key-mnav button[aria-checked="true"]::before {background: #FFFFFF; filter: drop-shadow(0 0 6px rgba(91,140,255,.55));}
-  .st-key-mnav button[aria-checked="true"] p {color: #FFFFFF !important; font-weight: 800 !important;}
-  .st-key-mnav [role="radiogroup"] > button:nth-of-type(1) {--ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M3.5 10.5L12 4l8.5 6.5V20a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z'/></svg>");}
-  .st-key-mnav [role="radiogroup"] > button:nth-of-type(2) {--ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><rect x='3.5' y='3.5' width='17' height='17' rx='3'/><path d='M8 16.5v-4M12 16.5v-9M16 16.5v-6'/></svg>");}
-  .st-key-mnav [role="radiogroup"] > button:nth-of-type(3) {--ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M7.5 3v3.5M7.5 17v4M16.5 4.5v3M16.5 17v3'/><rect x='5.5' y='6.5' width='4' height='10.5' rx='1'/><rect x='14.5' y='7.5' width='4' height='9.5' rx='1'/></svg>");}
-  .st-key-mnav [role="radiogroup"] > button:nth-of-type(4) {--ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M13.5 2.5L4.5 14h7l-1 7.5 9-11.5h-7z'/></svg>");}
-  .st-key-mnav [role="radiogroup"] > button:nth-of-type(5) {--ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3h8.5L19 7.5V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z'/><path d='M14 3v5h5M8.5 12.5h7M8.5 16.5h7'/></svg>");}
-  .st-key-mnav [role="radiogroup"] > button:nth-of-type(6) {--ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><rect x='3.5' y='3.5' width='7' height='7' rx='1.6'/><rect x='13.5' y='3.5' width='7' height='7' rx='1.6'/><rect x='3.5' y='13.5' width='7' height='7' rx='1.6'/><path d='M17 13.5v7M13.5 17h7'/></svg>");}
+  .st-key-mnav [data-testid="stButtonGroup"] [role="radiogroup"] {display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 2px; width: 100%;
+      scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity;}
+  .st-key-mnav [role="radiogroup"]::-webkit-scrollbar {display: none;}
+  .st-key-mnav button {flex: none !important; background: transparent !important; border: 0 !important; box-shadow: none !important;
+      padding: 12px 13px 11px !important; min-height: 0 !important; height: auto !important; border-radius: 0 !important; scroll-snap-align: start;}
+  .st-key-mnav button p {font-family: Pretendard, "Pretendard Variable", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif !important;
+      font-size: 15px !important; font-weight: 500 !important; color: #7D8496 !important; letter-spacing: -0.025em; white-space: nowrap; margin: 0 !important;
+      -webkit-font-smoothing: antialiased;}
+  .st-key-mnav button[aria-checked="true"] p {color: #FFFFFF !important; font-weight: 700 !important;}
 }
 </style>"""
 
@@ -2046,7 +2041,7 @@ APP_JS = """<script>
 
 NAV_SHORT = {"🏠 홈": "홈", "종목 분석": "분석", "📉 차트": "차트", "⚡ 단타": "단타", "📡 실시간 뉴스": "뉴스", "⭐ 관심종목": "관심종목", "🏆 시가총액": "시가총액", "🚀 모멘텀": "모멘텀", "⚙️ 설정": "설정"}
 CHART_NAV = ["🏠 홈", "종목 분석", "📉 차트", "⚡ 단타", "📡 실시간 뉴스", "⭐ 관심종목", "🏆 시가총액", "🚀 모멘텀", "⚙️ 설정"]
-MOBILE_NAV = ["🏠 홈", "종목 분석", "📉 차트", "⚡ 단타", "📡 실시간 뉴스", "더보기"]   # 휴대폰 아래 메뉴 (더보기 = 전체 메뉴 열기)
+MOBILE_NAV = CHART_NAV   # 휴대폰 아래 메뉴 (옆으로 밀어서 넘김)
 
 
 def mobile_nav():
