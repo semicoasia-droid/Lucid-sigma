@@ -96,7 +96,7 @@ FULL_CSS = r"""
  #bar0 .sp1{flex:1 1 auto;min-width:6px}
  .wrap.full #bar0{order:1} .wrap.full #bar2{order:2} .wrap.full #body{order:3}
  .wrap.full #bar1{order:4;border-top:1px solid #1E2230;border-bottom:0} .wrap.full #barB{order:5}
- #barB .nav{color:#B2B5BE} #barB .nav.cur{background:#1E2A4A;color:#fff;border-color:#2962FF}
+ #barB .nav{color:#8E94A6;font-weight:500;font-size:14px!important;background:transparent!important;border-color:transparent!important;padding:6px 10px!important} #barB .nav.cur{color:#fff;font-weight:800}
  #bar0 .tk{font-size:12.5px;font-weight:800;color:#fff;white-space:nowrap;padding:0 4px}
  .modal{position:absolute;inset:0;z-index:40;display:none;background:rgba(0,0,0,.55);align-items:center;justify-content:center}
  .modal.show{display:flex}
@@ -936,9 +936,9 @@ function goPage(lbl) {   // 앱 메뉴로 이동 (사이드바 메뉴를 대신 
     if (opt) { (opt.querySelector('input') || opt).click(); return; }
     const b = [...pd.querySelectorAll('button')].find(x => x.innerText.replace(/\s/g, '').endsWith(lbl)); if (b) b.click();
   } catch (e) { say2('메뉴로 이동하지 못했어요'); } }
-[['🏠', '홈', '홈'], ['📈', '분석', '종목분석'], ['📉', '차트', '차트'], ['⚡', '단타', '단타']].forEach(([ic, t, k]) => {
+[['', '홈', '홈'], ['', '분석', '종목분석'], ['', '차트', '차트'], ['', '단타', '단타']].forEach(([ic, t, k]) => {
   const cur = D.page ? k === '차트' : k === '종목분석';
-  mkBtn(barB, `${ic} ${t}`, {}, false, () => { if (cur) { if (!D.page) setFull(false); return; } goPage(k); }, 'nav' + (cur ? ' cur' : '')); });
+  mkBtn(barB, t, {}, false, () => { if (cur) { if (!D.page) setFull(false); return; } goPage(k); }, 'nav' + (cur ? ' cur' : '')); });
 
 const tb = (ic, txt, title, fn) => { const b = mkBtn(bar0, '', {}, false, fn, 'tb'); b.innerHTML = svg(ic, 18) + (txt ? `<span>${txt}</span>` : ''); b.title = title; return b; };
 tb('fx', '지표', '지표 추가 ( / )', () => openDlg());
