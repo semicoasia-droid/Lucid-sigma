@@ -310,12 +310,40 @@ TF_DEFAULT_DAYS = {"1분": 1, "3분": 1, "5분": 5, "15분": 5, "30분": 31, "1�
                    "일": 366, "주": 1827, "월": 0}
 
 
+def _tv_full(a: S.Analysis, key: str, tfsel: str):
+    """⛶ 전체보기 — TradingView 공식 무료 차트 (드로잉 · 지표 · 전략). 미국 주식·코인은 바로, 한국 주식은 TradingView 사이트로."""
+    from bottomfinder import tvwidget as TVW
+    if not TVW.widget_ok(a.ticker):
+        st.info("TradingView 는 무료 차트 위젯에 **한국 거래소(코스피·코스닥) 시세를 제공하지 않아요.** "
+                "한국 주식은 TradingView 사이트에서 같은 기능(드로잉·지표·전략)으로 볼 수 있어요. "
+                "사이트에서는 TradingView 무료 계정의 규칙(지표 개수 등)이 적용돼요.")
+        st.link_button("📈 TradingView 사이트에서 이 종목 열기", TVW.site_url(a.ticker), type="primary")
+        return
+    names = [n for n, _ in TVW.STUDIES]
+    saved = [n for n in (US.setting("tv_studies", []) or []) if n in names]
+    pick = st.multiselect("항상 켤 지표 (저장돼요 · 전체보기를 열 때마다 자동으로 켜짐)", names, default=saved, key=f"tvst_{key}_{a.ticker}",
+                          placeholder="예: 볼린저 밴드, RSI, MACD")
+    if pick != saved:
+        US.set_setting("tv_studies", pick)
+    ids = [i for n, i in TVW.STUDIES if n in pick]
+    components.html(TVW.html(a.ticker, tfsel, ids, height=820), height=826)
+    st.caption("TradingView 공식 무료 차트예요 · 왼쪽 도구 = 드로잉 · 위쪽 'fx 지표' = 지표·전략 검색(즐겨찾기 · 기술적 지표 · 펀더멘털 · 에디터 픽 · 인기 · 트렌드) · "
+               "차트 안에서 직접 추가한 지표·그림은 창을 닫으면 사라져요 — 계속 쓰는 지표는 위 '항상 켤 지표'에 넣어 두세요.")
+
+
 def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720):
     tfs = list(CD.TIMEFRAMES)
-    tfsel = st.segmented_control("봉", tfs, default=US.setting("chart_tf", "일") if US.setting("chart_tf", "일") in tfs else "일",
-                                 key=f"tf_{key}_{a.ticker}", label_visibility="collapsed") or "일"
+    c_tf, c_full = st.columns([5, 1], vertical_alignment="center")
+    with c_tf:
+        tfsel = st.segmented_control("봉", tfs, default=US.setting("chart_tf", "일") if US.setting("chart_tf", "일") in tfs else "일",
+                                     key=f"tf_{key}_{a.ticker}", label_visibility="collapsed") or "일"
+    with c_full:
+        full = st.toggle("⛶ 전체보기", key=f"tvfull_{key}", help="TradingView 차트로 크게 보기 — 드로잉 도구 · 지표 · 전략")
     if tfsel != US.setting("chart_tf", "일"):
         US.set_setting("chart_tf", tfsel)
+    if full:
+        _tv_full(a, key, tfsel)
+        return
     cur = {"kr": "KRW", "jp": "JPY", "cn": "CNY", "hk": "HKD"}.get(a.market, "USD")
     intraday = tfsel in CD.INTRADAY
     if tfsel == "일":
@@ -677,13 +705,16 @@ def render_plan(a: S.Analysis):
         st.markdown(f"#### 🛑 손절가: **{fmt(p['stop'])}** ({p['stop_pct']:+.1f}%)")
         st.caption("가장 낮은 매수 가격대 − ATR×1.5. 종가 기준 이탈 시 전량 정리.")
     with c2:
-        st.markdown("#### 🎯 분할 매도 목표가")
-        if p["targets"]:
+        st.markdown("#### 🟠 분할 매도 가격대")
+        if p.get("exits"):
+            st.dataframe(pd.DataFrame(p["exits"]).round(2), hide_index=True, width="stretch")
+        elif p["targets"]:
             st.dataframe(pd.DataFrame(p["targets"]).round(2), hide_index=True, width="stretch")
         else:
             st.write("현재가 위 의미 있는 저항 없음 (신고가 영역) → 추적 손절로 대응")
         st.markdown("**매도 원칙**: TOP 신호 시 보유분 50% 매도 · 수익 20% 이상부터 최고 종가 − ATR×3.5 추적 손절")
-    st.info("매수 가격대 = 매물대(가격대별 거래량) 지지 · 볼린저 하단 · 52주 저가 · 적정가(PER 밴드) · 200주선 중 현재가 아래 4% 이상 간격의 3개")
+    st.info("매수 가격대 = 매물대(가격대별 거래량) 지지 · 볼린저 하단 · 52주 저가 · 적정가(PER 밴드) · 200주선 중 현재가 아래 4% 이상 간격의 3개 · "
+            "매도 가격대 = 매물대 저항 · 52주 고가 · 적정가(PER 밴드) 중 현재가 위 4% 이상 간격의 3개 (부족하면 변동폭(ATR) 배수로 채움)")
     with st.expander("🧮 얼마나 살까? — 손절가 기준 매수 수량 계산"):
         try:
             from bottomfinder import signals as SG
@@ -1741,13 +1772,17 @@ APP_JS = """<script>
     const bar = document.createElement('div');
     bar.id = 'bf-bar';
     document.body.appendChild(bar);
-    let on = false, seen = false, t0 = 0, nav = false, timer = null;
+    let on = false, seen = false, t0 = 0, nav = false, timer = null, shown = false, showT = null;
+    const SHOW_AFTER = 700;   // 이보다 빨리 끝나는 화면 갱신은 막대를 보여 주지 않는다 (금방 끝나는 클릭마다 깜빡이지 않게)
     const running = () => !!document.querySelector('[data-testid="stStatusWidgetRunningIcon"]');
     const done = () => {
       if (!on) return;
-      on = false; clearInterval(timer);
-      bar.style.transition = 'width .2s ease, opacity .35s ease .2s';
-      bar.style.width = '100%'; bar.style.opacity = '0';
+      on = false; clearInterval(timer); clearTimeout(showT);
+      if (shown) {
+        bar.style.transition = 'width .2s ease, opacity .35s ease .2s';
+        bar.style.width = '100%'; bar.style.opacity = '0';
+      }
+      shown = false;
       if (nav) {
         nav = false;
         const m = document.querySelector('[data-testid="stMain"]');
@@ -1759,10 +1794,15 @@ APP_JS = """<script>
     const start = (isNav) => {
       nav = nav || isNav; t0 = Date.now(); seen = false;
       if (!on) {
-        on = true;
-        bar.style.transition = 'none'; bar.style.width = '0'; bar.style.opacity = '1';
-        void bar.offsetWidth;
-        bar.style.transition = 'width 6s cubic-bezier(.08,.8,.25,1)'; bar.style.width = '88%';
+        on = true; shown = false;
+        clearTimeout(showT);
+        showT = setTimeout(() => {               // 오래 걸릴 때만 막대를 보여 준다
+          if (!on) return;
+          shown = true;
+          bar.style.transition = 'none'; bar.style.width = '12%'; bar.style.opacity = '1';
+          void bar.offsetWidth;
+          bar.style.transition = 'width 6s cubic-bezier(.08,.8,.25,1)'; bar.style.width = '88%';
+        }, SHOW_AFTER);
       }
       clearInterval(timer);
       timer = setInterval(() => {

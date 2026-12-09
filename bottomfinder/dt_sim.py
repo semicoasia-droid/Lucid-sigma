@@ -50,13 +50,28 @@ def tickers(market: str) -> list[tuple[str, str, int]]:
     names = data.get("names") or {}
     cnt: dict[str, int] = {}
     for t in data.get("trades", []):
-        if t["m"] == market:
+        if market == "all" or t["m"] == market:
             cnt[t["t"]] = cnt.get(t["t"], 0) + 1
     return sorted(((k, names.get(k, k), v) for k, v in cnt.items()), key=lambda x: -x[2])
 
 
+_TZ = {"kr": "Asia/Seoul", "us": "America/New_York", "crypto": "UTC"}
+
+
+def to_kst(ts: str, market: str) -> str:
+    """시장 현지 시각(한국=KST · 미국=뉴욕 · 코인=UTC) → 한국 시간 'YYYY-MM-DD HH:MM'."""
+    if market == "kr":
+        return ts[:16]
+    import pandas as pd
+    try:
+        return str(pd.Timestamp(ts).tz_localize(_TZ[market]).tz_convert("Asia/Seoul").tz_localize(None))[:16]
+    except Exception:  # noqa: BLE001
+        return ts[:16]
+
+
 def date_range(market: str) -> tuple[str, str] | None:
-    ts = [t["buy_ts"][:10] for t in load().get("trades", []) if t["m"] == market]
+    ts = [(to_kst(t["buy_ts"], t["m"]) if market == "all" else t["buy_ts"])[:10]
+          for t in load().get("trades", []) if market == "all" or t["m"] == market]
     return (min(ts), max(ts)) if ts else None
 
 
@@ -68,21 +83,25 @@ def run(market: str, capital: float, d0: str | None = None, d1: str | None = Non
     fx = data.get("fx") or {}
     fx_days = sorted(fx)
     names = data.get("names") or {}
-    cost = DT.COST_PCT.get(market, 0.1) / 100
-    rows = [t for t in data.get("trades", []) if t["m"] == market and (not ticker or t["t"] == ticker)
-            and (not d0 or t["buy_ts"][:10] >= d0) and (not d1 or t["buy_ts"][:10] <= d1)]
-    rows.sort(key=lambda t: t["buy_ts"])
+    allm = market == "all"
+    rows = [dict(t) for t in data.get("trades", []) if (allm or t["m"] == market) and (not ticker or t["t"] == ticker)]
+    for t in rows:                                       # 시장마다 시각 기준이 달라 '전체'는 한국 시간으로 맞춘다
+        t["kb"], t["ks"] = to_kst(t["buy_ts"], t["m"]), to_kst(t["sell_ts"], t["m"])
+        t["day"] = t["kb"][:10] if allm else t["buy_ts"][:10]
+    rows = [t for t in rows if (not d0 or t["day"] >= d0) and (not d1 or t["day"] <= d1)]
+    rows.sort(key=lambda t: t["kb"])
     done, excluded, skipped = [], [], []
     busy_until = ""
     for t in rows:
-        day = t["buy_ts"][:10]
-        rate = 1.0 if market == "kr" else _fx_at(fx_days, fx, day)
+        mk = t["m"]
+        cost = DT.COST_PCT.get(mk, 0.1) / 100
+        rate = 1.0 if mk == "kr" else _fx_at(fx_days, fx, t["buy_ts"][:10])
         px_krw = t["buy"] * rate
         base = {**t, "name": names.get(t["t"], t["t"]), "rate": rate, "px_krw": px_krw}
-        if t["buy_ts"] < busy_until:
+        if t["kb"] < busy_until:
             skipped.append(base)
             continue
-        if market == "crypto":
+        if mk == "crypto":
             spend = capital / (1 + cost)
             if spend < MIN_COIN_ORDER:
                 excluded.append(base)
@@ -98,11 +117,11 @@ def run(market: str, capital: float, d0: str | None = None, d1: str | None = Non
         pnl = qty * (t["sell"] - t["buy"]) * rate - fee
         done.append({**base, "qty": qty, "invested": invested, "fee": fee, "pnl": pnl,
                      "pct": pnl / capital * 100, "pct_trade": pnl / invested * 100 if invested else 0.0})
-        busy_until = t["sell_ts"]
+        busy_until = t["ks"]
     # 날짜별
     by_day: dict[str, dict] = {}
     for x in done:
-        d = by_day.setdefault(x["buy_ts"][:10], {"date": x["buy_ts"][:10], "n": 0, "pnl": 0.0, "win": 0})
+        d = by_day.setdefault(x["day"], {"date": x["day"], "n": 0, "pnl": 0.0, "win": 0})
         d["n"] += 1
         d["pnl"] += x["pnl"]
         d["win"] += x["pnl"] > 0
@@ -131,8 +150,8 @@ def run(market: str, capital: float, d0: str | None = None, d1: str | None = Non
     summary = {"capital": capital, "n": n, "win": wins / n if n else None, "total": total, "ret_pct": total / capital * 100 if capital else 0,
                "fees": sum(x["fee"] for x in done), "excluded": len(excluded), "skipped": len(skipped), "mdd": mdd,
                "best": max(done, key=lambda x: x["pnl"]) if done else None, "worst": min(done, key=lambda x: x["pnl"]) if done else None,
-               "days": len(daily), "from": d0 or (rows[0]["buy_ts"][:10] if rows else None),
-               "to": d1 or (rows[-1]["buy_ts"][:10] if rows else None),
+               "days": len(daily), "from": d0 or (rows[0]["day"] if rows else None),
+               "to": d1 or (rows[-1]["day"] if rows else None),
                "avg_win": (sum(x["pnl"] for x in done if x["pnl"] > 0) / wins) if wins else None,
                "avg_loss": (sum(x["pnl"] for x in done if x["pnl"] <= 0) / (n - wins)) if n - wins else None}
     return {"trades": done, "excluded": excluded, "skipped": skipped, "summary": summary, "daily": daily, "by_ticker": by_ticker}

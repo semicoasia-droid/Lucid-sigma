@@ -302,6 +302,26 @@ def trade_plan(px: pd.DataFrame, price: float, bottom_total: float | None, top_t
             g["평단 대비%"] = (g["가격"] / avg_entry - 1) * 100
             g["손익비(R)"] = (g["가격"] - avg_entry) / risk if risk > 0 else None
 
+    # 1~3차 매도 — 매수와 같은 방식: 현재가보다 2% 이상 위의 저항 가격대 중 서로 4% 이상 떨어진 3개 (부족하면 ATR 배수로 채움)
+    scands = {f"매물대 저항 {i}": v for i, v in enumerate(resist or [], 1)}
+    scands.update({"52주 고가": high52, "적정가(중앙 PER)": (fair or {}).get("fair"), "적정가(낙관 PER)": (fair or {}).get("fair_bull")})
+    above = sorted([(k, float(v)) for k, v in scands.items() if v and np.isfinite(v) and v > price * 1.02], key=lambda x: x[1])
+    exits = []
+    for k, v in above:
+        if all(abs(v / e[1] - 1) > 0.04 for e in exits):
+            exits.append((k, v))
+        if len(exits) == 3:
+            break
+    m = 2
+    while len(exits) < 3 and a and m <= 12:
+        v = price + m * a
+        if v > price * 1.02 and all(abs(v / e[1] - 1) > 0.04 for e in exits) and (not exits or v > exits[-1][1]):
+            exits.append((f"변동폭(ATR) {m}배 위", v))
+        m += 2
+    if market == "kr":
+        exits = [(k, _kr_round(v)) for k, v in exits]
+    exit_rows = [{"차수": f"{i + 1}차", "근거": k, "가격": v, "현재가 대비%": (v / price - 1) * 100} for i, (k, v) in enumerate(exits)]
+
     b, t = bottom_total or 0, top_total or 0
     if b >= 70 and t < 40:
         action, color = "🟢 적극 분할 매수 구간", "#00C853"
@@ -315,4 +335,4 @@ def trade_plan(px: pd.DataFrame, price: float, bottom_total: float | None, top_t
         action, color = "⚪ 관망 (보유 유지)", "#90A4AE"
     return {"action": action, "color": color, "atr": a,
             "entries": [{"차수": f"{i + 1}차", "근거": k, "가격": v, "현재가 대비%": (v / price - 1) * 100} for i, (k, v) in enumerate(entries)],
-            "stop": stop, "stop_pct": (stop / price - 1) * 100, "targets": tg, "supports": supports, "resistances": resist}
+            "stop": stop, "stop_pct": (stop / price - 1) * 100, "targets": tg, "exits": exit_rows, "supports": supports, "resistances": resist}

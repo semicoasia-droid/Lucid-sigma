@@ -64,11 +64,14 @@ def build(px: pd.DataFrame, bf: pd.DataFrame, tf: pd.DataFrame, plan: dict | Non
     lines = []
     if plan:
         for e in plan.get("entries", []):
-            lines.append({"price": float(e["가격"]), "color": "#00C853", "title": f"{e['차수']} 매수", "style": 2})
+            lines.append({"price": float(e["가격"]), "color": "#00C853", "title": f"{e['차수']} 매수", "style": 2, "g": "buy"})
         if plan.get("stop"):
-            lines.append({"price": float(plan["stop"]), "color": "#FF1744", "title": "손절", "style": 0})
-        for t in plan.get("targets", []):
-            lines.append({"price": float(t["가격"]), "color": "#FF9100", "title": f"목표 {t['구분']}", "style": 2})
+            lines.append({"price": float(plan["stop"]), "color": "#FF1744", "title": "손절", "style": 0, "g": "buy"})
+        exits = plan.get("exits")
+        if exits is None:     # 예전 계획 (1~3차 매도 없음) → 목표가로
+            exits = [{"차수": f"{i + 1}차", "가격": t["가격"]} for i, t in enumerate(plan.get("targets", []))]
+        for e in exits:
+            lines.append({"price": float(e["가격"]), "color": "#FF9100", "title": f"{e['차수']} 매도", "style": 2, "g": "sell"})
     sr = []
     try:
         last = float(px["close"].iloc[-1])
@@ -136,6 +139,8 @@ const MOBILE = window.innerWidth < 640;
 const LS = {get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
             set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
 const PREF = Object.assign({ov: {ema50: true, ema200: true, plan: true, sig: true, ev: true, trend: true, sr: true}, panels: D.score ? ['score'] : []}, LS.get('ls_chart_prefs', {}));
+if (PREF.ov.buy === undefined) PREF.ov.buy = PREF.ov.plan !== false;     // 예전 '매매선' 설정을 매수·매도에 이어받기
+if (PREF.ov.sell === undefined) PREF.ov.sell = PREF.ov.plan !== false;
 const savePref = () => LS.set('ls_chart_prefs', PREF);
 const DKEY = 'bf_draw_' + D.key;
 let DRAW = LS.get(DKEY, []);
@@ -348,8 +353,10 @@ function volZones() {
 
 // 매매선 · 매물대
 let planLines = [];
-function setPlan(on) { planLines.forEach(p => candle.removePriceLine(p)); planLines = []; if (!on) return;
-  D.lines.forEach(l => planLines.push(candle.createPriceLine({price: l.price, color: l.color, lineWidth: 1, lineStyle: l.style, axisLabelVisible: true, title: l.title}))); }
+// 매매선: 매수(1~3차 매수 · 손절) / 매도(1~3차 매도) 따로 켜고 끈다
+function setPlan() { planLines.forEach(p => candle.removePriceLine(p)); planLines = [];
+  D.lines.forEach(l => { if (!(l.g === 'sell' ? PREF.ov.sell : PREF.ov.buy)) return;
+    planLines.push(candle.createPriceLine({price: l.price, color: l.color, lineWidth: 1, lineStyle: l.style, axisLabelVisible: true, title: l.title})); }); }
 function setSR(on) { overlay.zones = on ? volZones() : null; overlay.update(); }
 
 // 마커 (신호 + 이벤트)
@@ -534,24 +541,19 @@ sep(bar1); lbl(bar1, '지표');
 Object.entries(OV).forEach(([k, o]) => { if (o.only === 'intraday' && !D.intraday) return;
   mkBtn(bar1, o.lbl, {o: k}, PREF.ov[k], b => { b.classList.toggle('on'); PREF.ov[k] = b.classList.contains('on'); savePref(); setOv(k, PREF.ov[k]); }); });
 mkBtn(bar1, '매물대', {}, PREF.ov.sr, b => { b.classList.toggle('on'); PREF.ov.sr = b.classList.contains('on'); savePref(); setSR(PREF.ov.sr); });
-if (D.lines.length) mkBtn(bar1, '매매선', {}, PREF.ov.plan, b => { b.classList.toggle('on'); PREF.ov.plan = b.classList.contains('on'); savePref(); setPlan(PREF.ov.plan); });
+if (D.lines.some(l => l.g === 'buy')) mkBtn(bar1, '매수', {}, PREF.ov.buy, b => { b.classList.toggle('on'); PREF.ov.buy = b.classList.contains('on'); savePref(); setPlan(); });
+if (D.lines.some(l => l.g === 'sell')) mkBtn(bar1, '매도', {}, PREF.ov.sell, b => { b.classList.toggle('on'); PREF.ov.sell = b.classList.contains('on'); savePref(); setPlan(); });
 mkBtn(bar1, '신호', {}, PREF.ov.sig, b => { b.classList.toggle('on'); PREF.ov.sig = b.classList.contains('on'); savePref(); setMarkers(); });
 if (D.ev.length) mkBtn(bar1, '이벤트', {}, PREF.ov.ev, b => { b.classList.toggle('on'); PREF.ov.ev = b.classList.contains('on'); savePref(); setMarkers(); });
 mkBtn(bar1, '로그', {}, PREF.ov.log, b => { b.classList.toggle('on'); PREF.ov.log = b.classList.contains('on'); savePref(); if (!cmpSeries.length) setCmp(false); });
 // 아래 패널
 lbl(bar2, '패널');
 Object.entries(PANES).forEach(([k, p]) => { if (k === 'score' && !D.bot.length) return; mkBtn(bar2, p.lbl, {p: k}, false, () => togglePane(k, !panes[k])); });
-sep(bar2); lbl(bar2, '세로');
-mkBtn(bar2, '＋ 확대', {}, false, () => vzoom(0.8));
-mkBtn(bar2, '－ 축소', {}, false, () => vzoom(1.25));
-mkBtn(bar2, '▲', {}, false, () => vpan(0.12));
-mkBtn(bar2, '▼', {}, false, () => vpan(-0.12));
-mkBtn(bar2, '↕ 자동', {}, false, () => { VZ = 1; VOFF = 0; applyVZ(); }).id = 'bVZ';
 sep(bar2); mkBtn(bar2, '⤢ 맞춤', {}, false, () => { VZ = 1; VOFF = 0; applyVZ(); main.timeScale().fitContent(); });
 
 // ---------- 시작 ----------
 Object.keys(OV).forEach(k => { if (PREF.ov[k] && !(OV[k].only === 'intraday' && !D.intraday)) setOv(k, true); });
-setPlan(PREF.ov.plan); setSR(PREF.ov.sr); setMarkers(); setCmp(false); setHA(!!PREF.ov.ha);
+setPlan(); setSR(PREF.ov.sr); setMarkers(); setCmp(false); setHA(!!PREF.ov.ha);
 [...new Set(['score'].concat(PREF.panels || []))].forEach(k => { if (PANES[k] && !(k === 'score' && !D.bot.length)) addPane(k); });  // 바닥/고점 점수는 항상 기본 표시
 document.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', !!panes[b.dataset.p]));
 const dd = D.days || (D.intraday ? 5 : 366);

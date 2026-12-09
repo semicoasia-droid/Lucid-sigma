@@ -9,7 +9,8 @@ import streamlit as st
 
 from .. import dt_sim as S
 
-MK = {"kr": "🇰🇷 한국", "us": "🇺🇸 미국", "crypto": "₿ 코인"}
+MK = {"all": "🌐 전체", "kr": "🇰🇷 한국", "us": "🇺🇸 미국", "crypto": "₿ 코인"}
+FLAG = {"kr": "🇰🇷", "us": "🇺🇸", "crypto": "₿"}
 OUT_KO = {"T1": "목표가 매도", "STOP": "손절가 매도", "TIME": "마감 정리"}
 UP, DN, MUTED = "#00E676", "#FF5252", "#7C8296"
 
@@ -52,6 +53,10 @@ def man(v: float) -> str:
     return (" ".join(parts) or "0") + "원"
 
 
+def _mk_of(t: str) -> str:
+    return "crypto" if t.endswith("-USD") else "kr" if t.endswith((".KS", ".KQ")) else "us"
+
+
 def _col(v: float) -> str:
     return UP if v > 0 else DN if v < 0 else MUTED
 
@@ -64,6 +69,17 @@ def _qty(q: float, mk: str) -> str:
     if mk == "crypto":
         return f"{q:,.6f}".rstrip("0").rstrip(".") + "개"
     return f"{int(q):,}주"
+
+
+def _cap_value() -> int:
+    digits = "".join(ch for ch in str(st.session_state.get("sim_cap_txt", "")) if ch.isdigit())
+    v = int(digits) if digits else 10_000_000
+    return min(max(v, 10_000), 10_000_000_000)
+
+
+def _fmt_cap():
+    """입력한 숫자를 10,000,000 처럼 쉼표로 다시 보여 준다."""
+    st.session_state["sim_cap_txt"] = f"{_cap_value():,}"
 
 
 def render():
@@ -80,19 +96,22 @@ def render():
                 "· 목표가에 닿으면 목표가에, 손절가에 닿으면 손절가에 팔고, 둘 다 아니면 장 마감(코인 8시간)에 정리해요. "
                 "수수료·세금 포함 · 미국 주식·코인은 그 날 환율로 원화 계산.</div>", unsafe_allow_html=True)
 
-    mk = st.segmented_control("시장", list(MK), default="kr", format_func=lambda k: MK[k], key="sim_mk",
+    mk = st.segmented_control("시장", list(MK), default="all", format_func=lambda k: MK[k], key="sim_mk",
                               label_visibility="collapsed") or "kr"
     c1, c2 = st.columns([1, 1])
     with c1:
-        cap = st.number_input("투자금 (원)", min_value=10_000, max_value=10_000_000_000, value=10_000_000, step=1_000_000,
-                              key="sim_cap", help="매 거래에 쓰는 돈. 바꾸면 바로 다시 계산돼요.")
+        st.session_state.setdefault("sim_cap_txt", "10,000,000")
+        st.text_input("투자금 (원)", key="sim_cap_txt", on_change=_fmt_cap, help="매 거래에 쓰는 돈. 바꾸면 바로 다시 계산돼요.")
+        cap = _cap_value()
         st.caption(f"= {man(cap)}")
     with c2:
         tks = S.tickers(mk)
         opts = ["__all__"] + [t for t, _, _ in tks]
-        lab = {t: f"{n} ({c}회)" for t, n, c in tks}
+        lab = {t: (f"{FLAG.get(_mk_of(t), '')} " if mk == "all" else "") + f"{n} ({c}회)" for t, n, c in tks}
         tk = st.selectbox("종목", opts, key=f"sim_tk_{mk}",
                           format_func=lambda t: "전체 종목 (한 계좌로 차례대로)" if t == "__all__" else lab.get(t, t))
+    if mk == "all":
+        st.caption("🌐 전체 = 한국·미국·코인 ✅ 신호를 한 계좌로 한국 시간 순서대로 따라 해요. 시각은 모두 한국 시간이에요.")
     rng = S.date_range(mk)
     lo, hi = (dt.date.fromisoformat(rng[0]), dt.date.fromisoformat(rng[1])) if rng else (None, None)
     dsel = st.date_input("기간 (비워 두면 전체)", value=(), min_value=lo, max_value=hi, key=f"sim_dt_{mk}", format="YYYY-MM-DD")
@@ -110,7 +129,7 @@ def render():
         if s["excluded"]:
             msg += f" ({s['excluded']}건은 1주 가격이 투자금보다 비싸서 제외됐어요 — 투자금을 늘려 보세요.)"
         st.info(msg)
-        _excluded(res, mk)
+        _excluded(res, mk == "all")
         return
 
     tc = _col(s["total"])
@@ -142,9 +161,9 @@ def render():
     with t2:
         _by_ticker(res["by_ticker"])
     with t3:
-        _trades(res["trades"], mk)
+        _trades(res["trades"], mk == "all")
     with t4:
-        _excluded(res, mk)
+        _excluded(res, mk == "all")
 
 
 def _daily(days: list[dict]):
@@ -174,33 +193,38 @@ def _by_ticker(rows: list[dict]):
         if r["skipped"]:
             extra.append(f"건너뜀 {r['skipped']}")
         sub = (f"{r['n']}회 · 승률 {r['win'] / r['n'] * 100:.0f}%" if r["n"] else "체결 없음") + (" · " + " · ".join(extra) if extra else "")
-        body += (f"<div class='sr'><div class='l'><b>{html.escape(r['name'])}</b><span>{html.escape(r['ticker'])} · {sub}</span></div>"
+        body += (f"<div class='sr'><div class='l'><b>{FLAG.get(_mk_of(r['ticker']), '')} {html.escape(r['name'])}</b><span>{html.escape(r['ticker'])} · {sub}</span></div>"
                  f"<div class='r'><b style='color:{_col(r['pnl'])}'>{won(r['pnl']) if r['n'] else '-'}</b></div></div>")
     st.markdown(f"<div class='sl'>{body}</div>", unsafe_allow_html=True)
     st.caption("종목 하나만 따로 보고 싶으면 위의 '종목'에서 고르세요 — 그 종목만 따로 계산해요.")
 
 
-def _trades(rows: list[dict], mk: str):
+def _trades(rows: list[dict], allm: bool):
     body = ""
     for x in reversed(rows):
+        mk = x["m"]
         oc = OUT_KO.get(x["out"], x["out"])
         fx = "" if mk == "kr" else f" · 환율 {x['rate']:,.0f}"
-        body += (f"<div class='sr'><div class='l'><b>{html.escape(x['name'])}</b>"
-                 f"<span>{x['buy_ts']} 매수 → {x['sell_ts'][11:] if x['sell_ts'][:10] == x['buy_ts'][:10] else x['sell_ts']} {oc}</span>"
+        b, e = (x["kb"], x["ks"]) if allm else (x["buy_ts"], x["sell_ts"])
+        flag = f"{FLAG.get(mk, '')} " if allm else ""
+        body += (f"<div class='sr'><div class='l'><b>{flag}{html.escape(x['name'])}</b>"
+                 f"<span>{b} 매수 → {e[11:] if e[:10] == b[:10] else e} {oc}</span>"
                  f"<span>{_px(x['buy'], mk)} → {_px(x['sell'], mk)} · {_qty(x['qty'], mk)} ({man(x['invested'])}){fx}</span></div>"
                  f"<div class='r'><b style='color:{_col(x['pnl'])}'>{won(x['pnl'])}</b><span>{x['pct_trade']:+.2f}%</span></div></div>")
     st.markdown(f"<div class='sl'>{body}</div>", unsafe_allow_html=True)
-    st.caption("시각: 한국 주식은 한국 시간, 미국 주식은 뉴욕 시간입니다.")
+    st.caption("시각: 모두 한국 시간이에요." if allm else "시각: 한국 주식은 한국 시간, 미국 주식은 뉴욕 시간, 코인은 세계 표준시(UTC)예요.")
 
 
-def _excluded(res: dict, mk: str):
+def _excluded(res: dict, allm: bool):
     ex, sk = res["excluded"], res["skipped"]
     if not ex and not sk:
         st.caption("제외되거나 건너뛴 거래가 없어요.")
         return
+    exid = {id(x) for x in ex}
     body = ""
-    for x in sorted(ex + sk, key=lambda x: x["buy_ts"], reverse=True):
-        why = "1주 가격이 투자금보다 비싸서 못 삼" if x in ex else "다른 종목을 들고 있어서 건너뜀"
-        body += (f"<div class='sr'><div class='l'><b>{html.escape(x['name'])}</b><span>{x['buy_ts']} · {why}</span></div>"
+    for x in sorted(ex + sk, key=lambda x: x["kb"], reverse=True):
+        why = "1주 가격이 투자금보다 비싸서 못 삼" if id(x) in exid else "다른 종목을 들고 있어서 건너뜀"
+        flag = f"{FLAG.get(x['m'], '')} " if allm else ""
+        body += (f"<div class='sr'><div class='l'><b>{flag}{html.escape(x['name'])}</b><span>{x['kb'] if allm else x['buy_ts']} · {why}</span></div>"
                  f"<div class='r'><b style='color:{MUTED}'>{man(x['px_krw'])}</b><span>1주(1개) 가격</span></div></div>")
     st.markdown(f"<div class='sl'>{body}</div>", unsafe_allow_html=True)
