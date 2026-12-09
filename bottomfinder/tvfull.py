@@ -1,0 +1,629 @@
+"""⛶ 전체보기 — 차트를 화면 가득 키우고, 그때만 드로잉 도구 · 지표 추가 창을 보여 준다 (TradingView 를 띄우지 않음).
+
+- 드로잉: 추세선 · 레이 · 수평선 · 수평 레이 · 수직선 · 평행 채널 · 피보나치 · 사각형 · 롱/숏 포지션(손익비) · 가격·기간 재기 · 글자 · 붓
+  선택·이동·색·굵기·복제·삭제 · 되돌리기 · 자석 · 잠금 · 숨기기 · 도구 유지 (종목마다 저장, '기기 연결'하면 다른 기기와 같이 씀)
+- 지표: 검색 · 즐겨찾기 · 기술적 지표 · 이 앱 전용 · 추천 조합 · 많이 쓰는 지표 · 내 지표 세트 · 지금 켠 지표
+  같은 지표를 기간만 바꿔 여러 개, 기간·색·굵기 설정, 개수 제한 없음 (설정은 저장)
+"""
+
+FULL_CSS = r"""
+ .fullbtn{background:#2962FF!important;color:#fff!important;border-color:#2962FF!important}
+ #bar0{display:none;background:#0E1117}
+ .wrap.full{height:100vh;height:100dvh;border-radius:0;border:0}
+ .wrap.full #bar0{display:flex}
+ .wrap.full.inl{height:__H__px;border:1px solid #23283A;border-radius:12px}
+ .wrap.full .fullbtn{display:none}
+ #body{flex:1 1 auto;display:flex;min-height:0}
+ #col{flex:1 1 auto;display:flex;flex-direction:column;min-width:0}
+ #tools{display:none;flex:none;width:42px;flex-direction:column;align-items:center;gap:2px;padding:4px 0;border-right:1px solid #1E2230;overflow-y:auto;scrollbar-width:none}
+ #tools::-webkit-scrollbar{display:none}
+ .wrap.full #tools{display:flex}
+ #tools button{width:34px;height:32px;flex:none;background:transparent;border:1px solid transparent;color:#C8CCD8;border-radius:6px;cursor:pointer;font-size:15px;padding:0;font-family:inherit}
+ #tools button:hover{background:#1E2230}
+ #tools button.on{background:#1E2A4A;border-color:#2962FF;color:#fff}
+ #tools .tsep{width:24px;height:1px;background:#2A2E39;margin:3px 0;flex:none}
+ #lg2{margin-top:2px}
+ #lg2 .li{display:flex;align-items:center;gap:4px;white-space:nowrap}
+ #lg2 .li.off{opacity:.45}
+ #lg2 button{pointer-events:auto;background:rgba(30,34,48,.85);border:0;color:#9AA0B4;border-radius:4px;font-size:11px;cursor:pointer;padding:0 5px;line-height:17px}
+ #lg2 button:hover{color:#fff;background:#2A2E39}
+ .pane .x.g{right:88px}
+ #selbar{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);z-index:25;display:none;gap:3px;align-items:center;background:#1E2230;border:1px solid #363A45;border-radius:9px;padding:4px 6px;box-shadow:0 4px 16px rgba(0,0,0,.45)}
+ #selbar button{background:transparent;border:1px solid transparent;color:#D1D4DC;border-radius:5px;cursor:pointer;font-size:12px;font-weight:700;padding:2px 6px;font-family:inherit;white-space:nowrap}
+ #selbar button:hover{background:#2A2E39}
+ #selbar button.on{border-color:#2962FF}
+ #selbar .sw{width:16px;height:16px;padding:0;border-radius:50%;border:2px solid #131722}
+ #selbar .sw.on{border-color:#fff}
+ .modal{position:absolute;inset:0;z-index:40;display:none;background:rgba(0,0,0,.55);align-items:center;justify-content:center}
+ .modal.show{display:flex}
+ .box{background:#1A1E2A;border:1px solid #363A45;border-radius:12px;width:min(760px,96vw);height:min(560px,88vh);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+ .box.sm{width:min(380px,94vw);height:auto;max-height:88vh}
+ .bh{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #2A2E39}
+ .bh b{font-size:15px;color:#fff;white-space:nowrap}
+ .bh input{flex:1;min-width:0;background:#131722;border:1px solid #363A45;border-radius:8px;color:#fff;padding:7px 10px;font-size:14px;font-family:inherit}
+ .bh .cl{background:transparent;border:0;color:#9AA0B4;font-size:18px;cursor:pointer;padding:0 4px}
+ .bb{flex:1;display:flex;min-height:0}
+ .cats{width:170px;flex:none;border-right:1px solid #2A2E39;overflow-y:auto;padding:6px}
+ .cats button{display:block;width:100%;text-align:left;background:transparent;border:0;color:#B2B5BE;font-size:13px;font-weight:700;padding:8px 10px;border-radius:7px;cursor:pointer;font-family:inherit;white-space:nowrap}
+ .cats button.on,.cats button:hover{background:#2A2E39;color:#fff}
+ .items{flex:1;overflow-y:auto;padding:6px}
+ .it{display:flex;align-items:center;gap:8px;padding:8px 8px;border-radius:7px;cursor:pointer}
+ .it:hover{background:#232838}
+ .it .st{background:transparent;border:0;font-size:16px;cursor:pointer;color:#5D6378;padding:0 2px}
+ .it .st.on{color:#FFD54F}
+ .it .nm{font-size:13.5px;color:#E6E8EE;font-weight:700}
+ .it .ds{font-size:11.5px;color:#7C8294;margin-top:1px}
+ .it .ok{margin-left:auto;font-size:12px;color:#00E676;font-weight:800;white-space:nowrap}
+ .it .bt{margin-left:auto;display:flex;gap:4px}
+ .it .bt button,.btn{background:#2A2E39;border:0;color:#E6E8EE;border-radius:6px;font-size:12px;font-weight:700;padding:5px 9px;cursor:pointer;font-family:inherit;white-space:nowrap}
+ .btn.p{background:#2962FF}
+ .hint{font-size:12px;color:#7C8294;padding:8px 10px;line-height:1.5}
+ .frm{padding:12px;display:flex;flex-direction:column;gap:9px;overflow-y:auto}
+ .frm label{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:#C8CCD8}
+ .frm input[type=number],.frm input[type=text],.frm select{width:110px;background:#131722;border:1px solid #363A45;border-radius:6px;color:#fff;padding:5px 7px;font-size:13px;font-family:inherit}
+ .frm input[type=color]{width:44px;height:26px;border:0;background:transparent;padding:0;cursor:pointer}
+ .fb{display:flex;gap:6px;justify-content:flex-end;padding:10px 12px;border-top:1px solid #2A2E39}
+ .toast2{position:absolute;left:50%;top:96px;transform:translateX(-50%);background:#1E2A4A;color:#fff;border:1px solid #2962FF;font-size:12.5px;font-weight:700;padding:6px 14px;border-radius:8px;z-index:50;display:none;white-space:nowrap}
+ #tin{position:absolute;z-index:30;display:none;gap:4px;background:#1E2230;border:1px solid #363A45;border-radius:8px;padding:5px}
+ #tin input{background:#131722;border:1px solid #363A45;border-radius:6px;color:#fff;padding:5px 8px;font-size:13px;width:180px;font-family:inherit}
+ @media (max-width:640px){
+   .cats{width:auto;border-right:0;border-bottom:1px solid #2A2E39;display:flex;overflow-x:auto;overflow-y:hidden;padding:5px;scrollbar-width:none}
+   .cats button{width:auto;flex:none;padding:6px 9px;font-size:12px}
+   .bb{flex-direction:column}
+   .box{height:90vh}
+   #tools{width:38px} #tools button{width:32px;height:30px;font-size:14px}
+ }
+"""
+
+FULL_HTML = r"""
+<div class="modal" id="dlg"><div class="box">
+  <div class="bh"><b>ƒx 지표</b><input id="q" placeholder="지표 찾기 — 예: RSI, 볼린저, 이평, macd"><button class="cl" data-close="dlg">✕</button></div>
+  <div class="bb"><div class="cats" id="cats"></div><div class="items" id="items"></div></div>
+</div></div>
+<div class="modal" id="setm"><div class="box sm">
+  <div class="bh"><b id="setT">설정</b><span style="flex:1"></span><button class="cl" data-close="setm">✕</button></div>
+  <div class="frm" id="setF"></div>
+  <div class="fb"><button class="btn" id="setDef">기본값</button><button class="btn" id="setDel">🗑 삭제</button><button class="btn p" data-close="setm">확인</button></div>
+</div></div>
+<div class="toast2" id="toast2"></div>
+"""
+
+FULL_JS = r"""
+// ================= ⛶ 전체보기 — 드로잉 · 지표 (전체보기 때만 보임) =================
+let FULL = false;
+const SYM = D.key;
+const uid = () => Math.random().toString(36).slice(2, 9);
+const toast2 = document.getElementById('toast2'); let t2t = null;
+const say2 = m => { toast2.textContent = m; toast2.style.display = 'block'; clearTimeout(t2t); t2t = setTimeout(() => toast2.style.display = 'none', 1800); };
+PREF.ind = Array.isArray(PREF.ind) ? PREF.ind : [];
+PREF.fav = Array.isArray(PREF.fav) ? PREF.fav : ['rsi', 'macd', 'bb', 'ema'];
+PREF.sets = Array.isArray(PREF.sets) ? PREF.sets : [];
+
+// ---------- 그림 저장 (종목마다 · '기기 연결'하면 같이 씀) ----------
+const DRAWKEY = 'ls_chart_draw';
+const ALLDRAW = (() => { const a = LS.get(DRAWKEY, {}); return a && typeof a === 'object' && !Array.isArray(a) ? a : {}; })();
+(() => { const old = LS.get('bf_draw_' + SYM, null);      // 예전 수평선 그림 이어받기
+  if (Array.isArray(old) && old.length && !ALLDRAW[SYM]) ALLDRAW[SYM] = old.filter(d => d.type === 'h').map(d => ({id: uid(), type: 'hline', pts: [{t: D.t[N - 1], p: d.p}], c: '#FFD54F', w: 1})); })();
+const DRAWS = () => ALLDRAW[SYM] || (ALLDRAW[SYM] = []);
+const saveDraw = () => { if (!DRAWS().length) delete ALLDRAW[SYM]; LS.set(DRAWKEY, ALLDRAW); };
+let UNDO = [];
+const snapU = () => { UNDO.push(JSON.stringify(DRAWS())); if (UNDO.length > 60) UNDO.shift(); };
+function undo() { if (!UNDO.length) { say2('되돌릴 게 없어요'); return; } ALLDRAW[SYM] = JSON.parse(UNDO.pop()); SEL = null; saveDraw(); redraw(); }
+
+// ---------- 시각 ↔ 화면 위치 ----------
+function t2l(t) { if (t <= D.t[0]) return (t - D.t[0]) / STEP; if (t >= D.t[N - 1]) return N - 1 + (t - D.t[N - 1]) / STEP;
+  let lo = 0, hi = N - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (D.t[m] <= t) lo = m; else hi = m; } return lo + (t - D.t[lo]) / (D.t[hi] - D.t[lo]); }
+function l2t(l) { if (l <= 0) return D.t[0] + l * STEP; if (l >= N - 1) return D.t[N - 1] + (l - (N - 1)) * STEP;
+  const i = Math.floor(l); return D.t[i] + (l - i) * (D.t[i + 1] - D.t[i]); }
+function xa() { const ts = main.timeScale(), a = ts.logicalToCoordinate(0), b = ts.logicalToCoordinate(1); return a == null || b == null || a === b ? null : [a, b - a]; }
+const l2x = l => { const k = xa(); return k ? k[0] + l * k[1] : null; };
+const x2l = x => { const k = xa(); return k ? (x - k[0]) / k[1] : null; };
+const sp = pt => ({x: l2x(t2l(pt.t)), y: candle.priceToCoordinate(pt.p)});
+const plotW = () => main.timeScale().width();
+function toPt(x, y) { let l = x2l(x), p = candle.coordinateToPrice(y); if (l == null || p == null) return null;
+  if (PREF.magnet) { const i = Math.max(0, Math.min(N - 1, Math.round(l)));
+    let best = null; [O[i], H[i], L[i], C[i]].forEach(v => { const yy = candle.priceToCoordinate(v); if (yy != null && (best == null || Math.abs(yy - y) < Math.abs(best[1] - y))) best = [v, yy]; });
+    if (best && Math.abs(best[1] - y) < 40) { p = best[0]; l = i; } }
+  return {t: l2t(l), p: +p.toFixed(D.nd + 3)}; }
+
+// ---------- 그리기 ----------
+const NEED = {trend: 2, ray: 2, hline: 1, hray: 1, vline: 1, chan: 3, fib: 2, rect: 2, measure: 2, long: 2, short: 2, text: 1, pen: 0};
+const TOOLS = [['cursor', '↖', '선택·이동 — 그림을 눌러 옮기거나 지우기'], ['trend', '╱', '추세선'], ['ray', '↗', '레이 (한쪽으로 쭉 늘린 선)'],
+  ['hline', '─', '수평선'], ['hray', '⟶', '수평 레이'], ['vline', '│', '수직선'], ['chan', '▱', '평행 채널 (점 3개)'], ['fib', 'F', '피보나치 되돌림'],
+  ['rect', '▭', '사각형'], ['long', '▲', '롱 포지션 — 매수 손익비 (진입 → 손절)'], ['short', '▼', '숏 포지션 — 매도 손익비'],
+  ['measure', '⇕', '가격·기간 재기 (몇 % · 몇 봉)'], ['text', 'T', '글자 메모'], ['pen', '✎', '붓 (자유 그리기)']];
+const SW = ['#2962FF', '#00E676', '#FF5252', '#FFD54F', '#FF9100', '#CE93D8', '#26C6DA', '#FFFFFF'];
+const defColor = t => ({hline: '#FFD54F', hray: '#FFD54F', fib: '#9AA0B4', rect: '#CE93D8', text: '#FFFFFF', pen: '#FF9100', chan: '#26C6DA'})[t] || '#2962FF';
+let TOOL = 'cursor', TEMP = null, SEL = null, DRAG = null, FIXED = 0, DOWN = null, BLOCK = false;
+const FIB = [[0, '#9AA0B4'], [0.236, '#FF5252'], [0.382, '#FF9100'], [0.5, '#4CAF50'], [0.618, '#26C6DA'], [0.786, '#2962FF'], [1, '#9AA0B4']];
+const rgba = (hex, a) => { const h = hex.replace('#', ''); const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+function posPts(d) {   // 롱/숏: [진입, 손절, 목표] (그리는 중이면 손익비 2 로 목표 계산)
+  if (d.pts.length >= 3) return d.pts; const e = d.pts[0], s = d.pts[1] || e, long = d.type === 'long';
+  let stop = s.p; if (long ? stop >= e.p : stop <= e.p) stop = e.p - (s.p - e.p);
+  if (stop === e.p) stop = e.p * (long ? 0.97 : 1.03);
+  let t2 = s.t; if (t2l(t2) - t2l(e.t) < 3) t2 = l2t(t2l(e.t) + 20);
+  return [e, {t: t2, p: stop}, {t: t2, p: e.p + 2 * (e.p - stop)}]; }
+function label(ctx, txt, x, y, bg, fg, align) { ctx.font = '700 11.5px Pretendard, sans-serif'; const w = ctx.measureText(txt).width + 10;
+  const x0 = align === 'r' ? x - w : align === 'c' ? x - w / 2 : x; ctx.fillStyle = bg; ctx.beginPath(); (ctx.roundRect ? ctx.roundRect(x0, y - 9, w, 18, 4) : ctx.rect(x0, y - 9, w, 18)); ctx.fill();
+  ctx.fillStyle = fg || '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x0 + 5, y + 0.5); }
+function extend(a, b, both) { const dx = b.x - a.x, dy = b.y - a.y, k = 5000 / (Math.hypot(dx, dy) || 1);
+  return [both ? {x: a.x - dx * k, y: a.y - dy * k} : a, {x: b.x + dx * k, y: b.y + dy * k}]; }
+function chanOff(d) { const [a, b, c] = d.pts; if (!c) return 0; const la = t2l(a.t), lb = t2l(b.t), lc = t2l(c.t);
+  const at = lb === la ? a.p : a.p + (b.p - a.p) * (lc - la) / (lb - la); return c.p - at; }
+function drawOne(ctx, W, Hh, d, sel) {
+  const c = d.c || '#2962FF'; ctx.strokeStyle = c; ctx.lineWidth = d.w || 2; ctx.setLineDash(d.dash ? [6, 4] : []);
+  const line = (a, b) => { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); };
+  const P = d.pts.map(sp); if (P.some(p => p.x == null || p.y == null)) return;
+  const t = d.type;
+  if (t === 'trend' || t === 'ray') { const [a, b] = P; if (t === 'ray' || d.ext) { const [u, v] = extend(a, b, d.ext === 2); line(u, v); } else line(a, b); }
+  else if (t === 'hline') { line({x: 0, y: P[0].y}, {x: W, y: P[0].y}); label(ctx, f(d.pts[0].p), W - 2, P[0].y, c, '#000', 'r'); }
+  else if (t === 'hray') { line(P[0], {x: W, y: P[0].y}); label(ctx, f(d.pts[0].p), W - 2, P[0].y, c, '#000', 'r'); }
+  else if (t === 'vline') line({x: P[0].x, y: 0}, {x: P[0].x, y: Hh});
+  else if (t === 'chan') { const [a, b] = P, off = chanOff(d);
+    const a2 = sp({t: d.pts[0].t, p: d.pts[0].p + off}), b2 = sp({t: d.pts[1].t, p: d.pts[1].p + off});
+    ctx.fillStyle = rgba(c, 0.1); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(b2.x, b2.y); ctx.lineTo(a2.x, a2.y); ctx.closePath(); ctx.fill();
+    line(a, b); if (d.pts[2]) { line(a2, b2); ctx.setLineDash([4, 4]); ctx.globalAlpha = 0.6;
+      line({x: a.x, y: (a.y + a2.y) / 2}, {x: b.x, y: (b.y + b2.y) / 2}); ctx.globalAlpha = 1; ctx.setLineDash([]); } }
+  else if (t === 'fib') { const p0 = d.pts[0].p, p1 = d.pts[1].p, x0 = Math.min(P[0].x, P[1].x), x1 = Math.max(P[0].x, P[1].x, x0 + 40);
+    ctx.setLineDash([4, 3]); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(154,160,180,.5)'; line(P[0], P[1]); ctx.setLineDash([]);
+    let py = null; FIB.forEach(([lv, col]) => { const pr = p1 + (p0 - p1) * lv, y = candle.priceToCoordinate(pr); if (y == null) return;
+      if (py != null) { ctx.fillStyle = rgba(col, 0.07); ctx.fillRect(x0, Math.min(py, y), x1 - x0, Math.abs(y - py)); }
+      ctx.strokeStyle = col; ctx.lineWidth = 1; line({x: x0, y}, {x: x1, y}); ctx.font = '700 11px Pretendard, sans-serif'; ctx.fillStyle = col; ctx.textBaseline = 'bottom';
+      ctx.fillText(`${lv} (${f(pr)})`, x0 + 3, y - 2); py = y; }); }
+  else if (t === 'rect') { const x = Math.min(P[0].x, P[1].x), y = Math.min(P[0].y, P[1].y), w = Math.abs(P[1].x - P[0].x), h = Math.abs(P[1].y - P[0].y);
+    ctx.fillStyle = rgba(c, 0.14); ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h); }
+  else if (t === 'measure') { const [a, b] = P, up = d.pts[1].p >= d.pts[0].p, col = up ? '#ef5350' : '#2962FF';
+    ctx.fillStyle = rgba(col, 0.16); ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    ctx.strokeStyle = col; ctx.lineWidth = 1.5; line({x: (a.x + b.x) / 2, y: a.y}, {x: (a.x + b.x) / 2, y: b.y}); line({x: a.x, y: (a.y + b.y) / 2}, {x: b.x, y: (a.y + b.y) / 2});
+    const dp = d.pts[1].p - d.pts[0].p, pc = dp / d.pts[0].p * 100, bars = Math.round(t2l(d.pts[1].t) - t2l(d.pts[0].t)), days = Math.round((d.pts[1].t - d.pts[0].t) / 86400);
+    const s = (dp >= 0 ? '+' : '') ; label(ctx, `${s}${pc.toFixed(2)}% (${s}${f(dp)}) · ${bars}봉${D.intraday ? '' : ` · ${days}일`}`, (a.x + b.x) / 2, up ? Math.min(a.y, b.y) - 13 : Math.max(a.y, b.y) + 13, col, '#fff', 'c'); }
+  else if (t === 'long' || t === 'short') { const [e, s, g] = posPts(d), E = sp(e), S = sp(s), G = sp(g); if ([E, S, G].some(p => p.x == null || p.y == null)) return;
+    const x0 = Math.min(E.x, S.x), w = Math.max(20, Math.abs(S.x - E.x));
+    ctx.fillStyle = 'rgba(0,200,83,.18)'; ctx.fillRect(x0, Math.min(E.y, G.y), w, Math.abs(G.y - E.y));
+    ctx.fillStyle = 'rgba(255,23,68,.18)'; ctx.fillRect(x0, Math.min(E.y, S.y), w, Math.abs(S.y - E.y));
+    ctx.strokeStyle = '#9AA0B4'; ctx.lineWidth = 1; line({x: x0, y: E.y}, {x: x0 + w, y: E.y});
+    const gp = (g.p / e.p - 1) * 100, lp = (s.p / e.p - 1) * 100, rr = Math.abs(g.p - e.p) / (Math.abs(e.p - s.p) || 1);
+    label(ctx, `목표 ${f(g.p)} (${gp >= 0 ? '+' : ''}${gp.toFixed(2)}%)`, x0 + w / 2, G.y + (G.y < E.y ? -11 : 11), '#00A152', '#fff', 'c');
+    label(ctx, `손절 ${f(s.p)} (${lp >= 0 ? '+' : ''}${lp.toFixed(2)}%)`, x0 + w / 2, S.y + (S.y > E.y ? 11 : -11), '#D50000', '#fff', 'c');
+    label(ctx, `${t === 'long' ? '롱' : '숏'} 진입 ${f(e.p)} · 손익비 ${rr.toFixed(2)}`, x0 + w / 2, E.y, '#363A45', '#fff', 'c'); }
+  else if (t === 'text') { ctx.font = '700 13px Pretendard, sans-serif'; const tw = ctx.measureText(d.text || '').width;
+    ctx.fillStyle = 'rgba(19,23,34,.8)'; ctx.fillRect(P[0].x - 3, P[0].y - 10, tw + 8, 20); ctx.fillStyle = c; ctx.textBaseline = 'middle'; ctx.fillText(d.text || '', P[0].x + 1, P[0].y); }
+  else if (t === 'pen') { ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath(); P.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); }
+  ctx.setLineDash([]);
+  if (sel) handles(d).forEach(h => { ctx.fillStyle = '#131722'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(h.x, h.y, 5, 0, 7); ctx.fill(); ctx.stroke(); });
+}
+function handles(d) {
+  if (d.type === 'pen') { const P = d.pts.map(sp); return P.length ? [P[0], P[P.length - 1]].map((p, i) => ({...p, i: -1})) : []; }
+  if (d.type === 'long' || d.type === 'short') return posPts(d).map((p, i) => ({...sp(p), i}));
+  return d.pts.map((p, i) => ({...sp(p), i}));
+}
+const dseg = (q, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy; let u = L2 ? ((q.x - a.x) * dx + (q.y - a.y) * dy) / L2 : 0; u = Math.max(0, Math.min(1, u));
+  return Math.hypot(q.x - a.x - u * dx, q.y - a.y - u * dy); };
+const inBox = (q, a, b, pad) => q.x >= Math.min(a.x, b.x) - pad && q.x <= Math.max(a.x, b.x) + pad && q.y >= Math.min(a.y, b.y) - pad && q.y <= Math.max(a.y, b.y) + pad;
+function hitOne(d, q, tol) {
+  const P = d.pts.map(sp); if (P.some(p => p.x == null || p.y == null)) return false; const t = d.type, W = plotW();
+  if (t === 'trend' || t === 'ray') { const [a, b] = t === 'ray' || d.ext ? extend(P[0], P[1], d.ext === 2) : P; return dseg(q, a, b) <= tol; }
+  if (t === 'hline') return Math.abs(q.y - P[0].y) <= tol;
+  if (t === 'hray') return Math.abs(q.y - P[0].y) <= tol && q.x >= P[0].x - tol;
+  if (t === 'vline') return Math.abs(q.x - P[0].x) <= tol;
+  if (t === 'chan') { const off = chanOff(d), a2 = sp({t: d.pts[0].t, p: d.pts[0].p + off}), b2 = sp({t: d.pts[1].t, p: d.pts[1].p + off});
+    return dseg(q, P[0], P[1]) <= tol || dseg(q, a2, b2) <= tol; }
+  if (t === 'fib') { const p0 = d.pts[0].p, p1 = d.pts[1].p, x0 = Math.min(P[0].x, P[1].x) - tol, x1 = Math.max(P[0].x, P[1].x, x0 + 40) + tol;
+    return q.x >= x0 && q.x <= x1 && FIB.some(([lv]) => { const y = candle.priceToCoordinate(p1 + (p0 - p1) * lv); return y != null && Math.abs(q.y - y) <= tol; }); }
+  if (t === 'rect' || t === 'measure') return inBox(q, P[0], P[1], tol);
+  if (t === 'long' || t === 'short') { const [e, s, g] = posPts(d).map(sp), w = Math.max(20, Math.abs(s.x - e.x));
+    return inBox(q, {x: Math.min(e.x, s.x), y: Math.min(s.y, g.y)}, {x: Math.min(e.x, s.x) + w, y: Math.max(s.y, g.y)}, tol); }
+  if (t === 'text') return q.x >= P[0].x - tol && q.x <= P[0].x + 10 + 8 * (d.text || '').length && Math.abs(q.y - P[0].y) <= 12;
+  if (t === 'pen') { for (let i = 1; i < P.length; i++) if (dseg(q, P[i - 1], P[i]) <= tol) return true; return false; }
+  return false;
+}
+class DrawLayer {
+  constructor() { this._req = null; const self = this; this._view = {zOrder: () => 'top', renderer: () => ({draw: tg => self._draw(tg)})}; }
+  attached({requestUpdate}) { this._req = requestUpdate; } detached() {} updateAllViews() {} paneViews() { return [this._view]; }
+  update() { if (this._req) this._req(); }
+  _draw(tg) { if (!FULL) return; tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => {
+    if (!PREF.drawHide) DRAWS().forEach(d => drawOne(ctx, sz.width, sz.height, d, d.id === SEL));
+    if (TEMP) drawOne(ctx, sz.width, sz.height, TEMP, false); }); }
+}
+const drawLayer = new DrawLayer(); candle.attachPrimitive(drawLayer);
+function redraw() { drawLayer.update(); selBar(); }
+
+// ---------- 마우스 · 손가락 ----------
+const relQ = e => { const r = mainEl.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
+const freeze = on => main.applyOptions(on ? {handleScroll: false, handleScale: false} :
+  {handleScroll: {mouseWheel: true, pressedMouseMove: TOOL === 'cursor', horzTouchDrag: TOOL === 'cursor', vertTouchDrag: OVL && TOOL === 'cursor'},
+   handleScale: {mouseWheel: true, pinch: true, axisPressedMouseMove: {time: true, price: true}, axisDoubleClickReset: true}});
+let OVL = false;   // 화면 가득 (차트 메뉴 안에 그대로 있을 때는 false)
+const touchMode = () => { mainEl.style.touchAction = FULL && (OVL || TOOL !== 'cursor') ? 'none' : ''; };
+function setTool(t) {
+  TOOL = t || 'cursor'; TEMP = null; FIXED = 0; if (TOOL !== 'cursor') SEL = null; selBar();
+  document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === TOOL));
+  const tl = TOOLS.find(x => x[0] === TOOL);
+  say(TOOL === 'cursor' ? '' : `${tl ? tl[2] : ''} — 차트를 누르세요${NEED[TOOL] >= 2 ? ' (누른 채 끌어도 돼요)' : ''} · Esc 취소`);
+  freeze(false); touchMode(); drawLayer.update();
+}
+function finish() {
+  if (!TEMP) return; const d = TEMP; TEMP = null; FIXED = 0;
+  if (d.type === 'long' || d.type === 'short') d.pts = posPts(d);
+  if (d.type === 'pen' && d.pts.length < 2) { redraw(); return; }
+  if (d.type === 'text') { askText(d, txt => { if (!txt) return; d.text = txt; snapU(); DRAWS().push(d); SEL = d.id; saveDraw(); redraw(); }); }
+  else { snapU(); DRAWS().push(d); SEL = d.id; saveDraw(); }
+  if (!PREF.keepTool) setTool('cursor'); redraw();
+}
+mainEl.addEventListener('pointerdown', e => {
+  if (!FULL || e.button > 0) return; const q = relQ(e); if (q.x > plotW()) return;
+  if (TOOL !== 'cursor') {
+    BLOCK = true; e.preventDefault(); e.stopPropagation(); freeze(true);
+    const pt = toPt(q.x, q.y); if (!pt) return;
+    if (TOOL === 'pen') { TEMP = {id: uid(), type: 'pen', pts: [pt], c: defColor('pen'), w: 2}; DRAG = {pen: true}; return; }
+    const created = !TEMP;
+    if (!TEMP) { TEMP = {id: uid(), type: TOOL, pts: NEED[TOOL] === 1 ? [pt] : [pt, {...pt}], c: defColor(TOOL), w: TOOL === 'hline' || TOOL === 'hray' ? 1.5 : 2}; FIXED = NEED[TOOL] === 1 ? 0 : 1; }
+    else TEMP.pts[TEMP.pts.length - 1] = pt;
+    DOWN = q; DRAG = {mk: true, created}; drawLayer.update(); return;
+  }
+  const tol = e.pointerType === 'touch' ? 14 : 7, cur = DRAWS().find(d => d.id === SEL);
+  let h = null;
+  if (cur) { const hh = handles(cur).find(p => p.i >= 0 && Math.hypot(p.x - q.x, p.y - q.y) <= tol + 3); if (hh) h = {d: cur, i: hh.i}; }
+  if (!h && !PREF.drawHide) { const d = [...DRAWS()].reverse().find(d => hitOne(d, q, tol)); if (d) h = {d, i: -1}; }
+  if (!h) { if (SEL) { SEL = null; redraw(); } return; }
+  BLOCK = true; e.preventDefault(); e.stopPropagation(); SEL = h.d.id; redraw();
+  if (PREF.drawLock) { say2('🔒 그림이 잠겨 있어요 (왼쪽 🔒 를 누르면 풀려요)'); return; }
+  freeze(true);
+  DRAG = {d: h.d, i: h.i, q0: q, orig: JSON.parse(JSON.stringify(h.d.pts)), scr: h.d.pts.map(sp), moved: false};
+}, true);
+['mousedown', 'touchstart'].forEach(ev => mainEl.addEventListener(ev, e => { if (BLOCK) e.stopPropagation(); }, {capture: true, passive: true}));
+mainEl.addEventListener('pointermove', e => {
+  if (!FULL) return; const q = relQ(e);
+  if (TEMP && TOOL !== 'cursor') { const pt = toPt(q.x, q.y); if (!pt) return;
+    if (TEMP.type === 'pen') { if (DRAG) { const last = sp(TEMP.pts[TEMP.pts.length - 1]); if (Math.hypot(last.x - q.x, last.y - q.y) > 3) TEMP.pts.push(pt); } }
+    else if (NEED[TOOL] === 1) { if (DRAG) TEMP.pts[0] = pt; }
+    else TEMP.pts[TEMP.pts.length - 1] = pt;
+    drawLayer.update(); return; }
+  if (DRAG && DRAG.d) { const dx = q.x - DRAG.q0.x, dy = q.y - DRAG.q0.y; if (Math.abs(dx) + Math.abs(dy) > 2) DRAG.moved = true; if (!DRAG.moved) return;
+    const d = DRAG.d, mv = (k, s) => { const np = toPtRaw(s.x + dx, s.y + dy); if (np) d.pts[k] = np; };
+    if (!DRAG.snapped) { snapU(); DRAG.snapped = true; }
+    if (DRAG.i < 0) DRAG.scr.forEach((s, k) => mv(k, s));
+    else if ((d.type === 'long' || d.type === 'short') && DRAG.i > 0) { const np = toPt(q.x, q.y); if (np) { d.pts[DRAG.i] = {t: np.t, p: np.p}; d.pts[3 - DRAG.i].t = np.t; } }
+    else { const np = toPt(q.x, q.y); if (np) d.pts[DRAG.i] = np; }
+    redraw(); }
+});
+function toPtRaw(x, y) { const l = x2l(x), p = candle.coordinateToPrice(y); return l == null || p == null ? null : {t: l2t(l), p: +p.toFixed(D.nd + 3)}; }
+window.addEventListener('pointerup', e => {
+  const was = DRAG; DRAG = null; setTimeout(() => BLOCK = false, 0);
+  if (!FULL) return;
+  if (TEMP && TOOL !== 'cursor' && was && was.mk) {
+    if (NEED[TOOL] === 1) { finish(); return; }
+    const q = relQ(e), moved = DOWN && Math.hypot(q.x - DOWN.x, q.y - DOWN.y) > 10;
+    if (was.created && !moved) return;       // 누르고 뗌 → 다음 점을 누를 때까지 기다림
+    FIXED = TEMP.pts.length; if (FIXED >= NEED[TOOL]) finish(); else { TEMP.pts.push({...TEMP.pts[TEMP.pts.length - 1]}); drawLayer.update(); }
+    return; }
+  if (TEMP && TEMP.type === 'pen') { finish(); return; }
+  if (was && was.d) { saveDraw(); freeze(false); }
+  else if (TOOL === 'cursor') freeze(false);
+});
+
+// ---------- 선택한 그림 작은 메뉴 ----------
+const selbar = document.getElementById('selbar');
+function selBar() {
+  const d = FULL && DRAWS().find(x => x.id === SEL); if (!d) { selbar.style.display = 'none'; return; }
+  let h = SW.map(c => `<button class="sw${(d.c || '').toLowerCase() === c.toLowerCase() ? ' on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('');
+  if (!['fib', 'measure', 'long', 'short'].includes(d.type)) h += [1, 2, 3].map(w => `<button data-w="${w}" class="${(d.w || 2) === w || (w === 1 && d.w === 1.5) ? 'on' : ''}">${'━'.slice(0, 1)}${w}</button>`).join('') +
+    `<button data-a="dash" class="${d.dash ? 'on' : ''}">┅ 점선</button>`;
+  if (d.type === 'trend') h += `<button data-a="ext">${['↔ 늘리기', '→ 한쪽', '⟷ 양쪽'][d.ext || 0]}</button>`;
+  if (d.type === 'text') h += `<button data-a="edit">✎ 글자</button>`;
+  h += `<button data-a="dup">⧉ 복제</button><button data-a="del">🗑 삭제</button>`;
+  selbar.innerHTML = h; selbar.style.display = 'flex';
+}
+selbar.addEventListener('pointerdown', e => e.stopPropagation());
+selbar.addEventListener('click', e => {
+  const b = e.target.closest('button'); const d = DRAWS().find(x => x.id === SEL); if (!b || !d) return; snapU();
+  if (b.dataset.c) d.c = b.dataset.c; else if (b.dataset.w) d.w = +b.dataset.w;
+  else if (b.dataset.a === 'dash') d.dash = !d.dash;
+  else if (b.dataset.a === 'ext') d.ext = ((d.ext || 0) + 1) % 3;
+  else if (b.dataset.a === 'edit') { askText(d, txt => { if (txt) { d.text = txt; saveDraw(); redraw(); } }, d.text); return; }
+  else if (b.dataset.a === 'dup') { const c = JSON.parse(JSON.stringify(d)); c.id = uid(); const dl = 5; c.pts.forEach(p => p.t = l2t(t2l(p.t) + dl)); DRAWS().push(c); SEL = c.id; }
+  else if (b.dataset.a === 'del') { ALLDRAW[SYM] = DRAWS().filter(x => x.id !== d.id); SEL = null; }
+  saveDraw(); redraw();
+});
+function delSel() { if (!SEL) return; snapU(); ALLDRAW[SYM] = DRAWS().filter(x => x.id !== SEL); SEL = null; saveDraw(); redraw(); }
+// 글자 입력 칸
+const tin = document.getElementById('tin'), tinI = tin.querySelector('input');
+function askText(d, cb, val) {
+  const P = sp(d.pts[0]); tin.style.left = Math.max(4, Math.min(mainEl.clientWidth - 260, (P.x || 20))) + 'px'; tin.style.top = Math.max(4, (P.y || 40) - 46) + 'px';
+  tin.style.display = 'flex'; tinI.value = val || ''; setTimeout(() => tinI.focus(), 30);
+  const done = ok => { tin.style.display = 'none'; tinI.onkeydown = null; tin.querySelector('button').onclick = null; cb(ok ? tinI.value.trim().slice(0, 80) : ''); };
+  tinI.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); };
+  tin.querySelector('button').onclick = () => done(true);
+}
+tin.addEventListener('pointerdown', e => e.stopPropagation());
+
+// ---------- 왼쪽 도구 줄 ----------
+const toolsEl = document.getElementById('tools');
+const tbtn = (txt, title, fn, attrs) => { const b = document.createElement('button'); b.textContent = txt; b.title = title; b.setAttribute('aria-label', title);
+  Object.entries(attrs || {}).forEach(([k, v]) => b.dataset[k] = v); b.onclick = () => fn(b); toolsEl.appendChild(b); return b; };
+const tsep = () => { const s = document.createElement('div'); s.className = 'tsep'; toolsEl.appendChild(s); };
+TOOLS.forEach(([k, ic, tt]) => { tbtn(ic, tt, () => setTool(TOOL === k ? 'cursor' : k), {tool: k}); if (k === 'cursor' || k === 'fib' || k === 'short') tsep(); });
+tsep();
+const flag = (k, ic, on, off) => { const b = tbtn(ic, on, () => { PREF[k] = !PREF[k]; savePref(); b.classList.toggle('on', !!PREF[k]); say2(PREF[k] ? on : off); redraw(); }); b.classList.toggle('on', !!PREF[k]); };
+flag('magnet', '🧲', '자석 켬 — 점이 가까운 시가·고가·저가·종가에 붙어요', '자석 끔');
+flag('keepTool', '📌', '도구 유지 켬 — 그린 뒤에도 같은 도구가 계속 선택돼요', '도구 유지 끔');
+flag('drawLock', '🔒', '그림 잠금 — 실수로 옮겨지지 않아요', '그림 잠금 풀림');
+flag('drawHide', '👁', '그림 숨김', '그림 보임');
+tbtn('↶', '되돌리기 (Ctrl+Z)', undo);
+tbtn('🗑', '이 종목 그림 모두 지우기', () => { if (!DRAWS().length) { say2('지울 그림이 없어요'); return; }
+  if (!confirm(`이 종목에 그린 그림 ${DRAWS().length}개를 모두 지울까요? (↶ 로 되돌릴 수 있어요)`)) return; snapU(); ALLDRAW[SYM] = []; SEL = null; saveDraw(); redraw(); });
+
+// ================= 지표 =================
+function wma(a, n) { const o = new Array(a.length).fill(null), den = n * (n + 1) / 2; for (let i = n - 1; i < a.length; i++) { let s = 0; for (let j = 0; j < n; j++) s += a[i - j] * (n - j); o[i] = s / den; } return o; }
+const hh = (a, n) => a.map((_, i) => { if (i < n - 1) return null; let m = -Infinity; for (let j = i - n + 1; j <= i; j++) m = Math.max(m, a[j]); return m; });
+const ll = (a, n) => a.map((_, i) => { if (i < n - 1) return null; let m = Infinity; for (let j = i - n + 1; j <= i; j++) m = Math.min(m, a[j]); return m; });
+const nz = a => a.map(x => x ?? 0);
+const mapN = (a, fn) => a.map((x, i) => x == null ? null : fn(x, i));
+function rsiA(a, n) { const g = [0], l = [0]; for (let i = 1; i < a.length; i++) { const d = (a[i] ?? 0) - (a[i - 1] ?? 0); g.push(Math.max(d, 0)); l.push(Math.max(-d, 0)); }
+  const ag = rma(g, n), al = rma(l, n); return ag.map((x, i) => x == null || al[i] == null ? null : al[i] === 0 ? 100 : 100 - 100 / (1 + x / al[i])); }
+function smaN(a, n) { const o = new Array(a.length).fill(null); let s = 0, c = 0; const q = [];
+  for (let i = 0; i < a.length; i++) { const x = a[i]; q.push(x); if (x != null) { s += x; c++; } if (q.length > n) { const y = q.shift(); if (y != null) { s -= y; c--; } } if (q.length === n && c === n) o[i] = s / n; } return o; }
+function emaN(a, n) { return ema(a, n); }
+function psar(st, mx) { const o = new Array(N).fill(null); if (N < 3) return o; let up = C[1] >= C[0], af = st, ep = up ? H[0] : L[0], s = up ? L[0] : H[0];
+  for (let i = 1; i < N; i++) { s = s + af * (ep - s);
+    if (up) { s = Math.min(s, L[i - 1], i > 1 ? L[i - 2] : L[i - 1]); if (L[i] < s) { up = false; s = ep; ep = L[i]; af = st; } else if (H[i] > ep) { ep = H[i]; af = Math.min(mx, af + st); } }
+    else { s = Math.max(s, H[i - 1], i > 1 ? H[i - 2] : H[i - 1]); if (H[i] > s) { up = true; s = ep; ep = H[i]; af = st; } else if (L[i] < ep) { ep = L[i]; af = Math.min(mx, af + st); } }
+    o[i] = s; } return o; }
+function supertrend(n, m) { const a = rma(tr(), n), up = new Array(N).fill(null), dn = new Array(N).fill(null); let fu = null, fl = null, dir = 1;
+  for (let i = 0; i < N; i++) { if (a[i] == null) continue; const mid = (H[i] + L[i]) / 2, bu = mid + m * a[i], bl = mid - m * a[i];
+    fu = fu == null || bu < fu || C[i - 1] > fu ? bu : fu; fl = fl == null || bl > fl || C[i - 1] < fl ? bl : fl;
+    if (dir === 1 && C[i] < fl) dir = -1; else if (dir === -1 && C[i] > fu) dir = 1;
+    if (dir === 1) up[i] = fl; else dn[i] = fu; } return [up, dn]; }
+function adx(n) { const pd = [0], md = [0]; for (let i = 1; i < N; i++) { const u = H[i] - H[i - 1], d = L[i - 1] - L[i]; pd.push(u > d && u > 0 ? u : 0); md.push(d > u && d > 0 ? d : 0); }
+  const a = rma(tr(), n), P = rma(pd, n), M = rma(md, n), pdi = P.map((x, i) => x == null || !a[i] ? null : 100 * x / a[i]), mdi = M.map((x, i) => x == null || !a[i] ? null : 100 * x / a[i]);
+  const dx = pdi.map((x, i) => x == null || mdi[i] == null || x + mdi[i] === 0 ? null : 100 * Math.abs(x - mdi[i]) / (x + mdi[i]));
+  const first = dx.findIndex(x => x != null), ad = new Array(N).fill(null); if (first >= 0) { const r = rma(dx.slice(first), n); r.forEach((v, k) => ad[first + k] = v); }
+  return [ad, pdi, mdi]; }
+function cci(n) { const tp = C.map((c, i) => (H[i] + L[i] + c) / 3), m = sma(tp, n); return tp.map((x, i) => { if (m[i] == null) return null; let md = 0; for (let j = i - n + 1; j <= i; j++) md += Math.abs(tp[j] - m[i]); md /= n; return md ? (x - m[i]) / (0.015 * md) : 0; }); }
+function mfi(n) { const tp = C.map((c, i) => (H[i] + L[i] + c) / 3); return tp.map((_, i) => { if (i < n) return null; let p = 0, q = 0;
+  for (let j = i - n + 1; j <= i; j++) { const f2 = tp[j] * (V[j] || 0); if (tp[j] > tp[j - 1]) p += f2; else if (tp[j] < tp[j - 1]) q += f2; } return q === 0 ? 100 : 100 - 100 / (1 + p / q); }); }
+function obv() { const o = [0]; for (let i = 1; i < N; i++) o.push(o[i - 1] + (C[i] > C[i - 1] ? (V[i] || 0) : C[i] < C[i - 1] ? -(V[i] || 0) : 0)); return o; }
+function stochRsi(n, m, k, d) { const r = rsiA(C, n), hi = hh(r.map(x => x ?? -Infinity), m), lo = ll(r.map(x => x ?? Infinity), m);
+  const raw = r.map((x, i) => x == null || hi[i] == null || !isFinite(hi[i]) || !isFinite(lo[i]) ? null : hi[i] === lo[i] ? 50 : (x - lo[i]) / (hi[i] - lo[i]) * 100);
+  const K = smaN(raw, k), Dd = smaN(K, d); return [K, Dd]; }
+function cmf(n) { const mfv = C.map((c, i) => H[i] === L[i] ? 0 : ((c - L[i]) - (H[i] - c)) / (H[i] - L[i]) * (V[i] || 0));
+  return C.map((_, i) => { if (i < n - 1) return null; let a = 0, b = 0; for (let j = i - n + 1; j <= i; j++) { a += mfv[j]; b += V[j] || 0; } return b ? a / b : 0; }); }
+
+// 지표 목록 — ov: 가격 위 / 아래 패널 · ps: [키, 이름, 기본값] · cs: 선 색 · calc → [{v: 값}] 또는 {h: 막대}
+const IND = {
+  sma: {nm: '단순 이동평균 (SMA)', al: 'sma ma moving average 이평 이동평균', cat: 'trend', ov: 1, ps: [['n', '기간', 20]], cs: ['#FFD54F'], desc: '정해진 기간 종가 평균 — 추세 방향',
+        calc: p => [{v: sma(C, p.n)}], lab: p => `SMA ${p.n}`},
+  ema: {nm: '지수 이동평균 (EMA)', al: 'ema exponential 이평 지수', cat: 'trend', ov: 1, ps: [['n', '기간', 20]], cs: ['#26C6DA'], desc: '최근 가격에 더 무게를 둔 평균선',
+        calc: p => [{v: ema(C, p.n)}], lab: p => `EMA ${p.n}`},
+  wma: {nm: '가중 이동평균 (WMA)', al: 'wma weighted 이평', cat: 'trend', ov: 1, ps: [['n', '기간', 20]], cs: ['#F06292'], desc: '최근일수록 비중을 크게 한 평균',
+        calc: p => [{v: wma(C, p.n)}], lab: p => `WMA ${p.n}`},
+  ma3: {nm: '이동평균 3개 묶음', al: 'ma ribbon 이평 정배열 역배열 5 20 60', cat: 'trend', ov: 1, ps: [['a', '짧은 기간', 5], ['b', '중간 기간', 20], ['c', '긴 기간', 60]], cs: ['#FFD54F', '#26C6DA', '#AB47BC'],
+        desc: '짧은·중간·긴 이평 한 번에 — 정배열/역배열 보기', calc: p => [{v: sma(C, p.a)}, {v: sma(C, p.b)}, {v: sma(C, p.c)}], lab: p => `이평 ${p.a}·${p.b}·${p.c}`},
+  bb: {nm: '볼린저 밴드', al: 'bollinger bands bb 밴드', cat: 'band', ov: 1, ps: [['n', '기간', 20], ['k', '표준편차 배수', 2]], cs: ['#5B9CFF', '#9AA0B4', '#5B9CFF'], desc: '평균 ± 변동폭 — 밴드 밖은 과열·과매도',
+        calc: p => { const m = sma(C, p.n), s = stdev(C, p.n); return [{v: mapN(m, (x, i) => x + p.k * s[i])}, {v: m}, {v: mapN(m, (x, i) => x - p.k * s[i])}]; }, lab: p => `BB ${p.n}, ${p.k}`},
+  env: {nm: '엔벨로프', al: 'envelope 엔벨로프 이격 밴드', cat: 'band', ov: 1, ps: [['n', '기간', 20], ['pct', '폭 %', 5]], cs: ['#FF9100', '#9AA0B4', '#FF9100'], desc: '이평선 위아래 일정 % 띠',
+        calc: p => { const m = sma(C, p.n); return [{v: mapN(m, x => x * (1 + p.pct / 100))}, {v: m}, {v: mapN(m, x => x * (1 - p.pct / 100))}]; }, lab: p => `엔벨로프 ${p.n}, ${p.pct}%`},
+  kc: {nm: '켈트너 채널', al: 'keltner channel kc 채널', cat: 'band', ov: 1, ps: [['n', '기간', 20], ['m', 'ATR 배수', 2]], cs: ['#26A69A', '#9AA0B4', '#26A69A'], desc: 'EMA ± ATR — 추세 돌파 확인',
+        calc: p => { const m = ema(C, p.n), a = atr(p.n); return [{v: mapN(m, (x, i) => a[i] == null ? null : x + p.m * a[i])}, {v: m}, {v: mapN(m, (x, i) => a[i] == null ? null : x - p.m * a[i])}]; }, lab: p => `켈트너 ${p.n}, ${p.m}`},
+  dc: {nm: '돈치안 채널', al: 'donchian channel 터틀 신고가', cat: 'band', ov: 1, ps: [['n', '기간', 20]], cs: ['#00E676', '#9AA0B4', '#FF5252'], desc: 'N일 최고가·최저가 — 신고가 돌파 매매',
+        calc: p => { const a = hh(H, p.n), b = ll(L, p.n); return [{v: a}, {v: mapN(a, (x, i) => (x + b[i]) / 2)}, {v: b}]; }, lab: p => `돈치안 ${p.n}`},
+  psar: {nm: '파라볼릭 SAR', al: 'parabolic sar psar 파라볼릭', cat: 'trend', ov: 1, ps: [['st', '가속', 0.02], ['mx', '최대', 0.2]], cs: ['#FFB74D'], desc: '점이 가격 아래면 상승, 위면 하락 추세', dots: 1,
+        calc: p => [{v: psar(p.st, p.mx)}], lab: p => `SAR ${p.st}, ${p.mx}`},
+  st: {nm: '슈퍼트렌드', al: 'supertrend 슈퍼트렌드 추세', cat: 'trend', ov: 1, ps: [['n', 'ATR 기간', 10], ['m', '배수', 3]], cs: ['#00E676', '#FF5252'], desc: '초록 선 위면 상승, 빨간 선 아래면 하락',
+        calc: p => supertrend(p.n, p.m).map(v => ({v})), lab: p => `슈퍼트렌드 ${p.n}, ${p.m}`},
+  vwap: {nm: 'VWAP (거래량 가중 평균가)', al: 'vwap 브이왑', cat: 'trend', ov: 1, ps: [], cs: ['#FFD54F'], desc: '분봉 전용 — 그날 평균 매수 단가', calc: () => [{v: vwap()}], lab: () => 'VWAP'},
+  rsi: {nm: 'RSI (상대강도지수)', al: 'rsi relative strength 과매수 과매도', cat: 'osc', ps: [['n', '기간', 14], ['hi', '과열선', 70], ['lo', '침체선', 30]], cs: ['#B388FF'], desc: '70 위 과열 · 30 아래 침체',
+        calc: p => [{v: rsiA(C, p.n)}], lv: p => [p.hi, p.lo], rg: [0, 100], lab: p => `RSI ${p.n}`},
+  macd: {nm: 'MACD', al: 'macd 엠에이씨디 골든크로스', cat: 'osc', ps: [['f', '빠른 선', 12], ['s', '느린 선', 26], ['g', '시그널', 9]], cs: ['#2962FF', '#FF9800'], desc: 'MACD 가 시그널 위로 = 상승 전환',
+        calc: p => { const a = ema(C, p.f), b = ema(C, p.s), m = mapN(a, (x, i) => b[i] == null ? null : x - b[i]), g = ema(m, p.g); return [{v: m}, {v: g}, {h: mapN(m, (x, i) => g[i] == null ? null : x - g[i])}]; },
+        lab: p => `MACD ${p.f}, ${p.s}, ${p.g}`, nd: 1},
+  stoch: {nm: '스토캐스틱', al: 'stochastic 스토캐스틱 slow', cat: 'osc', ps: [['n', '기간', 14], ['k', '%K', 3], ['d', '%D', 3]], cs: ['#26C6DA', '#FF9800'], desc: '80 위 과열 · 20 아래 침체',
+        calc: p => { const s = stoch(p.n, p.k, p.d); return [{v: s.K}, {v: s.D}]; }, lv: () => [80, 20], rg: [0, 100], lab: p => `스토캐스틱 ${p.n}, ${p.k}, ${p.d}`},
+  srsi: {nm: '스토캐스틱 RSI', al: 'stochastic rsi stochrsi', cat: 'osc', ps: [['n', 'RSI 기간', 14], ['m', '스토캐스틱 기간', 14], ['k', '%K', 3], ['d', '%D', 3]], cs: ['#26C6DA', '#FF9800'],
+        desc: 'RSI 를 한 번 더 민감하게', calc: p => stochRsi(p.n, p.m, p.k, p.d).map(v => ({v})), lv: () => [80, 20], rg: [0, 100], lab: p => `Stoch RSI ${p.n}`},
+  cci: {nm: 'CCI', al: 'cci commodity channel', cat: 'osc', ps: [['n', '기간', 20]], cs: ['#FFB74D'], desc: '+100 위 강세 · −100 아래 약세', calc: p => [{v: cci(p.n)}], lv: () => [100, -100], lab: p => `CCI ${p.n}`},
+  willr: {nm: '윌리엄스 %R', al: 'williams %r willr', cat: 'osc', ps: [['n', '기간', 14]], cs: ['#CE93D8'], desc: '−20 위 과열 · −80 아래 침체',
+        calc: p => { const a = hh(H, p.n), b = ll(L, p.n); return [{v: C.map((c, i) => a[i] == null || a[i] === b[i] ? null : (a[i] - c) / (a[i] - b[i]) * -100)}]; }, lv: () => [-20, -80], rg: [-100, 0], lab: p => `%R ${p.n}`},
+  adx: {nm: 'ADX · DMI (추세 강도)', al: 'adx dmi di 추세강도', cat: 'osc', ps: [['n', '기간', 14]], cs: ['#FFFFFF', '#00E676', '#FF5252'], desc: 'ADX 25 위 = 추세가 강함 · +DI>−DI 상승',
+        calc: p => adx(p.n).map(v => ({v})), lv: () => [25], lab: p => `ADX ${p.n}`},
+  atr2: {nm: 'ATR (평균 변동폭)', al: 'atr average true range 변동성', cat: 'vol', ps: [['n', '기간', 14]], cs: ['#FFB74D'], desc: '하루 평균 움직이는 폭 — 손절 폭 정할 때', calc: p => [{v: atr(p.n)}], lab: p => `ATR ${p.n}`, pr: 1},
+  obv: {nm: 'OBV (거래량 누적)', al: 'obv on balance volume', cat: 'vol', ps: [], cs: ['#5B9CFF'], desc: '오른 날 거래량 +, 내린 날 − 누적', calc: () => [{v: obv()}], lab: () => 'OBV', fv: 1},
+  mfi: {nm: 'MFI (자금 흐름)', al: 'mfi money flow', cat: 'vol', ps: [['n', '기간', 14]], cs: ['#9CCC65'], desc: '거래량 반영 RSI — 80 과열 · 20 침체', calc: p => [{v: mfi(p.n)}], lv: () => [80, 20], rg: [0, 100], lab: p => `MFI ${p.n}`},
+  cmf: {nm: 'CMF (차이킨 자금 흐름)', al: 'cmf chaikin money flow', cat: 'vol', ps: [['n', '기간', 20]], cs: ['#26A69A'], desc: '0 위 = 돈이 들어오는 중', calc: p => [{v: cmf(p.n)}], lv: () => [0], lab: p => `CMF ${p.n}`},
+  vol2: {nm: '거래량 + 평균', al: 'volume 거래량', cat: 'vol', ps: [['n', '평균 기간', 20]], cs: ['#FFD54F'], desc: '막대 = 거래량 · 선 = 평균 거래량', fv: 1,
+        calc: p => [{h: V.map(x => x || 0), vol: 1}, {v: sma(V, p.n)}], lab: p => `거래량 (평균 ${p.n})`},
+  mom: {nm: '모멘텀', al: 'momentum 모멘텀', cat: 'osc', ps: [['n', '기간', 10]], cs: ['#4DD0E1'], desc: 'N봉 전보다 얼마나 올랐나', calc: p => [{v: C.map((c, i) => i < p.n ? null : c - C[i - p.n])}], lv: () => [0], lab: p => `모멘텀 ${p.n}`, pr: 1},
+  roc: {nm: 'ROC (변화율 %)', al: 'roc rate of change 변화율', cat: 'osc', ps: [['n', '기간', 12]], cs: ['#F06292'], desc: 'N봉 전 대비 몇 % 변했나', calc: p => [{v: C.map((c, i) => i < p.n ? null : (c / C[i - p.n] - 1) * 100)}], lv: () => [0], lab: p => `ROC ${p.n}`},
+  disp: {nm: '이격도', al: 'disparity 이격도 이격', cat: 'osc', ps: [['n', '이평 기간', 20]], cs: ['#FFB74D'], desc: '이평선 대비 몇 % 위·아래 (100 = 같음)',
+        calc: p => { const m = sma(C, p.n); return [{v: mapN(m, (x, i) => C[i] / x * 100)}]; }, lv: () => [100], lab: p => `이격도 ${p.n}`},
+};
+const CATN = {trend: '추세', band: '밴드·채널', osc: '모멘텀·오실레이터', vol: '거래량·변동성'};
+// 이 앱 전용 (예전 버튼들을 그대로 켜고 끔)
+const APPI = [
+  ['score', '바닥/고점 점수', '이 앱이 계산한 바닥·고점 점수 (60↑ 바닥권, 85↑ 고점 경계)', 'pane'],
+  ['sr', '매물대 (지지·저항 가격대)', '거래가 많이 몰린 가격대 형광펜 + 오른쪽 분포', 'flag'],
+  ['buy', '매수 선 (1~3차 매수 · 손절)', '분석 결과의 분할 매수 가격', 'plan'], ['sell', '매도 선 (1~3차 매도)', '분석 결과의 분할 매도 가격', 'plan'],
+  ['sig', '바닥/고점 신호 화살표', '▲B 바닥 · ▼T 고점 신호', 'mk'], ['ev', '이벤트 (실적·배당·분할)', 'E 실적 · D 배당락 · S 분할', 'mk'],
+  ['trend', '자동 추세선', '최근 저점·고점을 이은 지지·저항 추세선', 'ov'], ['ichi', '일목균형표', '구름대 위 = 상승 우위', 'ov'],
+];
+const PICKS = [
+  ['🧭 추세 따라가기', 'EMA 20·60 + MACD — 오르는 종목 올라타기', [['ema', {n: 20}], ['ema', {n: 60}], ['macd', {}]]],
+  ['🪂 바닥 잡기', '볼린저 + RSI + 스토캐스틱 — 많이 빠진 자리 찾기', [['bb', {}], ['rsi', {}], ['stoch', {}]]],
+  ['⚡ 단타 (분봉)', 'VWAP + 스토캐스틱 RSI + 거래량', [['vwap', {}], ['srsi', {}], ['vol2', {}]]],
+  ['🚀 돌파 매매', '돈치안 20 + ADX + 거래량', [['dc', {}], ['adx', {}], ['vol2', {}]]],
+  ['🛡 손절 관리', '슈퍼트렌드 + ATR', [['st', {}], ['atr2', {}]]],
+  ['📐 이평 정배열', '이평 5·20·60 + 이격도', [['ma3', {}], ['disp', {}]]],
+];
+const POP = ['rsi', 'macd', 'bb', 'ema', 'sma', 'vol2', 'stoch', 'ma3', 'st', 'adx'];
+const pOf = inst => { const o = {}; (IND[inst.id].ps || []).forEach(([k, , dv]) => o[k] = inst.p && inst.p[k] != null && isFinite(inst.p[k]) ? +inst.p[k] : dv); return o; };
+const colOf = (inst, j) => (inst.c && inst.c[j]) || IND[inst.id].cs[j] || IND[inst.id].cs[0] || '#9AA0B4';
+let indSeries = [], indPanes = [];
+function clearInds() { indSeries.forEach(s => { try { main.removeSeries(s); } catch (e) {} }); indSeries = []; indPanes.forEach(k => removePane(k)); indPanes = []; }
+function fmtV(def, v) { return v == null || !isFinite(v) ? '-' : def.fv ? fvol(v) : def.pr ? f(v) : fx(v, def.nd != null ? D.nd + def.nd : Math.abs(v) >= 1000 ? 0 : 2); }
+function applyInds() {
+  clearInds(); if (!FULL) { renderLg2(); return; }
+  PREF.ind.filter(x => IND[x.id]).forEach(inst => {
+    const def = IND[inst.id], p = pOf(inst), out = def.calc(p);
+    if (def.ov) { if (inst.hide) return; out.forEach((o, j) => { if (!o.v) return;
+        const s = main.addLineSeries({...lopt(colOf(inst, j), inst.w || 1.5, false), ...(def.dots ? {lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5} : {})});
+        s.setData(ser(o.v)); indSeries.push(s); }); return; }
+    const k = 'u:' + inst.u; indPanes.push(k);
+    mkPane(k, def.fv ? 90 : 105, ch => { let first = null; const vals = [];
+      out.forEach((o, j) => { let s;
+        if (o.h) { s = ch.addHistogramSeries({priceLineVisible: false, lastValueVisible: false, ...(o.vol ? {priceFormat: {type: 'volume'}} : {})});
+          s.setData(o.h.map((v, i) => v == null ? {time: D.t[i]} : {time: D.t[i], value: v, color: o.vol ? (C[i] >= O[i] ? 'rgba(239,83,80,.6)' : 'rgba(41,98,255,.6)') : v >= 0 ? 'rgba(239,83,80,.7)' : 'rgba(41,98,255,.7)'})); }
+        else { s = ch.addLineSeries({color: colOf(inst, j), lineWidth: inst.w || 1.5, priceLineVisible: false, ...(def.pr ? {priceFormat: pf} : def.fv ? {priceFormat: {type: 'volume'}} : {})}); s.setData(ser(o.v)); }
+        if (!first) first = s; vals.push(o.v || o.h); });
+      (def.lv ? def.lv(p) : []).forEach(v => first.createPriceLine({price: v, color: '#5D6378', lineWidth: 1, lineStyle: LC.LineStyle.Dotted, axisLabelVisible: false}));
+      if (def.rg) first.applyOptions({autoscaleInfoProvider: () => ({priceRange: {minValue: def.rg[0], maxValue: def.rg[1]}})});
+      return {first, val: i => vals[0][i], leg: i => `${def.lab(p)} ` + vals.map((a, j) => `<b style="color:${out[j].h && !out[j].vol ? '#9AA0B4' : colOf(inst, j)}">${fmtV(def, a[i])}</b>`).join(' ')};
+    }, () => removeInd(inst.u), () => openSet(inst.u));
+  });
+  renderLg2(); legends();
+}
+function addInd(id, p) { PREF.ind.push({u: uid(), id, p: p || {}}); savePref(); applyInds(); }
+function removeInd(u) { PREF.ind = PREF.ind.filter(x => x.u !== u); savePref(); applyInds(); if (dlg.classList.contains('show')) renderItems(); }
+// 가격 위 지표 이름표 (👁 숨기기 · ⚙ 설정 · ✕ 지우기)
+const lg2 = document.getElementById('lg2');
+function renderLg2() {
+  if (!FULL) { lg2.innerHTML = ''; return; }
+  lg2.innerHTML = PREF.ind.filter(x => IND[x.id] && IND[x.id].ov).map(inst => { const def = IND[inst.id], p = pOf(inst);
+    return `<div class="li${inst.hide ? ' off' : ''}" data-u="${inst.u}"><span style="color:${colOf(inst, 0)}">●</span> <span>${def.lab(p)}</span> <span class="lv"></span>
+      <button data-a="eye" title="숨기기/보이기">${inst.hide ? '🙈' : '👁'}</button><button data-a="set" title="설정">⚙</button><button data-a="del" title="지우기">✕</button></div>`; }).join('');
+  legCustom();
+}
+function legCustom(i) {
+  if (!FULL || !lg2.childElementCount) return; if (i == null) i = N - 1;
+  lg2.querySelectorAll('.li').forEach(el => { const inst = PREF.ind.find(x => x.u === el.dataset.u); if (!inst || inst.hide) return;
+    const def = IND[inst.id], out = el.__out || (el.__out = def.calc(pOf(inst)));
+    el.querySelector('.lv').innerHTML = out.filter(o => o.v).map((o, j) => `<b style="color:${colOf(inst, j)}">${fmtV(def, o.v[i])}</b>`).join(' '); });
+}
+lg2.addEventListener('click', e => { const b = e.target.closest('button'), row = e.target.closest('.li'); if (!b || !row) return; const u = row.dataset.u;
+  if (b.dataset.a === 'del') removeInd(u); else if (b.dataset.a === 'set') openSet(u);
+  else { const inst = PREF.ind.find(x => x.u === u); if (inst) { inst.hide = !inst.hide; savePref(); applyInds(); } } });
+lg2.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.stopPropagation(); }, true);
+
+// ---------- 지표 창 (검색 · 즐겨찾기 · 분류) ----------
+const dlg = document.getElementById('dlg'), qEl = document.getElementById('q'), catsEl = document.getElementById('cats'), itemsEl = document.getElementById('items');
+let CAT = 'pop';
+const CATS = [['fav', '⭐ 즐겨찾기'], ['pop', '🔥 많이 쓰는 지표'], ['all', '📈 기술적 지표'], ['app', '🎯 이 앱 전용'], ['pick', '🧩 추천 조합'], ['mine', '💾 내 지표 세트'], ['on', '✅ 지금 켠 지표']];
+function openDlg(cat) { if (cat) CAT = cat; dlg.classList.add('show'); qEl.value = ''; renderCats(); renderItems(); if (!MOBILE) setTimeout(() => qEl.focus(), 30); }
+function renderCats() { catsEl.innerHTML = CATS.map(([k, t]) => `<button data-k="${k}" class="${CAT === k ? 'on' : ''}">${t}${k === 'on' ? ` (${PREF.ind.length})` : ''}</button>`).join(''); }
+catsEl.onclick = e => { const b = e.target.closest('button'); if (!b) return; CAT = b.dataset.k; qEl.value = ''; renderCats(); renderItems(); };
+qEl.oninput = () => renderItems();
+qEl.onkeydown = e => e.stopPropagation();
+const cnt = id => PREF.ind.filter(x => x.id === id).length;
+const appOn = ([k, , , kind]) => kind === 'pane' ? !!panes[k] : kind === 'flag' || kind === 'plan' || kind === 'mk' || kind === 'ov' ? !!PREF.ov[k] : false;
+function indRow(id) { const d = IND[id], n = cnt(id);
+  return `<div class="it" data-add="${id}"><button class="st${PREF.fav.includes(id) ? ' on' : ''}" data-fav="${id}" title="즐겨찾기">${PREF.fav.includes(id) ? '★' : '☆'}</button>
+    <div><div class="nm">${d.nm}</div><div class="ds">${CATN[d.cat]} · ${d.desc}${d.ov ? ' · 가격 위' : ' · 아래 패널'}</div></div>${n ? `<span class="ok">✓ ${n}개 켬</span>` : ''}</div>`; }
+function renderItems() {
+  const q = qEl.value.trim().toLowerCase(); let h = '';
+  if (q) { const ids = Object.keys(IND).filter(id => (IND[id].nm + ' ' + IND[id].al + ' ' + IND[id].desc).toLowerCase().includes(q));
+    const apps = APPI.filter(a => (a[1] + a[2]).toLowerCase().includes(q));
+    h = ids.map(indRow).join('') + apps.map(appRow).join(''); if (!h) h = `<div class="hint">'${qEl.value}' 와 맞는 지표가 없어요. 다른 이름(영어 약자도 돼요)으로 찾아보세요.</div>`; }
+  else if (CAT === 'fav') h = PREF.fav.filter(id => IND[id]).map(indRow).join('') || `<div class="hint">☆ 를 눌러 자주 쓰는 지표를 모아 두세요.</div>`;
+  else if (CAT === 'pop') h = POP.map(indRow).join('');
+  else if (CAT === 'all') h = Object.keys(CATN).map(c => `<div class="hint" style="font-weight:800;color:#B2B5BE">${CATN[c]}</div>` + Object.keys(IND).filter(id => IND[id].cat === c).map(indRow).join('')).join('');
+  else if (CAT === 'app') h = APPI.filter(a => !(a[0] === 'score' && !D.bot.length) && !(a[3] === 'plan' && !D.lines.some(l => l.g === a[0])) && !(a[0] === 'ev' && !D.ev.length)).map(appRow).join('');
+  else if (CAT === 'pick') h = `<div class="hint">누르면 지금 켠 '추가 지표'가 이 조합으로 바뀌어요.</div>` + PICKS.map((p, i) => `<div class="it" data-pick="${i}"><div><div class="nm">${p[0]}</div><div class="ds">${p[1]}</div></div><span class="bt"><button>적용</button></span></div>`).join('');
+  else if (CAT === 'mine') h = `<div class="it" style="cursor:default"><div style="flex:1"><div class="nm">지금 켠 지표를 세트로 저장</div><div class="ds">기간·색까지 그대로 저장돼요 (${PREF.ind.length}개)</div></div><span class="bt"><button data-save="1" class="btn p">💾 저장</button></span></div>` +
+    (PREF.sets.map((s, i) => `<div class="it" data-set="${i}"><div><div class="nm">${s.nm}</div><div class="ds">${s.ind.map(x => IND[x.id] ? IND[x.id].lab(pOf(x)) : '').join(' · ')}</div></div><span class="bt"><button data-apply="${i}">적용</button><button data-del="${i}">🗑</button></span></div>`).join('') ||
+     `<div class="hint">아직 저장한 세트가 없어요.</div>`);
+  else if (CAT === 'on') h = PREF.ind.filter(x => IND[x.id]).map(inst => `<div class="it" style="cursor:default"><span style="color:${colOf(inst, 0)};font-size:16px">●</span><div><div class="nm">${IND[inst.id].lab(pOf(inst))}</div><div class="ds">${IND[inst.id].nm}</div></div>
+      <span class="bt"><button data-set="${inst.u}">⚙ 설정</button><button data-rm="${inst.u}">✕</button></span></div>`).join('') || `<div class="hint">아직 추가한 지표가 없어요. 왼쪽 분류에서 골라 보세요.</div>`;
+  itemsEl.innerHTML = h;
+}
+function appRow(a) { const on = appOn(a); return `<div class="it" data-app="${a[0]}"><div><div class="nm">${a[1]}</div><div class="ds">이 앱 전용 · ${a[2]}</div></div><span class="ok" style="color:${on ? '#00E676' : '#5D6378'}">${on ? '✓ 켜짐' : '꺼짐'}</span></div>`; }
+function toggleApp(k) { const a = APPI.find(x => x[0] === k); if (!a) return; const kind = a[3];
+  if (kind === 'pane') togglePane(k, !panes[k]);
+  else { PREF.ov[k] = !PREF.ov[k]; savePref(); if (kind === 'flag') setSR(PREF.ov.sr); else if (kind === 'plan') setPlan(); else if (kind === 'mk') setMarkers(); else if (kind === 'ov') setOv(k, PREF.ov[k]); }
+  syncBar(); }
+function syncBar() {   // 위쪽 버튼 줄의 켜짐 표시도 맞추기
+  document.querySelectorAll('[data-o]').forEach(b => b.classList.toggle('on', !!PREF.ov[b.dataset.o]));
+  document.querySelectorAll('[data-f]').forEach(b => b.classList.toggle('on', !!PREF.ov[b.dataset.f]));
+  document.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', !!panes[b.dataset.p])); }
+itemsEl.onclick = e => {
+  const t = e.target, fav = t.closest('[data-fav]');
+  if (fav) { const id = fav.dataset.fav; PREF.fav = PREF.fav.includes(id) ? PREF.fav.filter(x => x !== id) : PREF.fav.concat([id]); savePref(); renderItems(); return; }
+  const b = t.closest('button');
+  if (b && b.dataset.rm) { removeInd(b.dataset.rm); renderCats(); return; }
+  if (b && b.dataset.set && CAT === 'on') { openSet(b.dataset.set); return; }
+  if (b && b.dataset.save) { const nm = prompt('세트 이름 (예: 내 단타 세트)', `내 세트 ${PREF.sets.length + 1}`); if (!nm) return;
+    PREF.sets.push({nm: nm.slice(0, 30), ind: JSON.parse(JSON.stringify(PREF.ind))}); savePref(); renderItems(); say2('💾 저장했어요'); return; }
+  if (b && b.dataset.apply != null) { const s = PREF.sets[+b.dataset.apply]; if (!s) return; PREF.ind = JSON.parse(JSON.stringify(s.ind)).map(x => ({...x, u: uid()})); savePref(); applyInds(); renderCats(); say2(`'${s.nm}' 적용`); return; }
+  if (b && b.dataset.del != null) { PREF.sets.splice(+b.dataset.del, 1); savePref(); renderItems(); return; }
+  const row = t.closest('.it'); if (!row) return;
+  if (row.dataset.add) { addInd(row.dataset.add); renderItems(); renderCats(); say2(`${IND[row.dataset.add].nm} 추가`); }
+  else if (row.dataset.app) { toggleApp(row.dataset.app); renderItems(); }
+  else if (row.dataset.pick != null) { const p = PICKS[+row.dataset.pick]; PREF.ind = p[2].map(([id, pp]) => ({u: uid(), id, p: pp})); savePref(); applyInds(); renderCats(); say2(`${p[0]} 적용`); }
+};
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => document.getElementById(b.dataset.close).classList.remove('show'));
+[dlg, document.getElementById('setm')].forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('show'); }));
+
+// ---------- 지표 설정 창 ----------
+const setm = document.getElementById('setm'), setF = document.getElementById('setF');
+let SETU = null;
+function openSet(u) {
+  const inst = PREF.ind.find(x => x.u === u); if (!inst) return; SETU = u; const def = IND[inst.id], p = pOf(inst);
+  document.getElementById('setT').textContent = def.nm;
+  setF.innerHTML = (def.ps || []).map(([k, nm]) => `<label>${nm}<input type="number" step="any" data-k="${k}" value="${p[k]}"></label>`).join('') +
+    def.cs.map((c, j) => `<label>선 색 ${def.cs.length > 1 ? j + 1 : ''}<input type="color" data-c="${j}" value="${colOf(inst, j)}"></label>`).join('') +
+    `<label>선 굵기<select data-w="1">${[1, 1.5, 2, 3, 4].map(w => `<option value="${w}" ${(inst.w || 1.5) === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label>` +
+    `<div class="hint" style="padding:0">${def.desc}</div>`;
+  setm.classList.add('show');
+}
+setF.addEventListener('keydown', e => e.stopPropagation());
+setF.addEventListener('change', e => { const inst = PREF.ind.find(x => x.u === SETU); if (!inst) return; const el = e.target;
+  if (el.dataset.k) { const v = parseFloat(el.value); if (isFinite(v)) { inst.p = inst.p || {}; inst.p[el.dataset.k] = el.dataset.k === 'st' || el.dataset.k === 'mx' || el.dataset.k === 'k' && inst.id === 'bb' || el.dataset.k === 'm' && inst.id !== 'srsi' || el.dataset.k === 'pct' ? v : Math.max(1, Math.round(v)); } }
+  else if (el.dataset.c != null) { inst.c = inst.c || []; inst.c[+el.dataset.c] = el.value; }
+  else if (el.dataset.w) inst.w = +el.value;
+  savePref(); applyInds(); });
+document.getElementById('setDef').onclick = () => { const inst = PREF.ind.find(x => x.u === SETU); if (!inst) return; inst.p = {}; inst.c = []; inst.w = 1.5; savePref(); applyInds(); openSet(SETU); };
+document.getElementById('setDel').onclick = () => { setm.classList.remove('show'); removeInd(SETU); };
+
+// ---------- 전체보기 켜고 끄기 ----------
+const fe = (() => { try { return window.frameElement; } catch (e) { return null; } })();
+let feStyle = null;
+function setOvl(on) {   // 차트를 브라우저 화면 가득 덮기
+  OVL = on; wrap.classList.toggle('inl', !on && !!D.page);
+  if (fe) { try { const pd = fe.ownerDocument;
+      if (on) { if (feStyle == null) feStyle = fe.getAttribute('style') || '';
+        fe.setAttribute('style', feStyle + ';position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;z-index:1000001!important;border:0!important;background:#131722');
+        pd.documentElement.style.overflow = 'hidden'; }
+      else if (feStyle != null) { fe.setAttribute('style', feStyle); feStyle = null; pd.documentElement.style.overflow = ''; }
+    } catch (e) {} }
+  else if (on && wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
+  else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (D.page) { const b = bar0.querySelector('button'); if (b) b.textContent = on ? '↙ 원래 크기' : '⛶ 화면 가득'; }
+  touchMode(); freeze(false);
+  setTimeout(() => { charts.forEach(c => c.timeScale().applyOptions({})); legends(); }, 60);
+}
+function setFull(on) {
+  if (D.page && !on) { setOvl(false); return; }          // 차트 메뉴: 닫기 = 원래 크기로
+  FULL = on; wrap.classList.toggle('full', on); setOvl(on);
+  if (!on) { setTool('cursor'); SEL = null; dlg.classList.remove('show'); setm.classList.remove('show'); tin.style.display = 'none'; }
+  applyInds(); redraw();
+}
+// 위쪽 전체보기 전용 버튼 줄
+const bar0 = document.getElementById('bar0');
+mkBtn(bar0, '✕ 닫기', {}, false, () => D.page ? setOvl(!OVL) : setFull(false));
+sep(bar0);
+mkBtn(bar0, 'ƒx 지표', {}, false, () => openDlg(), 'on');
+mkBtn(bar0, '⭐ 즐겨찾기', {}, false, () => openDlg('fav'));
+mkBtn(bar0, '🧩 추천 조합', {}, false, () => openDlg('pick'));
+mkBtn(bar0, '✅ 켠 지표', {}, false, () => openDlg('on'));
+sep(bar0);
+mkBtn(bar0, '📷 사진 저장', {}, false, () => { try { const cv = main.takeScreenshot(); const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = `${SYM}_${D.tf}.png`; a.click(); } catch (e) { say2('사진 저장을 못 했어요'); } });
+const nm = document.createElement('span'); nm.className = 'lbl'; nm.style.marginLeft = 'auto'; nm.textContent = `${SYM} · ${D.tf}`; bar0.appendChild(nm);
+document.addEventListener('keydown', e => {
+  if (!FULL) return; const tg = e.target; if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'SELECT')) return;
+  if (e.key === 'Escape') { if (setm.classList.contains('show')) setm.classList.remove('show'); else if (dlg.classList.contains('show')) dlg.classList.remove('show');
+    else if (TEMP || TOOL !== 'cursor') setTool('cursor'); else if (SEL) { SEL = null; redraw(); } else if (OVL) setFull(false); }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && SEL) { e.preventDefault(); delSel(); }
+  else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undo(); }
+  else if (e.key === '/' ) { e.preventDefault(); openDlg(); }
+});
+// 차트 메뉴: 처음부터 그리기 도구 · 지표가 보이는 큰 차트
+if (D.page) { FULL = true; wrap.classList.add('full', 'inl'); setOvl(false); setTimeout(() => { applyInds(); redraw(); }, 0); }
+"""

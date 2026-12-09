@@ -36,7 +36,7 @@ def _bar_index(times: np.ndarray, ts: pd.Timestamp) -> int | None:
 def build(px: pd.DataFrame, bf: pd.DataFrame, tf: pd.DataFrame, plan: dict | None, *, key: str = "chart",
           tf_name: str = "일", intraday: bool = False, bars_per_day: float = 1.0, height: int = 720,
           currency: str = "USD", compare: dict[str, pd.Series] | None = None, events: list[dict] | None = None,
-          default_days: float | None = None, show_score: bool = True) -> str:
+          default_days: float | None = None, show_score: bool = True, page: bool = False) -> str:
     px = px.dropna(subset=["open", "high", "low", "close"])
     px = px[~px.index.duplicated(keep="last")]
     bf, tf = bf.reindex(px.index), tf.reindex(px.index)
@@ -92,7 +92,7 @@ def build(px: pd.DataFrame, bf: pd.DataFrame, tf: pd.DataFrame, plan: dict | Non
         "bot": _arr(bf["score_sm"], 1) if "score_sm" in bf else [], "top": _arr(tf["top_score"].ewm(span=3).mean(), 1) if "top_score" in tf else [],
         "mk": markers, "ev": ev, "lines": lines, "sr": sr, "cmp": cmp,
         "intraday": intraday, "bpd": bars_per_day, "nd": nd, "cur": currency, "key": key, "tf": tf_name,
-        "days": default_days, "score": show_score,
+        "days": default_days, "score": show_score, "page": page,
     }
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     return _HTML.replace("__LIB__", LIB).replace("__H__", str(height)).replace("__DATA__", payload)
@@ -102,7 +102,7 @@ _HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewpor
 <script src="__LIB__"></script>
 <style>
  html,body{margin:0;padding:0;background:#0E1117;font-family:'Pretendard Variable',Pretendard,-apple-system,'Segoe UI',sans-serif;color:#D1D4DC;overflow:hidden}
- .wrap{border:1px solid #23283A;border-radius:12px;overflow:hidden;background:#131722;height:__H__px;display:flex;flex-direction:column;box-sizing:border-box}
+ .wrap{position:relative;border:1px solid #23283A;border-radius:12px;overflow:hidden;background:#131722;height:__H__px;display:flex;flex-direction:column;box-sizing:border-box}
  .bar{display:flex;gap:3px;align-items:center;padding:5px 6px;border-bottom:1px solid #1E2230;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex:none}
  .bar::-webkit-scrollbar{display:none}
  .bar button{background:transparent;border:1px solid transparent;color:#9AA0B4;font-size:12px;font-weight:700;padding:4px 8px;border-radius:6px;cursor:pointer;white-space:nowrap;font-family:inherit}
@@ -124,11 +124,17 @@ _HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewpor
  .tip .hr{border-top:1px solid #2A2E39;margin:5px 0} .tip .sig{margin-top:5px;font-weight:800;white-space:normal}
  .toast{position:absolute;left:50%;top:44px;transform:translateX(-50%);background:#3A2E12;color:#FFD54F;border:1px solid #FFB300;
         font-size:12px;font-weight:700;padding:5px 12px;border-radius:8px;z-index:30;display:none;white-space:nowrap}
+/*__FULL_CSS__*/
  @media (max-width:640px){ .tip{display:none!important} .legend{font-size:11px} .bar button{padding:4px 7px} }
 </style></head><body><div class="wrap" id="wrap">
+<div class="bar" id="bar0"></div>
 <div class="bar" id="bar1"></div>
 <div class="bar" id="bar2"></div>
-<div id="main"><div class="legend" id="lg"></div><div class="tip" id="tip"></div><div class="toast" id="toast"></div></div>
+<div id="body"><div id="tools"></div><div id="col">
+<div id="main"><div class="legend" id="lgw"><div id="lg"></div><div id="lg2"></div></div><div class="tip" id="tip"></div><div class="toast" id="toast"></div>
+<div id="selbar"></div><div id="tin"><input placeholder="메모 글자"><button class="btn p">확인</button></div></div>
+</div></div>
+/*__FULL_HTML__*/
 </div>
 <script>
 const D = __DATA__;
@@ -142,8 +148,6 @@ const PREF = Object.assign({ov: {ema50: true, ema200: true, plan: true, sig: tru
 if (PREF.ov.buy === undefined) PREF.ov.buy = PREF.ov.plan !== false;     // 예전 '매매선' 설정을 매수·매도에 이어받기
 if (PREF.ov.sell === undefined) PREF.ov.sell = PREF.ov.plan !== false;
 const savePref = () => LS.set('ls_chart_prefs', PREF);
-const DKEY = 'bf_draw_' + D.key;
-let DRAW = LS.get(DKEY, []);
 
 // ---------- 지표 계산 ----------
 const C = D.c, H = D.h, L = D.l, O = D.o, V = D.v;
@@ -408,15 +412,17 @@ const PANES = {
       return {first: s, val: i => V[i], leg: i => `거래량 <b>${fvol(V[i])}</b> · 20일 평균 <b style="color:#FFD54F">${fvol(ma[i])}</b> (${ma[i] ? (V[i] / ma[i]).toFixed(1) : '-'}배)`}; }},
 };
 const charts = [main], panes = {};
-const wrap = document.getElementById('wrap');
-function addPane(k) {
+const wrap = document.getElementById('wrap'), col = document.getElementById('col');
+function addPane(k) { mkPane(k, PANES[k].h, ch => PANES[k].build(ch), () => togglePane(k, false)); }
+function mkPane(k, h0, build, onX, onGear) {
   if (panes[k]) return;
-  const el = document.createElement('div'); el.className = 'pane'; el.style.height = (MOBILE ? Math.round(PANES[k].h * 0.8) : PANES[k].h) + 'px';
+  const el = document.createElement('div'); el.className = 'pane'; el.style.height = (MOBILE ? Math.round(h0 * 0.8) : h0) + 'px';
   const lg = document.createElement('div'); lg.className = 'legend'; el.appendChild(lg);
-  const x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.onclick = () => togglePane(k, false); el.appendChild(x);
-  wrap.appendChild(el);
+  const x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.title = '지우기'; x.onclick = onX; el.appendChild(x);
+  if (onGear) { const g = document.createElement('button'); g.className = 'x g'; g.textContent = '⚙'; g.title = '설정'; g.onclick = onGear; el.appendChild(g); }
+  col.appendChild(el);
   const ch = LC.createChart(el, {...base, layout: {...base.layout, attributionLogo: false}, timeScale: {...base.timeScale, visible: false}, rightPriceScale: {borderColor: '#2A2E39', minimumWidth: 64, scaleMargins: {top: 0.12, bottom: 0.06}}});
-  const info = PANES[k].build(ch); axisTouch(ch, el);
+  const info = build(ch); axisTouch(ch, el);
   panes[k] = {el, ch, lg, ...info}; charts.push(ch);
   ch.timeScale().subscribeVisibleLogicalRangeChange(r => syncFrom(ch, r));
   ch.subscribeCrosshairMove(p => crossFrom(ch, p));
@@ -426,7 +432,7 @@ function addPane(k) {
 function removePane(k) { const p = panes[k]; if (!p) return; charts.splice(charts.indexOf(p.ch), 1); p.ch.remove(); p.el.remove(); delete panes[k]; }
 function togglePane(k, on) {
   on ? addPane(k) : removePane(k);
-  PREF.panels = Object.keys(panes); savePref();
+  PREF.panels = Object.keys(panes).filter(x => PANES[x]); savePref();
   const b = document.querySelector(`[data-p="${k}"]`); if (b) b.classList.toggle('on', on);
 }
 // 시간축 · 십자선 동기화
@@ -463,6 +469,7 @@ function legends(i) {
   if (cmpSeries.length) cm = '<br>' + D.cmp.map((c, j) => `<span style="color:${CMPCOL[j % 4]}">${c.name}</span>`).join(' · ') + ' <span style="color:#5D6378">(% 비교)</span>';
   document.getElementById('lg').innerHTML = `<b style="color:#9AA0B4">${D.tf}${PREF.ov.ha ? ' · 하이킨아시' : ''}</b> 시 <b>${f(O[i])}</b> 고 <b>${f(H[i])}</b> 저 <b>${f(L[i])}</b> 종 <b class="${cls}">${f(C[i])}</b> <span class="${cls}">${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%</span>${cm}`;
   Object.values(panes).forEach(p => p.lg.innerHTML = p.leg(i));
+  legCustom(i);
 }
 const tip = document.getElementById('tip');
 function showTip(p) {
@@ -492,30 +499,10 @@ function showTip(p) {
   if (y + h > Hh - 30) y = Math.max(4, Hh - h - 30);
   tip.style.left = x + 'px'; tip.style.top = y + 'px';
 }
-main.subscribeCrosshairMove(p => { crossFrom(main, p); if (!DRAWMODE) showTip(p); else tip.style.display = 'none'; });
+main.subscribeCrosshairMove(p => { crossFrom(main, p); if (TOOL === 'cursor' && !DRAG) showTip(p); else tip.style.display = 'none'; });
 
-// ---------- 그리기 (수평선) ----------
-let DRAWMODE = null, drawn = [];
 const toast = document.getElementById('toast');
 const say = (m) => { toast.textContent = m; toast.style.display = m ? 'block' : 'none'; };
-function nearestTime(t) { let lo = 0, hi = N - 1; if (t <= D.t[0]) return D.t[0]; if (t >= D.t[N - 1]) return D.t[N - 1];
-  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (D.t[m] <= t) lo = m; else hi = m; } return (t - D.t[lo] <= D.t[hi] - t) ? D.t[lo] : D.t[hi]; }
-function renderDrawings() {
-  drawn.forEach(o => candle.removePriceLine(o)); drawn = [];
-  DRAW.filter(d => d.type === 'h').forEach(d => drawn.push(candle.createPriceLine({price: d.p, color: '#FFD54F', lineWidth: 1,
-    lineStyle: LC.LineStyle.Dashed, axisLabelVisible: true, title: '✎'})));
-}
-main.subscribeClick(p => {
-  if (DRAWMODE !== 'h' || !p.point) return;
-  const pr = candle.coordinateToPrice(p.point.y); if (pr == null) return;
-  DRAW = DRAW.filter(d => d.type === 'h'); DRAW.push({type: 'h', p: +pr.toFixed(D.nd + 2)}); LS.set(DKEY, DRAW); setDrawMode(null); renderDrawings();
-});
-function setDrawMode(m) {
-  DRAWMODE = m;
-  document.querySelectorAll('[data-d]').forEach(b => b.classList.toggle('on', b.dataset.d === m));
-  say(m === 'h' ? '수평선: 차트에서 가격을 클릭하세요' : '');
-  main.applyOptions({handleScroll: {pressedMouseMove: !m, mouseWheel: true, horzTouchDrag: !m}});
-}
 
 // ---------- 버튼 ----------
 const bar1 = document.getElementById('bar1'), bar2 = document.getElementById('bar2');
@@ -531,6 +518,8 @@ function range(days) { if (!days) { main.timeScale().setVisibleLogicalRange({fro
   const from = D.t[N - 1] - days * 86400; let i = D.t.findIndex(t => t >= from); if (i < 0) i = 0;
   main.timeScale().setVisibleLogicalRange({from: Math.max(0, i - 0.5), to: N + RPAD()}); }
 const minDays = D.intraday ? 0 : D.tf === '일' ? 20 : D.tf === '주' ? 150 : 700;
+mkBtn(bar1, '⛶ 전체보기', {}, false, () => setFull(true), 'fullbtn').title = '크게 보기 — 드로잉 도구 · 지표 추가';
+sep(bar1);
 RANGES.forEach(([t, d]) => { if (d && (d < minDays || d > span * 1.05)) return;
   mkBtn(bar1, t, {r: d}, false, b => { document.querySelectorAll('[data-r]').forEach(x => x.classList.remove('on')); b.classList.add('on'); range(+b.dataset.r); }); });
 sep(bar1);
@@ -540,17 +529,18 @@ mkBtn(bar1, '하이킨아시', {}, PREF.ov.ha, b => { PREF.ov.ha = !PREF.ov.ha; 
 sep(bar1); lbl(bar1, '지표');
 Object.entries(OV).forEach(([k, o]) => { if (o.only === 'intraday' && !D.intraday) return;
   mkBtn(bar1, o.lbl, {o: k}, PREF.ov[k], b => { b.classList.toggle('on'); PREF.ov[k] = b.classList.contains('on'); savePref(); setOv(k, PREF.ov[k]); }); });
-mkBtn(bar1, '매물대', {}, PREF.ov.sr, b => { b.classList.toggle('on'); PREF.ov.sr = b.classList.contains('on'); savePref(); setSR(PREF.ov.sr); });
-if (D.lines.some(l => l.g === 'buy')) mkBtn(bar1, '매수', {}, PREF.ov.buy, b => { b.classList.toggle('on'); PREF.ov.buy = b.classList.contains('on'); savePref(); setPlan(); });
-if (D.lines.some(l => l.g === 'sell')) mkBtn(bar1, '매도', {}, PREF.ov.sell, b => { b.classList.toggle('on'); PREF.ov.sell = b.classList.contains('on'); savePref(); setPlan(); });
-mkBtn(bar1, '신호', {}, PREF.ov.sig, b => { b.classList.toggle('on'); PREF.ov.sig = b.classList.contains('on'); savePref(); setMarkers(); });
-if (D.ev.length) mkBtn(bar1, '이벤트', {}, PREF.ov.ev, b => { b.classList.toggle('on'); PREF.ov.ev = b.classList.contains('on'); savePref(); setMarkers(); });
+mkBtn(bar1, '매물대', {f: 'sr'}, PREF.ov.sr, b => { b.classList.toggle('on'); PREF.ov.sr = b.classList.contains('on'); savePref(); setSR(PREF.ov.sr); });
+if (D.lines.some(l => l.g === 'buy')) mkBtn(bar1, '매수', {f: 'buy'}, PREF.ov.buy, b => { b.classList.toggle('on'); PREF.ov.buy = b.classList.contains('on'); savePref(); setPlan(); });
+if (D.lines.some(l => l.g === 'sell')) mkBtn(bar1, '매도', {f: 'sell'}, PREF.ov.sell, b => { b.classList.toggle('on'); PREF.ov.sell = b.classList.contains('on'); savePref(); setPlan(); });
+mkBtn(bar1, '신호', {f: 'sig'}, PREF.ov.sig, b => { b.classList.toggle('on'); PREF.ov.sig = b.classList.contains('on'); savePref(); setMarkers(); });
+if (D.ev.length) mkBtn(bar1, '이벤트', {f: 'ev'}, PREF.ov.ev, b => { b.classList.toggle('on'); PREF.ov.ev = b.classList.contains('on'); savePref(); setMarkers(); });
 mkBtn(bar1, '로그', {}, PREF.ov.log, b => { b.classList.toggle('on'); PREF.ov.log = b.classList.contains('on'); savePref(); if (!cmpSeries.length) setCmp(false); });
 // 아래 패널
 lbl(bar2, '패널');
 Object.entries(PANES).forEach(([k, p]) => { if (k === 'score' && !D.bot.length) return; mkBtn(bar2, p.lbl, {p: k}, false, () => togglePane(k, !panes[k])); });
 sep(bar2); mkBtn(bar2, '⤢ 맞춤', {}, false, () => { VZ = 1; VOFF = 0; applyVZ(); main.timeScale().fitContent(); });
 
+/*__FULL_JS__*/
 // ---------- 시작 ----------
 Object.keys(OV).forEach(k => { if (PREF.ov[k] && !(OV[k].only === 'intraday' && !D.intraday)) setOv(k, true); });
 setPlan(); setSR(PREF.ov.sr); setMarkers(); setCmp(false); setHA(!!PREF.ov.ha);
@@ -560,14 +550,15 @@ const dd = D.days || (D.intraday ? 5 : 366);
 range(dd > span ? 0 : dd);
 const rb = [...document.querySelectorAll('[data-r]')].find(b => +b.dataset.r === dd); if (rb) rb.classList.add('on');
 legends();
-mainEl.addEventListener('dblclick', () => { if (!DRAWMODE) main.timeScale().fitContent(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') setDrawMode(null); });
+mainEl.addEventListener('dblclick', () => { if (!FULL) main.timeScale().fitContent(); });
 // 버튼 줄도 마우스로 끌어서 가로 이동
-[bar1, bar2].forEach(el => { let d = false, x0 = 0, s0 = 0;
+[bar0, bar1, bar2].forEach(el => { let d = false, x0 = 0, s0 = 0;
   el.addEventListener('mousedown', e => { d = true; x0 = e.pageX; s0 = el.scrollLeft; });
   window.addEventListener('mouseup', () => d = false);
   el.addEventListener('mousemove', e => { if (d) el.scrollLeft = s0 - (e.pageX - x0); }); });
 </script></body></html>"""
 
 from .axistouch import AXIS_JS as _AXIS_JS  # noqa: E402
-_HTML = _HTML.replace("/*__AXIS_JS__*/", _AXIS_JS)
+from .tvfull import FULL_CSS as _FC, FULL_HTML as _FH, FULL_JS as _FJ  # noqa: E402
+_HTML = (_HTML.replace("/*__AXIS_JS__*/", _AXIS_JS).replace("/*__FULL_CSS__*/", _FC)
+         .replace("/*__FULL_HTML__*/", _FH).replace("/*__FULL_JS__*/", _FJ))

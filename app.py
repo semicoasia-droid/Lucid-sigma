@@ -310,40 +310,12 @@ TF_DEFAULT_DAYS = {"1분": 1, "3분": 1, "5분": 5, "15분": 5, "30분": 31, "1�
                    "일": 366, "주": 1827, "월": 0}
 
 
-def _tv_full(a: S.Analysis, key: str, tfsel: str):
-    """⛶ 전체보기 — TradingView 공식 무료 차트 (드로잉 · 지표 · 전략). 미국 주식·코인은 바로, 한국 주식은 TradingView 사이트로."""
-    from bottomfinder import tvwidget as TVW
-    if not TVW.widget_ok(a.ticker):
-        st.info("TradingView 는 무료 차트 위젯에 **한국 거래소(코스피·코스닥) 시세를 제공하지 않아요.** "
-                "한국 주식은 TradingView 사이트에서 같은 기능(드로잉·지표·전략)으로 볼 수 있어요. "
-                "사이트에서는 TradingView 무료 계정의 규칙(지표 개수 등)이 적용돼요.")
-        st.link_button("📈 TradingView 사이트에서 이 종목 열기", TVW.site_url(a.ticker), type="primary")
-        return
-    names = [n for n, _ in TVW.STUDIES]
-    saved = [n for n in (US.setting("tv_studies", []) or []) if n in names]
-    pick = st.multiselect("항상 켤 지표 (저장돼요 · 전체보기를 열 때마다 자동으로 켜짐)", names, default=saved, key=f"tvst_{key}_{a.ticker}",
-                          placeholder="예: 볼린저 밴드, RSI, MACD")
-    if pick != saved:
-        US.set_setting("tv_studies", pick)
-    ids = [i for n, i in TVW.STUDIES if n in pick]
-    components.html(TVW.html(a.ticker, tfsel, ids, height=820), height=826)
-    st.caption("TradingView 공식 무료 차트예요 · 왼쪽 도구 = 드로잉 · 위쪽 'fx 지표' = 지표·전략 검색(즐겨찾기 · 기술적 지표 · 펀더멘털 · 에디터 픽 · 인기 · 트렌드) · "
-               "차트 안에서 직접 추가한 지표·그림은 창을 닫으면 사라져요 — 계속 쓰는 지표는 위 '항상 켤 지표'에 넣어 두세요.")
-
-
-def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720):
+def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: bool = False):
     tfs = list(CD.TIMEFRAMES)
-    c_tf, c_full = st.columns([5, 1], vertical_alignment="center")
-    with c_tf:
-        tfsel = st.segmented_control("봉", tfs, default=US.setting("chart_tf", "일") if US.setting("chart_tf", "일") in tfs else "일",
-                                     key=f"tf_{key}_{a.ticker}", label_visibility="collapsed") or "일"
-    with c_full:
-        full = st.toggle("⛶ 전체보기", key=f"tvfull_{key}", help="TradingView 차트로 크게 보기 — 드로잉 도구 · 지표 · 전략")
+    tfsel = st.segmented_control("봉", tfs, default=US.setting("chart_tf", "일") if US.setting("chart_tf", "일") in tfs else "일",
+                                 key=f"tf_{key}_{a.ticker}", label_visibility="collapsed") or "일"
     if tfsel != US.setting("chart_tf", "일"):
         US.set_setting("chart_tf", tfsel)
-    if full:
-        _tv_full(a, key, tfsel)
-        return
     cur = {"kr": "KRW", "jp": "JPY", "cn": "CNY", "hk": "HKD"}.get(a.market, "USD")
     intraday = tfsel in CD.INTRADAY
     if tfsel == "일":
@@ -359,10 +331,10 @@ def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720):
     note = f" · 무료 분봉 제공 범위 {CD.LIMIT_NOTE[tfsel]}" if tfsel in CD.LIMIT_NOTE else ""
     html = TV.build(px, bf, tf, a.plan, key=a.ticker, tf_name=tfsel, intraday=intraday, bars_per_day=CD.bars_per_day(px, tfsel),
                     currency=cur, events=chart_events(a.ticker) if not intraday or tfsel in ("1시간", "2시간", "3시간", "4시간") else [],
-                    default_days=TF_DEFAULT_DAYS.get(tfsel), height=height)
+                    default_days=TF_DEFAULT_DAYS.get(tfsel), height=height, page=page)
     components.html(html, height=height + 4)
     st.markdown(f"<div class='small' style='margin-top:-6px'>▲B 바닥 신호 · ▼T 고점 신호 · ●E 실적 ●D 배당락 ●S 분할 · "
-                f"켠 지표·패널은 이 기기에 저장됩니다{note}</div>", unsafe_allow_html=True)
+                f"⛶ 전체보기 = 그리기 도구 · 지표 추가 · 켠 지표·그림은 저장돼요{note}</div>", unsafe_allow_html=True)
 
 
 def pe_chart(band: dict):
@@ -479,6 +451,39 @@ def auto_recalc(key: str):
         st.markdown(f"<div class='small' style='text-align:right;margin:-6px 4px 6px 0'>⟳ 점수·리포트 자동 재계산까지 약 "
                     f"{max(0, int(left // 60))}분 {max(0, int(left % 60))}초</div>", unsafe_allow_html=True)
     _timer()
+
+
+def page_chart():
+    """📉 차트 — 분석과 같은 차트를 그리기 도구 · 지표 추가가 켜진 채로 크게 본다."""
+    nav = UI.nav_channel()
+    pk = getattr(nav, "pick", None)
+    if pk:
+        st.session_state["ticker"] = pk.split("|")[0]
+        st.session_state["sym_search_q"] = ""
+    symbol_search()
+    raw = (st.session_state.get("ticker") or "").strip()
+    if not raw:
+        st.markdown("<div class='hero'><span class='sym'>어떤 차트를 볼까요?</span><br>"
+                    "<span class='small'>위 검색창에서 종목을 고르세요. 왼쪽 도구로 선·피보나치·손익비를 그리고, ƒx 지표로 지표를 마음껏 추가할 수 있어요.</span></div>",
+                    unsafe_allow_html=True)
+        quick = [("005930.KS", "삼성전자"), ("000660.KS", "SK하이닉스"), ("NVDA", "엔비디아"), ("AAPL", "애플"), ("TSLA", "테슬라"), ("BTC-USD", "비트코인")]
+        cols = st.columns(6)
+        for i, (t, nm) in enumerate(quick):
+            if cols[i].button(nm + "\n\n" + t, key=f"cq_{t}", width="stretch"):
+                st.session_state["ticker"] = t
+                st.rerun()
+        return
+    with st.spinner(f"{raw} 차트 불러오는 중…"):
+        a = cached_analyze(raw)
+    if a is None:
+        st.error("데이터를 찾을 수 없습니다. 검색창에서 종목을 다시 선택하세요.")
+        return
+    px = a.px["close"].dropna()
+    chg = (px.iloc[-1] / px.iloc[-2] - 1) * 100 if len(px) > 1 else 0
+    st.markdown(f"<div style='display:flex;align-items:baseline;gap:10px;flex-wrap:wrap'><span style='font-size:1.25rem;font-weight:800'>{__import__('html').escape(a.name or a.ticker)}</span>"
+                f"<span class='small'>{a.ticker}</span><span style='font-weight:800;color:{'#ef5350' if chg >= 0 else '#5B9CFF'}'>{chg:+.2f}%</span></div>",
+                unsafe_allow_html=True)
+    render_tv_chart(a, key="pg", height=800, page=True)
 
 
 def page_analyze():
@@ -1493,7 +1498,7 @@ def _live(fn, every: int):
     return run
 
 
-PAGES = {"🏠 홈": _live(_view("home"), 60), "종목 분석": page_analyze, "⚡ 단타": _view("daytrade"), "📡 실시간 뉴스": _view("newsroom"), "⭐ 관심종목": page_live, "📊 성적표": _view("scorecard"), "🔔 알림 센터": lambda: V_AL.render(True),
+PAGES = {"🏠 홈": _live(_view("home"), 60), "종목 분석": page_analyze, "📉 차트": page_chart, "⚡ 단타": _view("daytrade"), "📡 실시간 뉴스": _view("newsroom"), "⭐ 관심종목": page_live, "📊 성적표": _view("scorecard"), "🔔 알림 센터": lambda: V_AL.render(True),
          "🏆 시가총액": _view("mcap", live_quotes), "🚀 모멘텀": _view("momentum_view", True), "🔥 바닥권 종목": page_bottoms,
          "⚖️ 종목 비교": lambda: V_CMP.render(cached_analyze), "📅 일정": V_CAL.render,
          "매크로·심리": page_market_all, "스마트머니": _live(_view("smartmoney"), 60), "⚙️ 설정": lambda: V_SET.render(list(PAGES), NAV_LABELS)}
@@ -1511,7 +1516,7 @@ st.session_state.setdefault("ticker", "")
 if "goto" in st.session_state:
     st.session_state["page"], st.session_state["ticker"] = st.session_state.pop("goto")
 
-NAV_LABELS = {"🏠 홈": "🏠  홈", "종목 분석": "📈  종목 분석", "⚡ 단타": "⚡  단타", "📡 실시간 뉴스": "📡  실시간 뉴스 · 속보", "⭐ 관심종목": "⭐  관심종목 · 실시간", "📊 성적표": "📊  신호 성적표",
+NAV_LABELS = {"🏠 홈": "🏠  홈", "종목 분석": "📈  종목 분석", "📉 차트": "📉  차트", "⚡ 단타": "⚡  단타", "📡 실시간 뉴스": "📡  실시간 뉴스 · 속보", "⭐ 관심종목": "⭐  관심종목 · 실시간", "📊 성적표": "📊  신호 성적표",
               "🔔 알림 센터": "🔔  알림 센터", "🏆 시가총액": "🏆  시가총액 · 히트맵", "🚀 모멘텀": "🚀  성장주 매수 타이밍",
               "🔥 바닥권 종목": "🔥  바닥권 종목", "⚖️ 종목 비교": "⚖️  종목 비교",
               "📅 일정": "📅  일정 · 공모주 청약", "매크로·심리": "🌐  매크로 · 금리 · 시장 체력", "스마트머니": "🧠  스마트머니", "⚙️ 설정": "⚙️  설정"}
@@ -1932,7 +1937,7 @@ APP_JS = """<script>
 })();
 </script>"""
 
-MOBILE_NAV = ["🏠 홈", "종목 분석", "⚡ 단타", "📡 실시간 뉴스", "⭐ 관심종목", "🏆 시가총액", "🚀 모멘텀", "⚙️ 설정"]
+MOBILE_NAV = ["🏠 홈", "종목 분석", "📉 차트", "⚡ 단타", "📡 실시간 뉴스", "⭐ 관심종목", "🏆 시가총액", "🚀 모멘텀", "⚙️ 설정"]
 
 
 def mobile_nav():
@@ -1945,7 +1950,7 @@ def mobile_nav():
     st.session_state["mnav_pick"] = cur if cur in MOBILE_NAV else None   # 사이드바로 이동해도 아래 메뉴 표시가 따라가게
     with st.container(key="mnav"):
         st.segmented_control("메뉴", MOBILE_NAV, key="mnav_pick", on_change=_go, label_visibility="collapsed",
-                             format_func=lambda k: {"🏠 홈": "🏠 홈", "종목 분석": "📈 분석", "⚡ 단타": "⚡ 단타", "📡 실시간 뉴스": "📡 뉴스", "⭐ 관심종목": "⭐ 관심", "🏆 시가총액": "🏆 시총", "🚀 모멘텀": "🚀 모멘텀",
+                             format_func=lambda k: {"🏠 홈": "🏠 홈", "종목 분석": "📈 분석", "📉 차트": "📉 차트", "⚡ 단타": "⚡ 단타", "📡 실시간 뉴스": "📡 뉴스", "⭐ 관심종목": "⭐ 관심", "🏆 시가총액": "🏆 시총", "🚀 모멘텀": "🚀 모멘텀",
                                                     "🔔 알림 센터": "🔔 알림", "🔥 바닥권 종목": "🔥 바닥권", "📊 성적표": "📊 성적표", 
                                                     "📅 일정": "📅 일정", "⚙️ 설정": "⚙️ 설정"}[k])
 

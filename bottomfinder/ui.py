@@ -280,7 +280,7 @@ export default function (component) {
 }
 """
 _sync = st.components.v2.component("bf_lsync", js=_SYNC_JS)
-SYNC_KEYS = ("ls_chart_prefs",)
+SYNC_KEYS = ("ls_chart_prefs", "ls_chart_draw")
 
 
 def sync_settings(server: dict, key: str = "bf_lsync") -> dict | None:
@@ -294,7 +294,7 @@ def sync_settings(server: dict, key: str = "bf_lsync") -> dict | None:
         return None
     try:
         d = _json.loads(v)
-        return d if d.get("k") in SYNC_KEYS and isinstance(d.get("v"), str) and len(d["v"]) < 20000 else None
+        return d if d.get("k") in SYNC_KEYS and isinstance(d.get("v"), str) and len(d["v"]) < 300000 else None
     except Exception:  # noqa: BLE001
         return None
 
