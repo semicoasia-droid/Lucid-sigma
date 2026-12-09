@@ -1870,7 +1870,7 @@ APP_JS = """<script>
     css.textContent = '#bf-bar{position:fixed;top:0;left:0;height:3px;width:0;z-index:1000001;pointer-events:none;opacity:0;'
       + 'background:linear-gradient(90deg,#2962FF,#00C2A8);box-shadow:0 0 8px rgba(41,98,255,.7);border-radius:0 2px 2px 0}'
       + '@keyframes bfIn{from{opacity:.35;transform:translateY(8px)}to{opacity:1;transform:none}}'
-      + '.bf-in [data-testid="stMainBlockContainer"]{animation:bfIn .28s ease-out}'
+      + '.bf-in [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > :not(.st-key-mnav):not(:has(.st-key-mnav)){animation:bfIn .28s ease-out}'
       + 'button:active,[role="radio"]:active,label:active{transform:scale(.98)}';
     document.head.appendChild(css);
     const bar = document.createElement('div');

@@ -344,7 +344,8 @@ function draw(root) {
   S.lines = (D.lines || []).map(x => S.candle.createPriceLine({ price: x.p, color: x.c, lineWidth: x.w || 1, lineStyle: x.s, axisLabelVisible: true, title: x.n }));
   if (!S.fitted && n) {
     S.fitted = true;
-    const from = Math.max(0, (D.from || 0) - 3);
+    const keep = el.clientWidth < 600 ? 60 : 120;   // 처음엔 최근 봉 위주로 확대해서 (손가락으로 벌리면 더 넓게)
+    const from = Math.max(0, (D.from || 0) - 3, n - keep);
     S.chart.timeScale().setVisibleLogicalRange({ from: from, to: n + 4 });
   }
   legend(root);
@@ -1424,9 +1425,12 @@ _NOTIFY_JS = """<script>
   });
   try {
     const AC = tw.AudioContext || tw.webkitAudioContext || window.AudioContext;
-    const ac = new AC(); const o = ac.createOscillator(), g = ac.createGain();
-    o.type = "sine"; o.frequency.value = __HZ__; g.gain.value = 0.08; o.connect(g); g.connect(ac.destination);
-    o.start(); setTimeout(() => { o.frequency.value = __HZ__ * 1.25; }, 160); setTimeout(() => { o.stop(); ac.close(); }, 380);
+    const ac = tw.__bfAC || (tw.__bfAC = new AC()); if (ac.state === "suspended") ac.resume();
+    const beep = (t0, f) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, ac.currentTime + t0); g.gain.exponentialRampToValueAtTime(0.25, ac.currentTime + t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + t0 + 0.22); o.connect(g); g.connect(ac.destination);
+      o.start(ac.currentTime + t0); o.stop(ac.currentTime + t0 + 0.25); };
+    beep(0, __HZ__); beep(0.28, __HZ__ * 1.25); beep(0.56, __HZ__ * 1.5);
   } catch (x) {}
   try { (tw.navigator || navigator).vibrate && (tw.navigator || navigator).vibrate([200, 100, 200]); } catch (x) {}
 })();
@@ -1441,6 +1445,10 @@ function topWin() { let w = window; try { while (w.parent && w.parent !== w) { v
 const tw = topWin();
 const inApp = (function () { try { return window.top !== tw; } catch (e) { return true; } })();
 const N = tw.Notification;
+if (!tw.__bfACinit) { tw.__bfACinit = true;        // 휴대폰은 터치 없이 소리를 못 내므로, 첫 터치 때 소리 장치를 열어 둔다
+  const unlock = () => { try { const AC = tw.AudioContext || tw.webkitAudioContext; const ac = tw.__bfAC || (tw.__bfAC = new AC());
+    if (ac.state === "suspended") ac.resume(); const o = ac.createOscillator(), g = ac.createGain(); g.gain.value = 0; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.01); } catch (e) {} };
+  ["pointerdown", "touchend", "keydown"].forEach(t => tw.document.addEventListener(t, unlock, {capture: true, passive: true})); }
 const get = () => { try { return tw.localStorage.getItem("bf_notify_on"); } catch (e) { return null; } };
 const put = v => { try { tw.localStorage.setItem("bf_notify_on", v); } catch (e) {} };
 // 처음: 브라우저에서 이미 허용해 둔 사람은 켜짐으로 시작
@@ -1616,6 +1624,26 @@ def _pick_detail(sel: str, picks: list, r: dict, mf: dict, market: str):
                     "차트로 흐름만 참고하세요.</div>", unsafe_allow_html=True)
 
 
+def _new_pick_alert(market: str, picks: list[dict]):
+    """✅ 확실 추천에 새 종목이 뜨면 알림 (소리 · 진동 · 앱/브라우저 알림 · 텔레그램). 화면을 처음 열 때 이미 있던 종목은 알리지 않음."""
+    key = f"dt_seen_{market}"
+    now = {p["ticker"] for p in picks}
+    seen = st.session_state.get(key)
+    st.session_state[key] = (seen or set()) | now
+    if seen is None:
+        return
+    new = [p for p in picks if p["ticker"] not in seen]
+    if not new:
+        return
+    ev = []
+    for p in new[:3]:
+        cur = _cur(p["market"])
+        ev.append({"ticker": p["ticker"], "name": p.get("name") or p["ticker"], "label": "새 단타 종목", "level": "entry",
+                   "tag": f"dtnew|{p['ticker']}|{datetime.now():%Y%m%d}",
+                   "text": f"🎯 새 단타 종목 · {p.get('name') or p['ticker']}\n진입 {px(p.get('entry'), cur)} · 목표 {px(p.get('t1'), cur)} · 손절 {px(p.get('stop'), cur)}"})
+    deliver(ev)
+
+
 def picks_body(market: str, paused: bool, every: int | None):
     # 전체 스캔(후보 22개 분봉 재평가)은 20초 이상 간격, 그 사이 빠른 갱신(5초)은 현재가로 상태만 갱신
     ck = f"dt_pk_res_{market}"
@@ -1666,6 +1694,7 @@ def picks_body(market: str, paused: bool, every: int | None):
                     "</div>", unsafe_allow_html=True)
     if not show_all:
         picks = [p for p in picks if p.get("sure")]
+    _new_pick_alert(market, picks)
 
     sel_key = f"dt_pick_{market}"
     tickers = [p["ticker"] for p in picks]
