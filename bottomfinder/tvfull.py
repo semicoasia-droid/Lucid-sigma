@@ -732,7 +732,200 @@ const IND = {
   disp: {nm: '이격도', al: 'disparity 이격도 이격', cat: 'osc', ps: [['n', '이평 기간', 20]], cs: ['#FFB74D'], desc: '이평선 대비 몇 % 위·아래 (100 = 같음)',
         calc: p => { const m = sma(C, p.n); return [{v: mapN(m, (x, i) => C[i] / x * 100)}]; }, lv: () => [100], lab: p => `이격도 ${p.n}`},
 };
-const CATN = {trend: '추세', band: '밴드·채널', osc: '모멘텀·오실레이터', vol: '거래량·변동성'};
+const CATN = {ma: '이동평균', trend: '추세', band: '밴드·채널', osc: '모멘텀·오실레이터', vol: '거래량·변동성'};
+// ---------- 트레이딩뷰 기본 지표 (추가분) ----------
+function rmaN(a, n) { const o = new Array(a.length).fill(null); let p = null, s = 0, c = 0;
+  for (let i = 0; i < a.length; i++) { const x = a[i]; if (x == null || !isFinite(x)) { if (p != null) o[i] = p; continue; }
+    if (p == null) { s += x; c++; if (c === n) { p = s / n; o[i] = p; } continue; } p = (p * (n - 1) + x) / n; o[i] = p; } return o; }
+function wmaN(a, n) { const o = new Array(a.length).fill(null), den = n * (n + 1) / 2;
+  for (let i = n - 1; i < a.length; i++) { let s = 0, ok = true; for (let j = 0; j < n; j++) { const x = a[i - j]; if (x == null) { ok = false; break; } s += x * (n - j); } if (ok) o[i] = s / den; } return o; }
+const zip = (a, b, fn) => a.map((x, i) => x == null || b[i] == null ? null : fn(x, b[i], i));
+const sumN = (a, n) => mapN(smaN(a, n), x => x * n);
+const lagN = (a, k) => a.map((_, i) => i - k >= 0 ? a[i - k] : null);
+const chg = (a, k = 1) => a.map((x, i) => i < k || x == null || a[i - k] == null ? null : x - a[i - k]);
+const HL2 = H.map((h, i) => (h + L[i]) / 2), HLC3 = C.map((c, i) => (H[i] + L[i] + c) / 3);
+function stdN(a, n) { const m = smaN(a, n), m2 = smaN(a.map(x => x == null ? null : x * x), n); return zip(m, m2, (x, y) => Math.sqrt(Math.max(0, y - x * x))); }
+function hhN(a, n) { return a.map((_, i) => { if (i < n - 1) return null; let m = -Infinity; for (let j = i - n + 1; j <= i; j++) { if (a[j] == null) return null; m = Math.max(m, a[j]); } return m; }); }
+function llN(a, n) { return a.map((_, i) => { if (i < n - 1) return null; let m = Infinity; for (let j = i - n + 1; j <= i; j++) { if (a[j] == null) return null; m = Math.min(m, a[j]); } return m; }); }
+function linreg(a, n, off = 0) { return a.map((_, i) => { if (i < n - 1) return null; let sx = 0, sy = 0, sxy = 0, sxx = 0;
+  for (let k = 0; k < n; k++) { const y = a[i - n + 1 + k]; if (y == null) return null; sx += k; sy += y; sxy += k * y; sxx += k * k; }
+  const b = (n * sxy - sx * sy) / (n * sxx - sx * sx), c0 = (sy - b * sx) / n; return c0 + b * (n - 1 - off); }); }
+function rciA(a, n) { return a.map((_, i) => { if (i < n - 1) return null; const w = a.slice(i - n + 1, i + 1); if (w.some(x => x == null)) return null;
+  const ord = w.map((v, k) => [v, k]).sort((x, y) => y[0] - x[0]); const rk = new Array(n); let k = 0;
+  while (k < n) { let e = k; while (e + 1 < n && ord[e + 1][0] === ord[k][0]) e++; for (let m = k; m <= e; m++) rk[ord[m][1]] = (k + e) / 2 + 1; k = e + 1; }
+  let d = 0; for (let t = 0; t < n; t++) d += (rk[t] - (n - t)) ** 2; return (1 - 6 * d / (n * (n * n - 1))) * 100; }); }
+const pctLevels = a => a;
+function tsiA(src, lo, sh) { const m = chg(src), a = m.map(x => x == null ? null : Math.abs(x));
+  return zip(ema(ema(m, lo), sh), ema(ema(a, lo), sh), (x, y) => y ? 100 * x / y : 0); }
+function adLine() { const o = []; let s = 0; for (let i = 0; i < N; i++) { const r = H[i] - L[i]; s += r ? ((C[i] - L[i]) - (H[i] - C[i])) / r * (V[i] || 0) : 0; o.push(s); } return o; }
+function zigzag(dev, depth) { const o = new Array(N).fill(null), pv = []; let dir = 0, ei = 0;
+  for (let i = 1; i < N; i++) {
+    if (dir >= 0 && H[i] >= H[ei]) { ei = i; if (dir === 0) dir = 1; }
+    else if (dir <= 0 && L[i] <= L[ei]) { ei = i; if (dir === 0) dir = -1; }
+    if (dir === 1 && L[i] <= H[ei] * (1 - dev / 100) && i - ei >= 1) { pv.push([ei, H[ei]]); dir = -1; ei = i; }
+    else if (dir === -1 && H[i] >= L[ei] * (1 + dev / 100) && i - ei >= 1) { pv.push([ei, L[ei]]); dir = 1; ei = i; } }
+  pv.push([ei, dir === 1 ? H[ei] : L[ei]]);
+  const p2 = pv.filter((p, k) => k === 0 || p[0] - pv[k - 1][0] >= Math.max(1, depth / 4));
+  for (let k = 1; k < p2.length; k++) { const [a, va] = p2[k - 1], [b, vb] = p2[k]; for (let i = a; i <= b; i++) o[i] = va + (vb - va) * (i - a) / Math.max(1, b - a); }
+  return o; }
+function pivotsStd() {   // 분봉: 전날 · 일봉: 전달 · 주/월봉: 전해 고·저·종 → P, R1~3, S1~3
+  const key = i => { const d = new Date(D.t[i] * 1000); return D.intraday ? Math.floor(D.t[i] / 86400) : D.tf === '일' ? d.getUTCFullYear() * 12 + d.getUTCMonth() : d.getUTCFullYear(); };
+  const out = [[], [], [], [], [], [], []].map(() => new Array(N).fill(null)); let ph = null, pl = null, pc = null, ch = -Infinity, cl = Infinity, cur = null, lv = null;
+  for (let i = 0; i < N; i++) { const k = key(i);
+    if (k !== cur) { if (cur != null) { ph = ch; pl = cl; pc = C[i - 1]; const P = (ph + pl + pc) / 3;
+        lv = [P, 2 * P - pl, P + (ph - pl), ph + 2 * (P - pl), 2 * P - ph, P - (ph - pl), pl - 2 * (ph - P)]; }
+      cur = k; ch = -Infinity; cl = Infinity; if (lv) { ch = H[i]; cl = L[i]; continue; } }   // 새 구간 첫 봉은 비워서 선이 이어지지 않게
+    ch = Math.max(ch, H[i]); cl = Math.min(cl, L[i]); if (lv) lv.forEach((v, j) => out[j][i] = v); }
+  return out; }
+function lrChannel(n, k) { const o = [new Array(N).fill(null), new Array(N).fill(null), new Array(N).fill(null)]; n = Math.min(n, N); if (n < 3) return o;
+  const s = N - n; let sx = 0, sy = 0, sxy = 0, sxx = 0; for (let j = 0; j < n; j++) { sx += j; sy += C[s + j]; sxy += j * C[s + j]; sxx += j * j; }
+  const b = (n * sxy - sx * sy) / (n * sxx - sx * sx), a = (sy - b * sx) / n; let e = 0; for (let j = 0; j < n; j++) e += (C[s + j] - (a + b * j)) ** 2;
+  const sd = Math.sqrt(e / n); for (let j = 0; j < n; j++) { const m = a + b * j; o[0][s + j] = m + k * sd; o[1][s + j] = m; o[2][s + j] = m - k * sd; } return o; }
+const annual = () => D.tf === '주' ? 365 / 7 : D.tf === '월' ? 12 : 365;
+const bbOf = (n, k) => { const m = sma(C, n), s = stdev(C, n); return {m, u: mapN(m, (x, i) => x + k * s[i]), l: mapN(m, (x, i) => x - k * s[i])}; };
+const swma = a => a.map((x, i) => i < 3 || [0, 1, 2, 3].some(j => a[i - j] == null) ? null : (a[i] + 2 * a[i - 1] + 2 * a[i - 2] + a[i - 3]) / 6);
+const GUP = ['#00E5FF', '#18D3F0', '#30C1E1', '#48AFD2', '#609DC3', '#788BB4', '#FF8A65', '#F47B5C', '#E96C53', '#DE5D4A', '#D34E41', '#C83F38'];
+
+Object.assign(IND, {
+  // ── 이동평균
+  dema: {nm: '이중 지수 이동평균 (DEMA)', al: 'dema double ema', cat: 'ma', ov: 1, ps: [['n', '기간', 9]], cs: ['#4DD0E1'], desc: 'EMA 의 늦음을 줄인 평균선',
+         calc: p => { const e1 = ema(C, p.n), e2 = ema(e1, p.n); return [{v: zip(e1, e2, (a, b) => 2 * a - b)}]; }, lab: p => `DEMA ${p.n}`},
+  tema: {nm: '삼중 지수 이동평균 (TEMA)', al: 'tema triple ema', cat: 'ma', ov: 1, ps: [['n', '기간', 9]], cs: ['#80DEEA'], desc: '더 빠르게 따라오는 평균선',
+         calc: p => { const e1 = ema(C, p.n), e2 = ema(e1, p.n), e3 = ema(e2, p.n); return [{v: e1.map((a, i) => a == null || e2[i] == null || e3[i] == null ? null : 3 * a - 3 * e2[i] + e3[i])}]; }, lab: p => `TEMA ${p.n}`},
+  hma: {nm: '헐 이동평균 (Hull MA)', al: 'hma hull moving average', cat: 'ma', ov: 1, ps: [['n', '기간', 9]], cs: ['#FFEE58'], desc: '부드러우면서 빠른 평균선',
+        calc: p => { const a = wmaN(C, Math.max(1, Math.round(p.n / 2))), b = wmaN(C, p.n); return [{v: wmaN(zip(a, b, (x, y) => 2 * x - y), Math.max(1, Math.round(Math.sqrt(p.n))))}]; }, lab: p => `HMA ${p.n}`},
+  smma: {nm: '평활 이동평균 (SMMA · RMA)', al: 'smma rma smoothed', cat: 'ma', ov: 1, ps: [['n', '기간', 7]], cs: ['#CE93D8'], desc: '천천히 움직이는 평균선', calc: p => [{v: rmaN(C, p.n)}], lab: p => `SMMA ${p.n}`},
+  vwma: {nm: '거래량 가중 이동평균 (VWMA)', al: 'vwma volume weighted moving average', cat: 'ma', ov: 1, ps: [['n', '기간', 20]], cs: ['#FFAB40'], desc: '거래가 많았던 가격에 더 무게',
+         calc: p => [{v: zip(sumN(C.map((c, i) => c * (V[i] || 0)), p.n), sumN(V.map(v => v || 0), p.n), (a, b) => b ? a / b : null)}], lab: p => `VWMA ${p.n}`},
+  alma: {nm: '아르노 르구 이동평균 (ALMA)', al: 'alma arnaud legoux', cat: 'ma', ov: 1, ps: [['n', '기간', 9], ['off', '오프셋', 0.85], ['sg', '시그마', 6]], cs: ['#69F0AE'], desc: '잡음이 적은 평균선',
+         calc: p => { const m = p.off * (p.n - 1), s = p.n / p.sg, w = []; for (let k = 0; k < p.n; k++) w.push(Math.exp(-((k - m) ** 2) / (2 * s * s))); const ws = w.reduce((x, y) => x + y, 0);
+           return [{v: C.map((_, i) => { if (i < p.n - 1) return null; let t = 0; for (let k = 0; k < p.n; k++) t += w[k] * C[i - p.n + 1 + k]; return t / ws; })}]; }, lab: p => `ALMA ${p.n}`},
+  lsma: {nm: '최소제곱 이동평균 (LSMA)', al: 'lsma least squares linear regression curve 회귀', cat: 'ma', ov: 1, ps: [['n', '기간', 25]], cs: ['#FF80AB'], desc: '회귀선 끝값을 이은 평균선', calc: p => [{v: linreg(C, p.n)}], lab: p => `LSMA ${p.n}`},
+  mcg: {nm: '맥기니 다이내믹', al: 'mcginley dynamic', cat: 'ma', ov: 1, ps: [['n', '기간', 14]], cs: ['#B2FF59'], desc: '속도에 맞춰 스스로 조절하는 평균선',
+        calc: p => { const o = new Array(N).fill(null); let m = null; for (let i = 0; i < N; i++) { m = m == null ? C[i] : m + (C[i] - m) / (p.n * Math.pow(C[i] / m, 4)); if (i >= p.n - 1) o[i] = m; } return [{v: o}]; }, lab: p => `McGinley ${p.n}`},
+  kama: {nm: '적응형 이동평균 (KAMA)', al: 'kama kaufman adaptive moving average', cat: 'ma', ov: 1, ps: [['n', '기간', 10], ['f', '빠른', 2], ['s', '느린', 30]], cs: ['#18FFFF'], desc: '추세 땐 빠르게, 횡보 땐 느리게',
+         calc: p => { const o = new Array(N).fill(null), fs = 2 / (p.f + 1), ss = 2 / (p.s + 1); let k = null;
+           for (let i = p.n; i < N; i++) { let vol = 0; for (let j = i - p.n + 1; j <= i; j++) vol += Math.abs(C[j] - C[j - 1]); const er = vol ? Math.abs(C[i] - C[i - p.n]) / vol : 0, sc = (er * (fs - ss) + ss) ** 2;
+             k = k == null ? C[i] : k + sc * (C[i] - k); o[i] = k; } return [{v: o}]; }, lab: p => `KAMA ${p.n}`},
+  macross: {nm: '이동평균 교차 (MA Cross)', al: 'ma cross golden dead cross 골든크로스 데드크로스', cat: 'ma', ov: 1, ps: [['a', '짧은 기간', 9], ['b', '긴 기간', 21]], cs: ['#00E676', '#FF5252'],
+            desc: '짧은 선이 긴 선을 위로 뚫으면 골든크로스', calc: p => [{v: sma(C, p.a)}, {v: sma(C, p.b)}], lab: p => `MA Cross ${p.a}·${p.b}`},
+  ribbon: {nm: '이동평균 리본', al: 'moving average ribbon 리본 20 50 100 200', cat: 'ma', ov: 1, ps: [['a', '1', 20], ['b', '2', 50], ['c', '3', 100], ['d', '4', 200]], cs: ['#F6E05E', '#F6AD55', '#ED8936', '#E53E3E'],
+           desc: '평균선 4개 — 펼쳐지면 추세, 엉키면 횡보', calc: p => [p.a, p.b, p.c, p.d].map(n => ({v: sma(C, n)})), lab: p => `리본 ${p.a}·${p.b}·${p.c}·${p.d}`},
+  gmma: {nm: '구피 다중 이동평균 (GMMA)', al: 'guppy multiple moving average gmma', cat: 'ma', ov: 1, ps: [], cs: GUP, desc: '단기 6개 · 장기 6개 EMA 묶음',
+         calc: () => [3, 5, 8, 10, 12, 15, 30, 35, 40, 45, 50, 60].map(n => ({v: ema(C, n)})), lab: () => 'GMMA', w: 1},
+  median: {nm: '미디언 (중앙값)', al: 'median 중앙값', cat: 'ma', ov: 1, ps: [['n', '기간', 3], ['a', 'ATR 기간', 14], ['m', 'ATR 배수', 2]], cs: ['#FF9100', '#9AA0B4', '#9AA0B4'], desc: '중간값 ± ATR 띠',
+           calc: p => { const md = HL2.map((_, i) => { if (i < p.n - 1) return null; const w = HL2.slice(i - p.n + 1, i + 1).sort((x, y) => x - y); return p.n % 2 ? w[(p.n - 1) / 2] : (w[p.n / 2 - 1] + w[p.n / 2]) / 2; }), a = atr(p.a);
+             return [{v: md}, {v: zip(md, a, (x, y) => x + p.m * y)}, {v: zip(md, a, (x, y) => x - p.m * y)}]; }, lab: p => `Median ${p.n}`},
+  // ── 추세
+  alli: {nm: '윌리엄스 앨리게이터', al: 'williams alligator 악어', cat: 'trend', ov: 1, ps: [['j', '턱', 13], ['t', '이빨', 8], ['l', '입술', 5]], cs: ['#2962FF', '#E91E63', '#66BB6A'],
+         desc: '세 선이 벌어지면 추세 시작', calc: p => [{v: lagN(rmaN(HL2, p.j), 8)}, {v: lagN(rmaN(HL2, p.t), 5)}, {v: lagN(rmaN(HL2, p.l), 3)}], lab: p => `Alligator ${p.j}·${p.t}·${p.l}`},
+  fract: {nm: '윌리엄스 프랙탈', al: 'williams fractals 프랙탈', cat: 'trend', ov: 1, ps: [['n', '좌우 봉 수', 2]], cs: ['#FF5252', '#00E676'], dots: 1, desc: '위 점 = 꼭대기 · 아래 점 = 바닥',
+          calc: p => { const up = new Array(N).fill(null), dn = new Array(N).fill(null);
+            for (let i = p.n; i < N - p.n; i++) { let u = true, d = true; for (let j = 1; j <= p.n; j++) { if (!(H[i] > H[i - j] && H[i] > H[i + j])) u = false; if (!(L[i] < L[i - j] && L[i] < L[i + j])) d = false; }
+              if (u) up[i] = H[i]; if (d) dn[i] = L[i]; } return [{v: up}, {v: dn}]; }, lab: p => `Fractals ${p.n}`},
+  zz: {nm: '지그재그', al: 'zig zag zigzag 지그재그 파동', cat: 'trend', ov: 1, ps: [['d', '변동 %', 5], ['n', '최소 봉 수', 10]], cs: ['#FFD54F'], desc: '작은 흔들림을 빼고 큰 파동만', calc: p => [{v: zigzag(p.d, p.n)}], lab: p => `ZigZag ${p.d}%`},
+  ckstop: {nm: '샹드 크롤 스톱', al: 'chande kroll stop 손절', cat: 'trend', ov: 1, ps: [['p', 'ATR 기간', 10], ['x', '배수', 1], ['q', '기간', 9]], cs: ['#FF5252', '#00E676'], desc: '빨강 = 매도 쪽 손절선 · 초록 = 매수 쪽 손절선',
+           calc: p => { const a = atr(p.p), fh = zip(hh(H, p.p), a, (x, y) => x - p.x * y), fl = zip(ll(L, p.p), a, (x, y) => x + p.x * y); return [{v: hhN(fh, p.q)}, {v: llN(fl, p.q)}]; }, lab: p => `Chande Kroll ${p.p}, ${p.x}, ${p.q}`},
+  pivot: {nm: '피봇 포인트 (스탠다드)', al: 'pivot points standard 피봇 지지 저항', cat: 'trend', ov: 1, ps: [], cs: ['#FFD54F', '#FF5252', '#FF7B7B', '#FFA5A5', '#00E676', '#5CF0A0', '#9DF5C6'],
+          desc: '분봉은 전날 · 일봉은 전달 · 주/월봉은 전해 고·저·종으로 P · R1~3 · S1~3', calc: () => pivotsStd().map(v => ({v})), lab: () => 'Pivots', w: 1},
+  hl52: {nm: '52주 최고·최저', al: '52 week high low 신고가 신저가', cat: 'trend', ov: 1, ps: [['n', '봉 수', 252]], cs: ['#00E676', '#FF5252'], desc: '기간 안 가장 높은·낮은 가격 (일봉 252 = 1년)',
+         calc: p => [{v: hh(H, Math.min(p.n, N))}, {v: ll(L, Math.min(p.n, N))}], lab: p => `최고·최저 ${p.n}`},
+  // ── 밴드·채널
+  lrc: {nm: '선형 회귀 채널', al: 'linear regression channel 회귀 채널', cat: 'band', ov: 1, ps: [['n', '기간', 100], ['k', '표준편차 배수', 2]], cs: ['#5B9CFF', '#FF9800', '#5B9CFF'], desc: '최근 N봉 추세선 ± 흔들림 폭',
+        calc: p => lrChannel(p.n, p.k).map(v => ({v})), lab: p => `회귀 채널 ${p.n}`},
+  mac: {nm: '이동평균 채널', al: 'moving average channel', cat: 'band', ov: 1, ps: [['n', '기간', 20]], cs: ['#26A69A', '#EF5350'], desc: '고가 평균 · 저가 평균 띠', calc: p => [{v: sma(H, p.n)}, {v: sma(L, p.n)}], lab: p => `MA 채널 ${p.n}`},
+  bbpb: {nm: '볼린저 %B', al: 'bollinger %b percent b', cat: 'band', ps: [['n', '기간', 20], ['k', '배수', 2]], cs: ['#26C6DA'], desc: '1 위 = 밴드 위 · 0 아래 = 밴드 아래',
+         calc: p => { const b = bbOf(p.n, p.k); return [{v: C.map((c, i) => b.u[i] == null || b.u[i] === b.l[i] ? null : (c - b.l[i]) / (b.u[i] - b.l[i]))}]; }, lv: () => [1, 0.5, 0], lab: p => `%B ${p.n}`},
+  bbw: {nm: '볼린저 밴드폭', al: 'bollinger bandwidth bbw 스퀴즈 squeeze', cat: 'band', ps: [['n', '기간', 20], ['k', '배수', 2]], cs: ['#FF9800'], desc: '좁아지면(스퀴즈) 곧 크게 움직일 수 있음',
+        calc: p => { const b = bbOf(p.n, p.k); return [{v: b.m.map((m, i) => m == null ? null : (b.u[i] - b.l[i]) / m * 100)}]; }, lab: p => `BBW ${p.n}`},
+  bbtrend: {nm: 'BB 트렌드', al: 'bbtrend bollinger trend', cat: 'band', ps: [['a', '짧은', 20], ['b', '긴', 50], ['k', '배수', 2]], cs: ['#26A69A'], desc: '+ 상승 추세 · − 하락 추세 (막대)',
+            calc: p => { const s = bbOf(p.a, p.k), l = bbOf(p.b, p.k); return [{h: s.m.map((m, i) => m == null || l.u[i] == null ? null : (Math.abs(s.l[i] - l.l[i]) - Math.abs(s.u[i] - l.u[i])) / m * 100)}]; }, lv: () => [0], lab: p => `BBTrend ${p.a}, ${p.b}`},
+  adr: {nm: '평균 하루 범위 (ADR)', al: 'average day range adr', cat: 'vol', ps: [['n', '기간', 14]], cs: ['#FFB74D'], desc: '봉 하나의 평균 고저 폭', pr: 1, calc: p => [{v: sma(H.map((h, i) => h - L[i]), p.n)}], lab: p => `ADR ${p.n}`},
+  hv: {nm: '역사적 변동성 (HV)', al: 'historical volatility hv 변동성', cat: 'vol', ps: [['n', '기간', 10]], cs: ['#F06292'], desc: '연 환산 변동성 %',
+       calc: p => { const lr = C.map((c, i) => i ? Math.log(c / C[i - 1]) : null); return [{v: mapN(stdN(lr, p.n), x => x * Math.sqrt(annual()) * 100)}]; }, lab: p => `HV ${p.n}`},
+  rvi2: {nm: '상대 변동성 지수 (RVI)', al: 'relative volatility index', cat: 'vol', ps: [['n', '표준편차 기간', 10], ['m', '평활', 14]], cs: ['#7E57C2'], desc: '50 위 = 오를 때 변동성이 큼',
+         calc: p => { const s = stdev(C, p.n), d = chg(C), up = ema(s.map((x, i) => x == null || d[i] == null ? null : d[i] > 0 ? x : 0), p.m), dn = ema(s.map((x, i) => x == null || d[i] == null ? null : d[i] <= 0 ? x : 0), p.m);
+           return [{v: zip(up, dn, (a, b) => a + b ? a / (a + b) * 100 : 50)}]; }, lv: () => [80, 50, 20], rg: [0, 100], lab: p => `RVI ${p.n}`},
+  chop: {nm: '초피니스 지수 (횡보 지수)', al: 'choppiness index chop 횡보', cat: 'vol', ps: [['n', '기간', 14]], cs: ['#4DB6AC'], desc: '61.8 위 = 횡보 · 38.2 아래 = 추세',
+         calc: p => { const s = sumN(tr(), p.n), a = hh(H, p.n), b = ll(L, p.n); return [{v: s.map((x, i) => x == null || a[i] == null || a[i] === b[i] ? null : 100 * Math.log10(x / (a[i] - b[i])) / Math.log10(p.n))}]; },
+         lv: () => [61.8, 38.2], rg: [0, 100], lab: p => `CHOP ${p.n}`},
+  mass: {nm: '매스 인덱스', al: 'mass index', cat: 'vol', ps: [['n', '기간', 10]], cs: ['#FF8A65'], desc: '27 넘었다 26.5 아래로 = 반전 가능',
+         calc: p => { const sp = H.map((h, i) => h - L[i]), e1 = ema(sp, 9), e2 = ema(e1, 9); return [{v: sumN(zip(e1, e2, (a, b) => b ? a / b : null), p.n)}]; }, lab: p => `Mass ${p.n}`},
+  // ── 모멘텀·오실레이터
+  ao: {nm: '어썸 오실레이터 (AO)', al: 'awesome oscillator ao', cat: 'osc', ps: [], cs: ['#26A69A'], desc: '0 위 상승 힘 · 막대 색 = 늘어남/줄어듦',
+       calc: () => [{h: zip(sma(HL2, 5), sma(HL2, 34), (a, b) => a - b)}], lv: () => [0], lab: () => 'AO'},
+  ac: {nm: '가속 오실레이터 (AC)', al: 'accelerator oscillator ac', cat: 'osc', ps: [], cs: ['#26A69A'], desc: 'AO 의 가속도',
+       calc: () => { const ao = zip(sma(HL2, 5), sma(HL2, 34), (a, b) => a - b); return [{h: zip(ao, smaN(ao, 5), (a, b) => a - b)}]; }, lv: () => [0], lab: () => 'AC'},
+  aroon: {nm: '아룬 (Aroon)', al: 'aroon up down', cat: 'osc', ps: [['n', '기간', 14]], cs: ['#FF9800', '#2962FF'], desc: '주황(위) > 파랑(아래) = 상승 우위',
+          calc: p => { const up = new Array(N).fill(null), dn = new Array(N).fill(null);
+            for (let i = p.n; i < N; i++) { let hi = i, lo = i; for (let j = i - p.n; j <= i; j++) { if (H[j] >= H[hi]) hi = j; if (L[j] <= L[lo]) lo = j; } up[i] = 100 * (p.n - (i - hi)) / p.n; dn[i] = 100 * (p.n - (i - lo)) / p.n; }
+            return [{v: up}, {v: dn}]; }, rg: [0, 100], lab: p => `Aroon ${p.n}`},
+  bop: {nm: '힘의 균형 (BOP)', al: 'balance of power bop', cat: 'osc', ps: [], cs: ['#EF5350'], desc: '+ 매수 우위 · − 매도 우위', calc: () => [{v: C.map((c, i) => H[i] === L[i] ? 0 : (c - O[i]) / (H[i] - L[i]))}], lv: () => [0], lab: () => 'BOP'},
+  bbp: {nm: '불 베어 파워', al: 'bull bear power elder', cat: 'osc', ps: [['n', '기간', 13]], cs: ['#26A69A'], desc: '+ 매수세 · − 매도세 (막대)',
+        calc: p => { const e = ema(C, p.n); return [{h: e.map((x, i) => x == null ? null : H[i] - x + L[i] - x)}]; }, lv: () => [0], lab: p => `BBP ${p.n}`},
+  cmo: {nm: '샹드 모멘텀 오실레이터 (CMO)', al: 'chande momentum oscillator cmo', cat: 'osc', ps: [['n', '기간', 9]], cs: ['#4FC3F7'], desc: '+50 과열 · −50 침체',
+        calc: p => { const d = chg(C), u = sumN(d.map(x => x == null ? null : Math.max(x, 0)), p.n), w = sumN(d.map(x => x == null ? null : Math.max(-x, 0)), p.n); return [{v: zip(u, w, (a, b) => a + b ? 100 * (a - b) / (a + b) : 0)}]; },
+        lv: () => [50, 0, -50], rg: [-100, 100], lab: p => `CMO ${p.n}`},
+  crsi: {nm: '코너스 RSI', al: 'connors rsi crsi', cat: 'osc', ps: [['a', 'RSI', 3], ['b', '연속 RSI', 2], ['c', '순위 기간', 100]], cs: ['#2962FF'], desc: '90 위 과열 · 10 아래 침체 (단기 반등)',
+         calc: p => { const st = [0]; for (let i = 1; i < N; i++) { const pr = st[i - 1]; st.push(C[i] > C[i - 1] ? (pr > 0 ? pr + 1 : 1) : C[i] < C[i - 1] ? (pr < 0 ? pr - 1 : -1) : 0); }
+           const r1 = chg(C).map((x, i) => x == null ? null : x / C[i - 1] * 100), pr = r1.map((x, i) => { if (i < p.c) return null; let c = 0; for (let j = i - p.c; j < i; j++) if (r1[j] != null && r1[j] < x) c++; return c / p.c * 100; });
+           const a = rsiA(C, p.a), b = rsiA(st, p.b); return [{v: a.map((x, i) => x == null || b[i] == null || pr[i] == null ? null : (x + b[i] + pr[i]) / 3)}]; }, lv: () => [90, 10], rg: [0, 100], lab: p => `CRSI ${p.a}, ${p.b}, ${p.c}`},
+  copp: {nm: '코폭 커브', al: 'coppock curve', cat: 'osc', ps: [['w', 'WMA', 10], ['l', '긴 ROC', 14], ['s', '짧은 ROC', 11]], cs: ['#2962FF'], desc: '0 아래에서 위로 꺾이면 장기 바닥 신호',
+         calc: p => { const roc = n => C.map((c, i) => i < n ? null : (c / C[i - n] - 1) * 100); return [{v: wmaN(zip(roc(p.l), roc(p.s), (a, b) => a + b), p.w)}]; }, lv: () => [0], lab: p => `Coppock ${p.w}`},
+  dpo: {nm: '추세 제거 가격 오실레이터 (DPO)', al: 'detrended price oscillator dpo', cat: 'osc', ps: [['n', '기간', 21]], cs: ['#43A047'], desc: '추세를 뺀 짧은 사이클', pr: 1,
+        calc: p => { const m = sma(C, p.n), k = Math.floor(p.n / 2) + 1; return [{v: C.map((c, i) => i < k || m[i - k] == null ? null : c - m[i - k])}]; }, lv: () => [0], lab: p => `DPO ${p.n}`},
+  fisher: {nm: '피셔 변환', al: 'fisher transform', cat: 'osc', ps: [['n', '기간', 9]], cs: ['#2962FF', '#FF6D00'], desc: '두 선 교차 = 전환 신호',
+           calc: p => { const a = hh(HL2, p.n), b = ll(HL2, p.n), F = new Array(N).fill(null); let v = 0, f0 = 0;
+             for (let i = 0; i < N; i++) { if (a[i] == null) continue; const r = a[i] === b[i] ? 0 : (HL2[i] - b[i]) / (a[i] - b[i]) - 0.5; v = Math.max(-0.999, Math.min(0.999, 0.66 * r + 0.67 * v));
+               f0 = 0.5 * Math.log((1 + v) / (1 - v)) + 0.5 * f0; F[i] = f0; } return [{v: F}, {v: lagN(F, 1)}]; }, lv: () => [1.5, 0, -1.5], lab: p => `Fisher ${p.n}`},
+  kst: {nm: 'KST (Know Sure Thing)', al: 'know sure thing kst', cat: 'osc', ps: [], cs: ['#009688', '#F44336'], desc: '초록이 빨강 위로 = 상승 전환',
+        calc: () => { const roc = n => C.map((c, i) => i < n ? null : (c / C[i - n] - 1) * 100), k = [[10, 10, 1], [15, 10, 2], [20, 10, 3], [30, 15, 4]].map(([r, s, w]) => mapN(smaN(roc(r), s), x => x * w));
+          const v = k[0].map((x, i) => k.some(a => a[i] == null) ? null : k[0][i] + k[1][i] + k[2][i] + k[3][i]); return [{v}, {v: smaN(v, 9)}]; }, lv: () => [0], lab: () => 'KST'},
+  ppo: {nm: '가격 오실레이터 (PPO)', al: 'percentage price oscillator ppo price oscillator', cat: 'osc', ps: [['f', '빠른', 12], ['s', '느린', 26], ['g', '시그널', 9]], cs: ['#2962FF', '#FF9800'], desc: 'MACD 를 % 로',
+        calc: p => { const v = zip(ema(C, p.f), ema(C, p.s), (a, b) => (a - b) / b * 100), g = ema(v, p.g); return [{v}, {v: g}, {h: zip(v, g, (a, b) => a - b)}]; }, lv: () => [0], lab: p => `PPO ${p.f}, ${p.s}, ${p.g}`},
+  rvgi: {nm: '상대 활력 지수 (RVGI)', al: 'relative vigor index rvgi rvi', cat: 'osc', ps: [['n', '기간', 10]], cs: ['#008FFF', '#FF0000'], desc: '파랑이 빨강 위로 = 상승 힘',
+         calc: p => { const v = zip(sumN(swma(C.map((c, i) => c - O[i])), p.n), sumN(swma(H.map((h, i) => h - L[i])), p.n), (a, b) => b ? a / b : 0); return [{v}, {v: swma(v)}]; }, lv: () => [0], lab: p => `RVGI ${p.n}`},
+  rci: {nm: 'RCI (순위 상관 지수)', al: 'rank correlation index rci', cat: 'osc', ps: [['n', '기간', 9]], cs: ['#2962FF'], desc: '+80 과열 · −80 침체', calc: p => [{v: rciA(C, p.n)}], lv: () => [80, 0, -80], rg: [-100, 100], lab: p => `RCI ${p.n}`},
+  rcir: {nm: 'RCI 리본', al: 'rci ribbon', cat: 'osc', ps: [['a', '짧은', 10], ['b', '중간', 30], ['c', '긴', 50]], cs: ['#F44336', '#2962FF', '#4CAF50'], desc: 'RCI 3개 — 같이 꺾이면 강한 신호',
+         calc: p => [p.a, p.b, p.c].map(n => ({v: rciA(C, n)})), lv: () => [80, -80], rg: [-100, 100], lab: p => `RCI 리본 ${p.a}·${p.b}·${p.c}`},
+  smi: {nm: '스토캐스틱 모멘텀 지수 (SMI)', al: 'stochastic momentum index smi', cat: 'osc', ps: [['k', '%K', 10], ['d', '%D', 3], ['e', '시그널', 10]], cs: ['#2962FF', '#FF6D00'], desc: '+40 과열 · −40 침체',
+        calc: p => { const a = hh(H, p.k), b = ll(L, p.k), rel = C.map((c, i) => a[i] == null ? null : c - (a[i] + b[i]) / 2), df = a.map((x, i) => x == null ? null : x - b[i]);
+          const v = zip(ema(ema(rel, p.d), p.d), ema(ema(df, p.d), p.d), (x, y) => y ? x / (y / 2) * 100 : 0); return [{v}, {v: ema(v, p.e)}]; }, lv: () => [40, -40], lab: p => `SMI ${p.k}, ${p.d}`},
+  smio: {nm: 'SMI 에르고딕 지표·오실레이터', al: 'smi ergodic indicator oscillator', cat: 'osc', ps: [['s', '짧은', 5], ['l', '긴', 20], ['g', '시그널', 5]], cs: ['#2962FF', '#FF6D00'], desc: '선 교차 · 막대 = 차이',
+         calc: p => { const v = tsiA(C, p.l, p.s), g = ema(v, p.g); return [{v}, {v: g}, {h: zip(v, g, (a, b) => a - b)}]; }, lv: () => [0], lab: p => `SMI Ergodic ${p.s}, ${p.l}`},
+  tsi: {nm: '트루 스트렝스 지수 (TSI)', al: 'true strength index tsi', cat: 'osc', ps: [['l', '긴', 25], ['s', '짧은', 13], ['g', '시그널', 13]], cs: ['#2962FF', '#E91E63'], desc: '0 위 상승 · 선 교차 = 전환',
+        calc: p => { const v = tsiA(C, p.l, p.s); return [{v}, {v: ema(v, p.g)}]; }, lv: () => [0], lab: p => `TSI ${p.l}, ${p.s}`},
+  trix: {nm: 'TRIX', al: 'trix triple exponential', cat: 'osc', ps: [['n', '기간', 18]], cs: ['#F44336'], desc: '0 위 상승 · 0 아래 하락',
+         calc: p => { const t = ema(ema(ema(C.map(Math.log), p.n), p.n), p.n); return [{v: mapN(chg(t), x => x * 10000)}]; }, lv: () => [0], lab: p => `TRIX ${p.n}`},
+  uo: {nm: '얼티밋 오실레이터', al: 'ultimate oscillator uo', cat: 'osc', ps: [['a', '짧은', 7], ['b', '중간', 14], ['c', '긴', 28]], cs: ['#F44336'], desc: '70 과열 · 30 침체',
+       calc: p => { const bp = C.map((c, i) => i ? c - Math.min(L[i], C[i - 1]) : null), t = tr().map((x, i) => i ? x : null), av = n => zip(sumN(bp, n), sumN(t, n), (a, b) => b ? a / b : 0);
+         const a = av(p.a), b = av(p.b), c = av(p.c); return [{v: a.map((x, i) => x == null || b[i] == null || c[i] == null ? null : 100 * (4 * x + 2 * b[i] + c[i]) / 7)}]; }, lv: () => [70, 30], rg: [0, 100], lab: p => `UO ${p.a}, ${p.b}, ${p.c}`},
+  vortex: {nm: '보텍스 지표', al: 'vortex indicator vi', cat: 'osc', ps: [['n', '기간', 14]], cs: ['#2962FF', '#E91E63'], desc: '파랑(VI+) > 빨강(VI−) = 상승 추세',
+           calc: p => { const t = sumN(tr(), p.n), vp = sumN(H.map((h, i) => i ? Math.abs(h - L[i - 1]) : null), p.n), vm = sumN(L.map((l, i) => i ? Math.abs(l - H[i - 1]) : null), p.n);
+             return [{v: zip(vp, t, (a, b) => b ? a / b : null)}, {v: zip(vm, t, (a, b) => b ? a / b : null)}]; }, lv: () => [1], lab: p => `Vortex ${p.n}`},
+  wcci: {nm: '우디스 CCI', al: 'woodies cci turbo', cat: 'osc', ps: [['n', 'CCI', 14], ['t', '터보', 6]], cs: ['#9C27B0', '#FFC107'], desc: 'CCI + 빠른 터보 CCI',
+         calc: p => { const c = cci(p.n); return [{v: c}, {v: cci(p.t)}, {h: c}]; }, lv: () => [100, 0, -100], lab: p => `Woodies CCI ${p.n}, ${p.t}`},
+  // ── 거래량
+  ad: {nm: '누적/분산 (A/D)', al: 'accumulation distribution ad 매집', cat: 'vol', ps: [], cs: ['#999915'], fv: 1, desc: '오르면 매집 · 내리면 분산', calc: () => [{v: adLine()}], lab: () => 'A/D'},
+  chosc: {nm: '차이킨 오실레이터', al: 'chaikin oscillator', cat: 'vol', ps: [['f', '빠른', 3], ['s', '느린', 10]], cs: ['#EC407A'], fv: 1, desc: '0 위 = 매집이 빨라짐',
+          calc: p => { const a = adLine(); return [{v: zip(ema(a, p.f), ema(a, p.s), (x, y) => x - y)}]; }, lv: () => [0], lab: p => `Chaikin Osc ${p.f}, ${p.s}`},
+  eom: {nm: '이동 용이성 (EOM)', al: 'ease of movement eom emv', cat: 'vol', ps: [['n', '기간', 14]], cs: ['#43A047'], desc: '+ = 적은 거래량으로 쉽게 오름',
+        calc: p => [{v: smaN(HL2.map((x, i) => i && V[i] ? 10000 * (x - HL2[i - 1]) * (H[i] - L[i]) / V[i] : null), p.n)}], lv: () => [0], lab: p => `EOM ${p.n}`},
+  efi: {nm: '엘더 강도 지수 (EFI)', al: 'elder force index efi', cat: 'vol', ps: [['n', '기간', 13]], cs: ['#F44336'], fv: 1, desc: '0 위 = 사는 힘이 큼', calc: p => [{v: ema(chg(C).map((x, i) => x == null ? null : x * (V[i] || 0)), p.n)}], lv: () => [0], lab: p => `EFI ${p.n}`},
+  kvo: {nm: '클링거 오실레이터', al: 'klinger oscillator kvo', cat: 'vol', ps: [['f', '빠른', 34], ['s', '느린', 55], ['g', '시그널', 13]], cs: ['#2962FF', '#43A047'], fv: 1, desc: '선 교차 = 자금 흐름 전환',
+        calc: p => { const sv = chg(HLC3).map((x, i) => x == null ? null : x >= 0 ? (V[i] || 0) : -(V[i] || 0)), k = zip(ema(sv, p.f), ema(sv, p.s), (a, b) => a - b); return [{v: k}, {v: ema(k, p.g)}]; }, lv: () => [0], lab: p => `Klinger ${p.f}, ${p.s}`},
+  nvol: {nm: '순 거래량 (Net Volume)', al: 'net volume', cat: 'vol', ps: [], cs: ['#2962FF'], fv: 1, desc: '오른 봉 거래량 + · 내린 봉 −', calc: () => [{h: C.map((c, i) => !i ? 0 : c > C[i - 1] ? (V[i] || 0) : c < C[i - 1] ? -(V[i] || 0) : 0)}], lab: () => 'Net Volume'},
+  pvt: {nm: '가격 거래량 추세 (PVT)', al: 'price volume trend pvt', cat: 'vol', ps: [], cs: ['#2962FF'], fv: 1, desc: '등락률 × 거래량 누적',
+        calc: () => { const o = [0]; for (let i = 1; i < N; i++) o.push(o[i - 1] + (C[i] / C[i - 1] - 1) * (V[i] || 0)); return [{v: o}]; }, lab: () => 'PVT'},
+  vo: {nm: '거래량 오실레이터', al: 'volume oscillator', cat: 'vol', ps: [['f', '짧은', 5], ['s', '긴', 10]], cs: ['#2962FF'], desc: '+ = 거래량이 늘어나는 중 (%)',
+       calc: p => { const v = V.map(x => x || 0); return [{v: zip(ema(v, p.f), ema(v, p.s), (a, b) => b ? 100 * (a - b) / b : 0)}]; }, lv: () => [0], lab: p => `Volume Osc ${p.f}, ${p.s}`},
+});
+['sma', 'ema', 'wma', 'ma3'].forEach(k => { if (IND[k]) IND[k].cat = 'ma'; });
+IND.ichi2 = {nm: '일목균형표 (선만)', al: 'ichimoku cloud 일목 구름', cat: 'trend', ov: 1, ps: [['a', '전환선', 9], ['b', '기준선', 26], ['c', '선행 B', 52]], cs: ['#29B6F6', '#EF5350', '#66BB6A', '#E57373', '#CE93D8'],
+  desc: '전환·기준·선행 A/B·후행 (구름 색칠은 이 앱 전용의 일목균형표)',
+  calc: p => { const a = midHL(p.a), b = midHL(p.b), c = midHL(p.c), A = lagN(zip(a, b, (x, y) => (x + y) / 2), p.b), B = lagN(c, p.b), lag = C.map((_, i) => i + p.b < N ? C[i + p.b] : null);
+    return [{v: a}, {v: b}, {v: A}, {v: B}, {v: lag}]; }, lab: p => `Ichimoku ${p.a}, ${p.b}, ${p.c}`, w: 1};
+
 // 이 앱 전용 (예전 버튼들을 그대로 켜고 끔)
 const APPI = [
   ['score', '바닥/고점 점수', '이 앱이 계산한 바닥·고점 점수 (60↑ 바닥권, 85↑ 고점 경계)', 'pane'],
@@ -749,7 +942,7 @@ const PICKS = [
   ['🛡 손절 관리', '슈퍼트렌드 + ATR', [['st', {}], ['atr2', {}]]],
   ['📐 이평 정배열', '이평 5·20·60 + 이격도', [['ma3', {}], ['disp', {}]]],
 ];
-const POPULAR = ['rsi', 'macd', 'bb', 'ema', 'sma', 'vol2', 'stoch', 'ma3', 'st', 'adx'];
+const POPULAR = ['rsi', 'macd', 'bb', 'ema', 'sma', 'vol2', 'stoch', 'ma3', 'st', 'adx', 'hma', 'vwma', 'pivot', 'ao', 'tsi', 'vortex'];
 const pOf = inst => { const o = {}; (IND[inst.id].ps || []).forEach(([k, , dv]) => o[k] = inst.p && inst.p[k] != null && isFinite(inst.p[k]) ? +inst.p[k] : dv); return o; };
 const colOf = (inst, j) => (inst.c && inst.c[j]) || IND[inst.id].cs[j] || IND[inst.id].cs[0] || '#9AA0B4';
 let indSeries = [], indPanes = [];
@@ -760,7 +953,7 @@ function applyInds() {
   PREF.ind.filter(x => IND[x.id]).forEach(inst => {
     const def = IND[inst.id], p = pOf(inst), out = def.calc(p);
     if (def.ov) { if (inst.hide) return; out.forEach((o, j) => { if (!o.v) return;
-        const s = main.addLineSeries({...lopt(colOf(inst, j), inst.w || 1.5, false), ...(def.dots ? {lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5} : {})});
+        const s = main.addLineSeries({...lopt(colOf(inst, j), inst.w || def.w || 1.5, false), ...(def.dots ? {lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5} : {})});
         s.setData(ser(o.v)); indSeries.push(s); }); return; }
     const k = 'u:' + inst.u; indPanes.push(k);
     mkPane(k, def.fv ? 90 : 105, ch => { let first = null; const vals = [];
