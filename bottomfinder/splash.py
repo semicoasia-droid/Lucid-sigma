@@ -56,7 +56,7 @@ _CSS = """
 .st-key-bfsplash, [data-testid="stElementContainer"]:has(#bfsp){position:absolute!important;height:0!important;margin:0!important;padding:0!important;overflow:visible}
 #bfsp{position:fixed;inset:0;z-index:2147483000;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;
   background:radial-gradient(1200px 700px at 50% 42%,#0E1A33 0%,#070B15 55%,#04060C 100%);
-  animation:bfOut .55s cubic-bezier(.4,0,.2,1) 14s forwards;font-family:Pretendard,-apple-system,'Segoe UI',sans-serif}
+  animation:bfOut .55s cubic-bezier(.4,0,.2,1) 2.85s forwards;font-family:Pretendard,-apple-system,'Segoe UI',sans-serif}
 #bfsp::before{content:'';position:absolute;inset:0;opacity:.35;
   background-image:linear-gradient(rgba(80,130,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(80,130,255,.07) 1px,transparent 1px);
   background-size:28px 28px;mask-image:radial-gradient(circle at 50% 42%,#000 0,transparent 70%);-webkit-mask-image:radial-gradient(circle at 50% 42%,#000 0,transparent 70%)}
@@ -78,17 +78,12 @@ _CSS = """
 #bfsp .ft{position:absolute;left:0;right:0;bottom:calc(34px + env(safe-area-inset-bottom));padding:0 9vw;color:#8A93A8;font-size:12px;animation:bfFade .5s ease-out .4s both}
 #bfsp .ft .row{display:flex;justify-content:space-between;margin-bottom:8px}
 #bfsp .ft .bar{height:2px;background:#1A2236;border-radius:2px;overflow:hidden}
-#bfsp .ft .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3D7BFF,#00E0C0);box-shadow:0 0 10px #00E0C0;animation:bfLoad 3.2s cubic-bezier(.3,.6,.2,1) .3s forwards}
+#bfsp .ft .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3D7BFF,#00E0C0);box-shadow:0 0 10px #00E0C0;animation:bfLoad 2.5s cubic-bezier(.5,0,.2,1) .3s forwards}
 @property --bfp{syntax:'<integer>';inherits:false;initial-value:0}
-#bfsp .pct{--bfp:0;counter-reset:bfp var(--bfp);animation:bfCnt 3.2s cubic-bezier(.3,.6,.2,1) .3s forwards;font-variant-numeric:tabular-nums}
+#bfsp .pct{--bfp:0;counter-reset:bfp var(--bfp);animation:bfCnt 2.5s cubic-bezier(.5,0,.2,1) .3s forwards;font-variant-numeric:tabular-nums}
 #bfsp .pct::after{content:counter(bfp) '%'}
-@keyframes bfCnt{to{--bfp:92}}
-@keyframes bfLoad{to{width:92%}}
-@keyframes bfCnt2{from{--bfp:92}to{--bfp:100}}
-@keyframes bfLoad2{from{width:92%}to{width:100%}}
-#bfsp.done{animation:bfOut .5s cubic-bezier(.4,0,.2,1) .3s forwards}
-#bfsp.done .ft .bar i{animation:bfLoad2 .3s ease-out forwards}
-#bfsp.done .pct{animation:bfCnt2 .3s ease-out forwards}
+@keyframes bfCnt{to{--bfp:100}}
+@keyframes bfLoad{to{width:100%}}
 @keyframes bfDraw{to{stroke-dashoffset:0}}
 @keyframes bfPulse{0%{opacity:0;stroke-dashoffset:10}10%{opacity:1}100%{opacity:0;stroke-dashoffset:-190}}
 @keyframes bfPop{0%{opacity:0;transform:scale(.2)}70%{opacity:1;transform:scale(1.5)}100%{opacity:1;transform:scale(1)}}
@@ -101,21 +96,6 @@ _CSS = """
 @media (prefers-reduced-motion:reduce){#bfsp{animation-delay:.6s}#bfsp *{animation-duration:.01s!important;animation-delay:0s!important}}
 </style>
 """
-
-
-# 앱이 실제로 다 그려질 때까지(‘불러오는 중…’ 이 모두 끝날 때까지) 시작 화면을 유지 → 끝나면 100% 채우고 사라짐
-JS = """<script>
-(function () {
-  if (window.__bfSplashW) return; window.__bfSplashW = true;
-  let ok = 0;
-  const busy = () => { const a = document.querySelector('[data-testid="stApp"]');
-    return (a && a.getAttribute('data-test-script-state') === 'running') || !!document.querySelector('[data-testid="stSpinner"], [data-testid="stSkeleton"]'); };
-  const iv = setInterval(() => { const sp = document.getElementById('bfsp'); if (!sp) { clearInterval(iv); return; }
-    if (performance.now() < 2400) return;           // 애니메이션은 끝까지 보여 줌
-    if (busy()) { ok = 0; return; }
-    if (++ok >= 3) { clearInterval(iv); sp.classList.add('done'); } }, 150);
-})();
-</script>"""
 
 
 def show():

@@ -55,7 +55,6 @@ ROOT = Path(__file__).parent
 st.set_page_config(page_title="Lucid-sigma", page_icon=str(Path(__file__).parent / "static" / "favicon.png"), layout="wide", initial_sidebar_state="auto")
 from bottomfinder import splash as _SPLASH   # noqa: E402
 _SPLASH.show()   # 앱을 켤 때 반도체 칩 시작 화면 (맨 처음 요소 → 한 번만 재생)
-UI.page_helpers(_SPLASH.JS, key="bf_splash")   # 다 불러오면 시작 화면을 닫음
 
 # --- Plotly 다크 템플릿 (TradingView 톤) ---
 _tpl = go.layout.Template(pio.templates["plotly_dark"])
