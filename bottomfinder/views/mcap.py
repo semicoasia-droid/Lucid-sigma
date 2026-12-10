@@ -1040,7 +1040,7 @@ def _live_on() -> bool:
 
 
 def render(live_quotes=None):  # noqa: ARG001  (app.py 호환용 인자)
-    st.markdown("## 🏆 시가총액 TOP 100")
+    st.markdown("## :material/emoji_events: 시가총액 TOP 100")
     mk = st.segmented_control("시장", list(MARKETS), default="한국", key="mc2_market") or "한국"
     market = MARKETS[mk]
     kr_sub = "통합"
@@ -1078,7 +1078,7 @@ def render(live_quotes=None):  # noqa: ARG001  (app.py 호환용 인자)
                     "잠시 후 자동으로 다시 시도합니다.")
         _summary_cards(df, cur, krw)
 
-        tabs = st.tabs(["🗺 히트맵", "🏆 순위표", "📊 섹터 요약", "🔥 오늘의 움직임"], key="mc2_view", on_change="rerun")
+        tabs = st.tabs([":material/map: 히트맵", ":material/emoji_events: 순위표", ":material/bar_chart: 섹터 요약", ":material/local_fire_department: 오늘의 움직임"], key="mc2_view", on_change="rerun")
         views = [lambda: _heatmap(df, market, title, cur, krw), lambda: _table(df, market, cur, krw),
                  lambda: _sector_summary(df, cur, krw), lambda: _movers(df, market, cur, krw)]
         for tab, fn in zip(tabs, views):

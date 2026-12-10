@@ -106,3 +106,24 @@ def show():
 <div class="ko">바닥에서 사고 · 추세 끝에서 판다</div>
 <div class="ft"><div class="row"><span>실행 준비 중입니다</span><span class="pct"></span></div><div class="bar"><i></i></div></div>
 </div>""", unsafe_allow_html=True)
+
+
+def static_html() -> tuple[str, str]:
+    """앱(설치형) 바깥 틀(docs/index.html)에 넣는 같은 시작 화면 — (CSS, HTML).
+    사이트가 준비될 때까지 그대로 떠 있고(저절로 사라지지 않음), 진행 막대는 90% 근처에서 천천히 기다린다."""
+    css = (_CSS.replace("<style>", "").replace("</style>", "")
+           .replace(".st-key-bfsplash, [data-testid=\"stElementContainer\"]:has(#bfsp){position:absolute!important;height:0!important;margin:0!important;padding:0!important;overflow:visible}\n", "")
+           .replace("animation:bfOut .55s cubic-bezier(.4,0,.2,1) 2.85s forwards;", "transition:opacity .45s ease, transform .45s ease;")
+           .replace("animation:bfLoad 2.5s cubic-bezier(.5,0,.2,1) .3s forwards", "animation:bfLoad2 14s cubic-bezier(.1,.6,.2,1) .3s forwards")
+           .replace("animation:bfCnt 2.5s cubic-bezier(.5,0,.2,1) .3s forwards", "animation:bfCnt2 14s cubic-bezier(.1,.6,.2,1) .3s forwards")
+           .replace("@keyframes bfLoad{to{width:100%}}", "@keyframes bfLoad{to{width:100%}}\n@keyframes bfLoad2{to{width:94%}}\n@keyframes bfCnt2{to{--bfp:94}}")
+           .replace("pointer-events:none;", "")
+           + "#bfsp.done{opacity:0;transform:scale(1.03);pointer-events:none}\n"
+           + "#bfsp.done .ft .bar i{width:100%!important;animation:none}\n")
+    html = f"""<div id="bfsp" aria-hidden="true">{_chip_svg()}
+<div class="wm">Lucid<b>-sigma</b></div>
+<div class="tg">Market Intelligence</div>
+<div class="ko">바닥에서 사고 · 추세 끝에서 판다</div>
+<div class="ft"><div class="row"><span id="bfspMsg">실행 준비 중입니다</span><span class="pct"></span></div><div class="bar"><i></i></div></div>
+</div>"""
+    return css, html

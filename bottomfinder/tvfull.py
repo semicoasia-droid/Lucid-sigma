@@ -201,6 +201,15 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 const toast2 = document.getElementById('toast2'); let t2t = null;
 const say2 = m => { toast2.textContent = m; toast2.style.display = 'block'; clearTimeout(t2t); t2t = setTimeout(() => toast2.style.display = 'none', 1800); };
 PREF.ind = Array.isArray(PREF.ind) ? PREF.ind : [];
+// 같은 지표가 두 개 생기지 않게: 분석 차트의 버튼 지표를 ƒx 지표 목록으로 합친다 (버튼과 ƒx 가 같은 것을 켜고 끔)
+const BMAP = {ov: {ema20: ['ema', {n: 20}], ema50: ['ema', {n: 50}], ema200: ['ema', {n: 200}], bb: ['bb', {}], vwap: ['vwap', {}]},
+              pane: {rsi: ['rsi', {}], macd: ['macd', {}], stoch: ['stoch', {}], atr: ['atr2', {}], vol: ['vol2', {}]}};
+const bKey = (kind, k) => 'b_' + k;
+if (!PREF.mig1) {
+  Object.entries(BMAP.ov).forEach(([k, [id, p]]) => { if (PREF.ov[k]) PREF.ind.push({u: bKey('ov', k), id, p}); PREF.ov[k] = false; });
+  Object.entries(BMAP.pane).forEach(([k, [id, p]]) => { if ((PREF.panels || []).includes(k)) PREF.ind.push({u: bKey('pane', k), id, p}); });
+  PREF.panels = (PREF.panels || []).filter(k => !BMAP.pane[k]); PREF.mig1 = 1; savePref();
+}
 PREF.fav = Array.isArray(PREF.fav) ? PREF.fav : ['rsi', 'macd', 'bb', 'ema'];
 PREF.sets = Array.isArray(PREF.sets) ? PREF.sets : [];
 
@@ -959,7 +968,7 @@ let indSeries = [], indPanes = [];
 function clearInds() { indSeries.forEach(s => { try { main.removeSeries(s); } catch (e) {} }); indSeries = []; indPanes.forEach(k => removePane(k)); indPanes = []; }
 function fmtV(def, v) { return v == null || !isFinite(v) ? '-' : def.fv ? fvol(v) : def.pr ? f(v) : fx(v, def.nd != null ? D.nd + def.nd : Math.abs(v) >= 1000 ? 0 : 2); }
 function applyInds() {
-  clearInds(); if (!FULL) { renderLg2(); return; }
+  clearInds();
   PREF.ind.filter(x => IND[x.id]).forEach(inst => {
     const def = IND[inst.id], p = pOf(inst), out = def.calc(p);
     if (def.ov) { if (inst.hide) return; out.forEach((o, j) => { if (!o.v) return;
@@ -977,21 +986,20 @@ function applyInds() {
       return {first, val: i => vals[0][i], leg: i => `${def.lab(p)} ` + vals.map((a, j) => `<b style="color:${out[j].h && !out[j].vol ? '#9AA0B4' : colOf(inst, j)}">${fmtV(def, a[i])}</b>`).join(' ')};
     }, () => removeInd(inst.u), () => openSet(inst.u));
   });
-  renderLg2(); legends();
+  renderLg2(); legends(); try { btnSync(); } catch (e) {}
 }
 function addInd(id, p) { PREF.ind.push({u: uid(), id, p: p || {}}); savePref(); applyInds(); }
 function removeInd(u) { PREF.ind = PREF.ind.filter(x => x.u !== u); savePref(); applyInds(); if (dlg.classList.contains('show')) renderItems(); }
 // 가격 위 지표 이름표 (👁 숨기기 · ⚙ 설정 · ✕ 지우기)
 const lg2 = document.getElementById('lg2');
 function renderLg2() {
-  if (!FULL) { lg2.innerHTML = ''; return; }
   lg2.innerHTML = PREF.ind.filter(x => IND[x.id] && IND[x.id].ov).map(inst => { const def = IND[inst.id], p = pOf(inst);
     return `<div class="li${inst.hide ? ' off' : ''}" data-u="${inst.u}"><span style="color:${colOf(inst, 0)}">●</span> <span>${def.lab(p)}</span> <span class="lv"></span>
       <button data-a="eye" title="숨기기/보이기">${inst.hide ? '🙈' : '👁'}</button><button data-a="set" title="설정">⚙</button><button data-a="del" title="지우기">✕</button></div>`; }).join('');
   legCustom();
 }
 function legCustom(i) {
-  if (!FULL || !lg2.childElementCount) return; if (i == null) i = N - 1;
+  if (!lg2.childElementCount) return; if (i == null) i = N - 1;
   lg2.querySelectorAll('.li').forEach(el => { const inst = PREF.ind.find(x => x.u === el.dataset.u); if (!inst || inst.hide) return;
     const def = IND[inst.id], out = el.__out || (el.__out = def.calc(pOf(inst)));
     el.querySelector('.lv').innerHTML = out.filter(o => o.v).map((o, j) => `<b style="color:${colOf(inst, j)}">${fmtV(def, o.v[i])}</b>`).join(' '); });
@@ -1001,6 +1009,17 @@ lg2.addEventListener('click', e => { const b = e.target.closest('button'), row =
   else { const inst = PREF.ind.find(x => x.u === u); if (inst) { inst.hide = !inst.hide; savePref(); applyInds(); } } });
 lg2.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.stopPropagation(); }, true);
 
+// 버튼 ↔ ƒx 지표: 같은 지표(같은 기간)가 켜져 있으면 버튼도 켜짐
+const sameInd = ([id, p]) => x => x.id === id && Object.entries(p).every(([k, v]) => pOf(x)[k] === v);
+function btnSync() {
+  document.querySelectorAll('[data-o],[data-p]').forEach(b => { const m = b.dataset.o ? BMAP.ov[b.dataset.o] : BMAP.pane[b.dataset.p];
+    if (m) b.classList.toggle('on', PREF.ind.some(sameInd(m))); });
+}
+function togMapped(m) { const f = sameInd(m);
+  if (PREF.ind.some(f)) PREF.ind = PREF.ind.filter(x => !f(x)); else PREF.ind.push({u: uid(), id: m[0], p: m[1]});
+  savePref(); applyInds(); btnSync(); }
+document.querySelectorAll('[data-o],[data-p]').forEach(b => { const m = b.dataset.o ? BMAP.ov[b.dataset.o] : BMAP.pane[b.dataset.p];
+  if (m) b.onclick = () => togMapped(m); });
 // ---------- 지표 창 (검색 · 즐겨찾기 · 분류) ----------
 const dlg = document.getElementById('dlg'), qEl = document.getElementById('q'), catsEl = document.getElementById('cats'), itemsEl = document.getElementById('items');
 let CAT = 'pop';
@@ -1348,8 +1367,9 @@ document.addEventListener('keydown', e => {
   else if (e.key === '/' ) { e.preventDefault(); openDlg(); }
 });
 // 차트 메뉴: 처음부터 그리기 도구 · 지표가 보이는 큰 차트
-if (D.page) { FULL = true; wrap.classList.add('full'); setOvl(true); setTimeout(() => { applyInds(); redraw(); }, 0); }
+if (D.page) { FULL = true; wrap.classList.add('full'); bar2.style.display = 'none'; setOvl(true); setTimeout(() => { applyInds(); redraw(); }, 0); }
 else if (fe && fe.dataset.bfOrig != null) setOvl(false);
+if (!D.page) setTimeout(() => applyInds(), 0);   // 분석 차트도 ƒx 지표를 그림
 """
 
 from .tvtools import XT_ICONS as _XI, XT_JS as _XJ  # noqa: E402

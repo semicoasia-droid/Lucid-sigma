@@ -185,7 +185,7 @@ def _watch() -> list[dict]:
 def _feed():
     c1, c2 = st.columns([5, 1], vertical_alignment="center")
     live_ph = c1.empty()
-    if c2.button("🔄 새로고침", key="nr_refresh", width="stretch"):
+    if c2.button(":material/refresh: 새로고침", key="nr_refresh", width="stretch"):
         NF.clear_cache()
 
     cat = st.pills("분류", [k for k, _ in NF.CATEGORIES], default="all", format_func=lambda k: NF.CAT_LABEL.get(k, k),
@@ -250,7 +250,7 @@ def _feed():
 
 def render():
     st.markdown(_CSS, unsafe_allow_html=True)
-    st.markdown("## 📡 실시간 뉴스")
+    st.markdown("## :material/sensors: 실시간 뉴스")
     st.caption("CNBC · WSJ · MarketWatch · 연준 · SEC · 코인 · 한국경제/매일경제/연합뉴스 + 관심종목 뉴스를 모아 "
                "한국어로 번역합니다. 1분마다 자동 갱신.")
     UI.browser_translate()

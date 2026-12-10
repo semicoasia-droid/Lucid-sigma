@@ -335,8 +335,8 @@ def _reset_month():
 def render():
     """📅 일정 화면: 경제·실적 일정 + 🎟️ 공모주·신규상장 탭."""
     from . import ipo as V_IPO
-    st.markdown("## 📅 일정 · 공모주")
-    t1, t2 = st.tabs(["📅 경제 · 실적 일정", "🎟️ 공모주 · 신규상장"])
+    st.markdown("## :material/calendar_month: 일정 · 공모주")
+    t1, t2 = st.tabs([":material/calendar_month: 경제 · 실적 일정", ":material/confirmation_number: 공모주 · 신규상장"])
     with t2:
         V_IPO.render()
     with t1:
@@ -367,7 +367,7 @@ def _render_econ():
                 and e.get("importance") in imps]
 
     # ---- 이번 주 -----------------------------------------------------------
-    st.markdown("#### 🗓️ 이번 주")
+    st.markdown("#### :material/calendar_month: 이번 주")
     try:
         wk_start = today - dt.timedelta(days=today.weekday())
         wk = filt(all_events(wk_start, wk_start + dt.timedelta(days=6), earn))
@@ -380,7 +380,7 @@ def _render_econ():
         st.caption("데이터 없음")
 
     # ---- 월간 달력 ----------------------------------------------------------
-    st.markdown("#### 📆 월간 달력")
+    st.markdown("#### :material/event: 월간 달력")
     y, m = st.session_state["cal_ym"]
     n1, n2, n3 = st.columns([1, 2, 1])
     n1.button("◀ 이전", key="cal_prev", on_click=_shift_month, args=(-1,), width="stretch")
@@ -406,7 +406,7 @@ def _render_econ():
         st.caption("데이터 없음")
 
     # ---- 관심·보유 종목 실적 일정 -----------------------------------------
-    st.markdown("#### 📊 관심·보유 종목 실적 발표")
+    st.markdown("#### :material/bar_chart: 관심·보유 종목 실적 발표")
     if not items:
         st.caption("관심종목이나 보유 종목이 없습니다. ☆ 로 관심종목을 추가하면 실적일이 표시됩니다.")
     else:

@@ -42,7 +42,7 @@ def _builder(rules: list[dict]):
     cool = c4.selectbox("재알림 간격", [1, 4, 12, 24, 72, 168], index=3, format_func=lambda h: f"{h}시간" if h < 24 else f"{h // 24}일",
                         key="ar_cool")
     nm = c5.text_input("규칙 이름", value=preset if base else "", placeholder="예: 엔비디아 과매도", key="ar_name")
-    if st.button("💾 규칙 추가", type="primary"):
+    if st.button(":material/save: 규칙 추가", type="primary"):
         conds, bad = [], []
         for _, r in ed.iterrows():
             f, op = name2f.get(r["항목"]), ko2op.get(r["비교"])
@@ -77,7 +77,7 @@ def _rules_list(rules: list[dict]):
     new = st.data_editor(ed, hide_index=True, width="stretch", key="ar_list", disabled=["대상", "조건", "재알림"],
                          column_config={"켜기": st.column_config.CheckboxColumn(width="small"), "삭제": st.column_config.CheckboxColumn(width="small")})
     c1, c2 = st.columns([1, 3])
-    if c1.button("💾 변경 저장", key="ar_save"):
+    if c1.button(":material/save: 변경 저장", key="ar_save"):
         keep = []
         for (_, r), rule in zip(new.iterrows(), rules):
             if r["삭제"]:
@@ -87,7 +87,7 @@ def _rules_list(rules: list[dict]):
         US.put("alert_rules", keep)
         st.toast("저장했습니다")
         st.rerun()
-    if c2.button("🔍 지금 조건 확인 (알림은 보내지 않음)", key="ar_check"):
+    if c2.button(":material/search: 지금 조건 확인 (알림은 보내지 않음)", key="ar_check"):
         with st.spinner("계산 중…"):
             rows = []
             wl = W.tickers()
@@ -123,7 +123,7 @@ def _log():
 
 
 def _setup(is_local: bool):
-    st.markdown("#### 📱 텔레그램 연결")
+    st.markdown("#### :material/smartphone: 텔레그램 연결")
     chat = US.setting("telegram_chat_id", "") or ""
     bot = A.bot_username()
     step1 = (f"1. [**@{bot}** 알림 봇 열기](https://t.me/{bot}) → 텔레그램에서 **시작(Start)** 을 누릅니다." if bot else
@@ -132,7 +132,7 @@ def _setup(is_local: bool):
                 "\n3. 그 숫자를 아래에 붙여넣고 **저장 → 테스트**.")
     c1, c2, c3 = st.columns([2, 1, 1], vertical_alignment="bottom")
     v = c1.text_input("내 텔레그램 ID", value=chat, placeholder="예: 123456789")
-    if c2.button("💾 저장", width="stretch", key="tg_save"):
+    if c2.button(":material/save: 저장", width="stretch", key="tg_save"):
         US.set_setting("telegram_chat_id", v.strip())
         st.toast("저장했습니다")
     if c3.button("📨 테스트", width="stretch", key="tg_test"):
@@ -148,13 +148,13 @@ def _setup(is_local: bool):
 
 
 def render(is_local: bool = True):
-    st.markdown("## 🔔 알림 센터")
+    st.markdown("## :material/notifications: 알림 센터")
     rules = US.get("alert_rules", []) or []
     chat = US.setting("telegram_chat_id")
     st.markdown(f"<div class='small'>규칙 {len(rules)}개 · 텔레그램 "
                 f"{'<b style=\"color:#00E676\">연결됨</b>' if chat or (is_local and A.bot_token()) else '<b style=\"color:#FF9100\">미연결</b> — 📱 텔레그램 탭에서 연결하세요'}"
                 f"</div>", unsafe_allow_html=True)
-    t1, t2, t3 = st.tabs(["⚙️ 알림 규칙", "📜 알림 기록", "📱 텔레그램 · 서버 알림"])
+    t1, t2, t3 = st.tabs([":material/settings: 알림 규칙", ":material/history: 알림 기록", ":material/smartphone: 텔레그램 · 서버 알림"])
     with t1:
         _rules_list(rules)
         st.divider()

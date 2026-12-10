@@ -119,8 +119,8 @@ CHECKS = [
     ("news", "뉴스 출처", "실시간 뉴스 · 홈 뉴스", "mid", _news),
     ("dt_daily", "단타 성적표 자동 갱신", "단타 승률 기록 (매일 아침)", "low",
      _file_age("dt_backtest_long.json", "generated", 54, "단타 성적표")),
-    ("sig_weekly", "신호 성적표 자동 갱신", "신호 과거 성적 (매주 일요일)", "low",
-     _file_age("sig_backtest.json", "time", 24 * 9, "신호 성적표")),
+    ("sig_weekly", "신호 과거 성적 자동 갱신", "신호 과거 성적 (매주 일요일)", "low",
+     _file_age("sig_backtest.json", "time", 24 * 9, "신호 과거 성적")),
 ]
 NAME = {k: n for k, n, *_ in CHECKS}
 IMPACT = {k: i for k, _, i, *_ in CHECKS}

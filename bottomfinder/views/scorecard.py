@@ -100,7 +100,7 @@ def _backtest_tab():
         st.info("과거 재현 결과를 준비하는 중입니다. (data/sig_backtest.json 이 아직 없음)")
         return
     from .. import edge as EG
-    st.markdown("#### ✅ 검증된 조건 — 이렇게 걸러서 살 때 가장 좋았습니다")
+    st.markdown("#### :material/check_circle: 검증된 조건 — 이렇게 걸러서 살 때 가장 좋았습니다")
     st.markdown(EG.box("".join(EG.rule_html(k, m) for k in ("bf", "pull") for m in ("kr", "us"))
                        + f"<div class='small' style='opacity:.7'>{EG.NOTE} 승률 = 수수료 빼고 수익으로 끝난 비율.</div>"),
                 unsafe_allow_html=True)
@@ -251,10 +251,10 @@ def _daytrade_tab():
 
 
 def render():
-    st.markdown("## 📊 신호 성적표")
+    st.markdown("## :material/bar_chart: 신호 성적표")
     st.markdown("<div class='small'>이 앱이 낸 신호가 <b>실제로 얼마나 맞았는지</b> 숨김없이 보여 줍니다. "
                 "좋은 신호는 믿고, 약한 신호는 걸러내는 데 쓰세요.</div>", unsafe_allow_html=True)
-    t1, t2, t3 = st.tabs(["🧪 과거 10년 재현", "📝 실시간 추천 기록", "⚡ 단타 성적"])
+    t1, t2, t3 = st.tabs([":material/science: 과거 10년 재현", ":material/edit_note: 실시간 추천 기록", ":material/bolt: 단타 성적"])
     with t1:
         _backtest_tab()
     with t2:

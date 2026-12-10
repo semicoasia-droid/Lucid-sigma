@@ -610,7 +610,7 @@ function mkPane(k, h0, build, onX, onGear) {
 function removePane(k) { const p = panes[k]; if (!p) return; charts.splice(charts.indexOf(p.ch), 1); p.ch.remove(); p.el.remove(); delete panes[k]; }
 function togglePane(k, on) {
   on ? addPane(k) : removePane(k);
-  PREF.panels = Object.keys(panes).filter(x => PANES[x]); savePref();
+  PREF.panels = Object.keys(panes).filter(x => PANES[x]); if (k === 'score') PREF.noScore = !on; savePref();
   const b = document.querySelector(`[data-p="${k}"]`); if (b) b.classList.toggle('on', on);
 }
 // 시간축 · 십자선 동기화
@@ -723,7 +723,7 @@ mkBtn(bar2, '↺ 초기화', {}, false, () => resetChart()).title = '차트 설�
 // ---------- 시작 ----------
 Object.keys(OV).forEach(k => { if (PREF.ov[k] && !(OV[k].only === 'intraday' && !D.intraday)) setOv(k, true); });
 setPlan(); setSR(PREF.ov.sr); setMarkers(); setCmp(false); setCT(PREF.ov.ct);
-[...new Set(['score'].concat(PREF.panels || []))].forEach(k => { if (PANES[k] && !(k === 'score' && !D.bot.length)) addPane(k); });  // 바닥/고점 점수는 항상 기본 표시
+[...new Set((PREF.noScore ? [] : ['score']).concat(PREF.panels || []))].forEach(k => { if (PANES[k] && !(k === 'score' && !D.bot.length)) addPane(k); });  // 바닥/고점 점수는 기본 표시 (끄면 꺼진 채로)
 document.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', !!panes[b.dataset.p]));
 const dd = D.days || (D.intraday ? 5 : 366);
 range(dd > span ? 0 : dd);

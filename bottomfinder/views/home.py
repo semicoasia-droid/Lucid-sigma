@@ -39,6 +39,9 @@ CSS = """<style>
 .hm-badge{font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:5px;margin-right:5px}
 .td-h{display:flex;align-items:center;gap:8px;margin:14px 0 8px;font-size:17px;font-weight:800;color:#F2F4F8;flex-wrap:wrap}
 .td-h .no{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#FFD54F;color:#131722;font-size:13px}
+.td-ck{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;flex:none;
+  background:linear-gradient(140deg,#34D399 0%,#10B981 55%,#059669 100%);box-shadow:0 0 0 1px rgba(255,255,255,.08) inset,0 4px 12px rgba(16,185,129,.35)}
+.td-ck svg{width:16px;height:16px}
 .td-h .sub{font-size:12px;color:#8B90A0;font-weight:500}
 .td-lights{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .td-light{border-radius:14px;padding:12px 14px;border:1px solid #23283A;background:#131722;min-width:0}
@@ -123,7 +126,7 @@ def _ipo_today():
                  f"· {html.escape(r['status'][1])} · {html.escape(', '.join(brs[:2]))}</span></span>"
                  f"<span style='color:{col}'>{html.escape(v['label'])}</span></div>")
     st.markdown(f"<div class='hm-card td-tab'>{body}</div>", unsafe_allow_html=True)
-    if st.button("🎟️ 공모주 자세히 보기", key="td_ipo", width="stretch"):
+    if st.button(":material/confirmation_number: 공모주 자세히 보기", key="td_ipo", width="stretch"):
         _go("📅 일정")
         st.rerun(scope="app")
 
@@ -200,7 +203,7 @@ def _today(lights: dict):
         SG.resolve_async()
     except Exception:
         pass
-    st.markdown("<div class='td-h'>✅ 오늘 할 일 <span class='sub'>위에서부터 순서대로 확인하세요</span></div>", unsafe_allow_html=True)
+    st.markdown("<div class='td-h'><span class='td-ck'><svg viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12.5l4.2 4.2L19 7'/></svg></span>오늘 할 일 <span class='sub'>위에서부터 순서대로 확인하세요</span></div>", unsafe_allow_html=True)
 
     # ① 시장 신호등
     st.markdown("<div class='td-h'><span class='no'>1</span>오늘 시장 상태 <span class='sub'>색깔에 따라 살지 말지, 얼마나 살지 정합니다</span></div>",
@@ -217,14 +220,14 @@ def _today(lights: dict):
                   f"<div class='big' style='color:{L['color']}'>{L['emoji']} {L['name']}</div><div class='a'>{html.escape(L['advice'])}</div>"
                   f"<div class='rk'>1번에 잃어도 되는 돈: 총액의 {L['risk']:g}% · 주식 비중 최대 {L['expo']}%</div></div>")
     st.markdown(f"<div class='td-lights'>{cells}</div>", unsafe_allow_html=True)
-    with st.expander("🚦 신호등은 어떻게 정하나요?"):
+    with st.expander(":material/traffic: 신호등은 어떻게 정하나요?"):
         for mk in ("kr", "us", "crypto"):
             L = lights.get(mk)
             if L:
                 st.markdown(f"**{L['label']} — {L['emoji']} {L['score']}점** ({L['asof']} 종가 기준)  \n"
                             + "  \n".join(f"{'✅' if ok else '❌'} {html.escape(t)}" for ok, t in L["checks"]))
         st.caption("200일선 위 35 · 50일선>200일선 20 · 50일선 상승 15 · 50일선 위 15 · 변동성 15점 → 70점 이상 🟢, 40~69 🟡, 40 미만 🔴. "
-                   "과거 10년 재현에서 🔴 일 때 추세 매수 신호의 성적이 크게 떨어졌습니다 (📊 신호 성적표 참고).")
+                   "과거 10년 재현에서 🔴 일 때 추세 매수 신호의 성적이 크게 떨어졌습니다 (🔥 바닥권 → 🧪 과거 10년 성적 참고).")
 
     # ② 오늘의 후보 3개
     st.markdown("<div class='td-h'><span class='no'>2</span>오늘의 후보 3개 <span class='sub'>매수 구간 · 손절가 · 목표가를 정해 두고 그대로만</span></div>",
@@ -293,12 +296,12 @@ def _today(lights: dict):
             f"{tail}{flag}</div>",
             unsafe_allow_html=True)
         b1, b2 = st.columns([1, 2])
-        if b1.button("📈 차트·분석 보기", key=f"td_go_{i}", width="stretch"):
+        if b1.button(":material/trending_up: 차트·분석 보기", key=f"td_go_{i}", width="stretch"):
             _go("종목 분석", r["ticker"])
             st.rerun(scope="app")
-        with b2.expander("🧮 얼마나 살까?"):
+        with b2.expander(":material/calculate: 얼마나 살까?"):
             SZ.render(px, stop, tgt, r["ticker"], mk, key=f"td_sz_{i}", light_color=L.get("code"))
-    with st.expander("🧮 다른 종목 계산기 (매수가 · 손절가를 직접 입력)"):
+    with st.expander(":material/calculate: 다른 종목 계산기 (매수가 · 손절가를 직접 입력)"):
         SZ.render(None, None, None, "", "kr", key="td_sz_free", light_color=(lights.get("kr") or {}).get("code"))
 
     # ③ 내 관심종목 점검
@@ -337,10 +340,11 @@ def _today(lights: dict):
         st.markdown(f"<div class='hm-card td-tab'>{body}</div>", unsafe_allow_html=True)
     _ipo_today()
     c1, c2 = st.columns(2)
-    if c1.button("📊 이 신호들이 실제로 맞았는지 보기", key="td_score", width="stretch"):
-        _go("📊 성적표")
+    if c1.button(":material/bar_chart: 이 신호들이 실제로 맞았는지 보기", key="td_score", width="stretch"):
+        _go("🔥 바닥권 종목")
+        st.session_state["bt_tab"] = ":material/science: 과거 10년 성적"
         st.rerun(scope="app")
-    if c2.button("⚡ 오늘 단타 추천 보기", key="td_dt", width="stretch"):
+    if c2.button(":material/bolt: 오늘 단타 추천 보기", key="td_dt", width="stretch"):
         _go("⚡ 단타")
         st.rerun(scope="app")
     st.markdown("<div class='td-h' style='margin-top:22px'>📰 시장 정보</div>", unsafe_allow_html=True)
@@ -428,7 +432,7 @@ def render():
         f"<div class='hm-row'><span class='n'>{html.escape(UI.short_name(r.get('name') or r['ticker'], 22))}</span>"
         f"<span class='r'>{r['ticker']} · {r['total']:.0f}점</span></div>" for r in bots[:max(0, 8 - min(4, len(bedge)))])         or "<div class='small'>바닥권 스캔 결과가 없습니다.</div>"
     if pedge or bedge:
-        bh += "<div class='small' style='margin-top:4px'>✅ = 과거 10년 재현에서 승률·수익이 확인된 조건 통과 (📊 성적표에서 근거 확인)</div>"
+        bh += "<div class='small' style='margin-top:4px'>✅ = 과거 10년 재현에서 승률·수익이 확인된 조건 통과 (🔥 바닥권 → 🧪 과거 10년 성적에서 근거 확인)</div>"
     st.markdown(f"<div class='hm-grid'><div class='hm-card'><h5>🚀 성장주 매수 적기 (한국·미국)</h5>{ph}</div>"
                 f"<div class='hm-card'><h5>🔥 바닥권 상위</h5>{bh}</div>"
                 f"<div class='hm-card'><h5>🧭 오늘 이렇게 써 보세요</h5>"

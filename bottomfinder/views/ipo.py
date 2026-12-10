@@ -56,16 +56,16 @@ def _my_brokers() -> list[str]:
 
 
 def _settings():
-    with st.expander("⚙️ 내 증권사 · 알림 설정", expanded=not _my_brokers()):
+    with st.expander(":material/settings: 내 증권사 · 알림 설정", expanded=not _my_brokers()):
         mine = st.multiselect("내가(가족이) 계좌를 가진 증권사", I.BROKERS, default=[b for b in _my_brokers() if b in I.BROKERS],
                               placeholder="증권사를 고르면 그 증권사로 청약할 수 있는 공모주를 파랗게 표시해요", key="ipo_br")
         c1, c2, c3 = st.columns(3)
-        a = c1.toggle("🇰🇷 공모주 청약 알림", value=US.setting("ipo_alerts", True), key="ipo_al",
+        a = c1.toggle("한국 공모주 청약 알림", value=US.setting("ipo_alerts", True), key="ipo_al",
                       help="청약 첫날 · 마감날 · 상장날 아침에 텔레그램으로 알려 드려요")
-        g = c1.toggle("👍 추천만 알림", value=US.setting("ipo_only_good", False), key="ipo_og")
-        u = c2.toggle("🇺🇸 미국 IPO 알림", value=US.setting("us_ipo_alerts", False), key="ipo_us")
-        c = c3.toggle("₿ 업비트 신규 상장 알림", value=US.setting("coin_listing_alerts", False), key="ipo_coin")
-        if st.button("💾 저장", key="ipo_save"):
+        g = c1.toggle(":material/thumb_up: 추천만 알림", value=US.setting("ipo_only_good", False), key="ipo_og")
+        u = c2.toggle("미국 IPO 알림", value=US.setting("us_ipo_alerts", False), key="ipo_us")
+        c = c3.toggle(":material/currency_bitcoin: 업비트 신규 상장 알림", value=US.setting("coin_listing_alerts", False), key="ipo_coin")
+        if st.button(":material/save: 저장", key="ipo_save"):
             for k, v in (("ipo_brokers", mine), ("ipo_alerts", a), ("ipo_only_good", g), ("us_ipo_alerts", u), ("coin_listing_alerts", c)):
                 US.set_setting(k, v)
             st.toast("저장했어요")
@@ -120,13 +120,13 @@ def _kr():
     after = [r for r in rows if r["status"][0] >= 2]
     st.markdown(f"#### 🟢 지금 청약 중 {len(now_)}개")
     st.markdown("".join(_kr_card(r, mine) for r in now_) or "<div class='small'>오늘 청약하는 공모주가 없어요.</div>", unsafe_allow_html=True)
-    st.markdown(f"#### 🗓️ 청약 예정 {len(soon)}개")
+    st.markdown(f"#### :material/calendar_month: 청약 예정 {len(soon)}개")
     st.markdown("".join(_kr_card(r, mine) for r in soon) or "<div class='small'>예정된 공모주가 없어요.</div>", unsafe_allow_html=True)
     if after:
-        with st.expander(f"📦 청약 끝 · 상장 기다리는 중 {len(after)}개"):
+        with st.expander(f":material/inventory_2: 청약 끝 · 상장 기다리는 중 {len(after)}개"):
             st.markdown("".join(_kr_card(r, mine) for r in after), unsafe_allow_html=True)
 
-    with st.expander("📖 처음이라면 — 공모주 청약하는 법"):
+    with st.expander(":material/menu_book: 처음이라면 — 공모주 청약하는 법"):
         st.markdown(
             "1. **주간사 증권사 계좌**가 있어야 해요 (카드에 적힌 증권사). 계좌는 증권사 앱에서 비대면으로 10분이면 만들어요.\n"
             "2. 청약 기간에 증권사 앱 → **공모주 청약** 메뉴 → 종목 고르고 수량 입력. 보통 **오전 10시 ~ 오후 4시**예요.\n"
@@ -135,7 +135,7 @@ def _kr():
             "5. **한 종목은 한 사람이 한 증권사에서만** 청약할 수 있어요 (중복 청약 금지). 대신 **가족마다 각자 계좌**로 넣으면 각각 받아요.\n"
             "6. 상장일 아침 9시에 시초가가 정해져요. 최근 공모주 기록상 기관 경쟁률 100:1 이상이면 **시초가에 판 경우가 첫날 종가까지 들고 있던 경우보다 나았던 비율이 71~97%** 였어요.\n"
             "7. 청약 수수료는 증권사마다 0~2,000원 정도 (배정 못 받으면 대부분 면제).")
-    with st.expander("📊 판정 근거 — 과거 공모주 성적"):
+    with st.expander(":material/bar_chart: 판정 근거 — 과거 공모주 성적"):
         rng = hist.get("_range")
         st.caption(f"최근 공모주 {hist.get('_n', 0)}건" + (f" ({rng[0]:%Y.%m}~{rng[1]:%Y.%m} 상장)" if rng else "")
                    + " · 공모가에 받아 상장 첫날 시초가에 팔았다면")
@@ -164,11 +164,11 @@ def _us():
         tag = "스팩" if r["spac"] else esc(r.get("exchange") or "")
         return (f"<div class='ipo-row'><span class='d'>{_dd(r['date'])}</span><span class='n'>{esc(r['ticker'])} · {esc(r['name'])}"
                 f" <span class='small'>({tag})</span></span><span class='r'>${esc(r.get('price') or '-')} · {esc(r.get('amount') or '')}</span></div>")
-    st.markdown(f"#### 🗓️ 상장 예정 {len(up)}개")
+    st.markdown(f"#### :material/calendar_month: 상장 예정 {len(up)}개")
     st.markdown(f"<div class='ipo-card'>{''.join(line(r) for r in up)}</div>" if up else
                 "<div class='small'>앞으로 2달 안에 확정된 미국 IPO가 아직 없어요 (연말·연초에는 드물어요).</div>", unsafe_allow_html=True)
     if done:
-        st.markdown(f"#### ✅ 최근 상장 {len(done)}개")
+        st.markdown(f"#### :material/check_circle: 최근 상장 {len(done)}개")
         st.markdown(f"<div class='ipo-card'>{''.join(line(r) for r in done)}</div>", unsafe_allow_html=True)
     st.caption("출처: Nasdaq IPO 캘린더 · 날짜는 공모가 확정(=상장 전날~당일) 기준 미국 날짜예요. 미국 신규 상장주는 첫날 변동이 매우 커요.")
 
@@ -200,7 +200,7 @@ def _coin():
     st.caption("오른쪽 % = 원화 마켓 상장 첫날 시가 대비 지금 가격. 이름을 누르면 업비트로 가요."
                + (" (지금은 업비트 공지를 받을 수 없어 시세 기록으로 찾은 원화 마켓 상장만 보여 드려요)" if d.get("source") == "price" else ""))
     if d.get("warnings"):
-        st.markdown(f"#### 🚨 지금 거래 유의 종목 {len(d['warnings'])}개 (상장 폐지 위험)")
+        st.markdown(f"#### :material/warning: 지금 거래 유의 종목 {len(d['warnings'])}개 (상장 폐지 위험)")
         chips = "".join(f"<a href='{esc(w['url'])}' target='_blank' style='text-decoration:none'><span>{esc(w.get('name') or '')} "
                         f"<b>{esc(w['symbols'][0])}</b></span></a>" for w in d["warnings"])
         st.markdown(f"<div class='ipo-br'>{chips}</div>", unsafe_allow_html=True)
@@ -213,7 +213,7 @@ def render():
     _settings()
     with st.spinner("공모주 · 신규 상장 정보를 불러오는 중…"):
         I.prefetch_all()   # 세 탭을 동시에 받아 두면 차례로 받을 때보다 훨씬 빠름
-    t1, t2, t3 = st.tabs(["🇰🇷 한국 공모주 청약", "🇺🇸 미국 IPO", "₿ 코인 신규 상장"])
+    t1, t2, t3 = st.tabs(["한국 공모주 청약", "미국 IPO", ":material/currency_bitcoin: 코인 신규 상장"])
     with t1:
         _kr()
     with t2:

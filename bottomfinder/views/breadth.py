@@ -304,7 +304,7 @@ def _rrg_fig(df: pd.DataFrame):
 
 
 def render():
-    st.markdown("## 🌊 시장 체력")
+    st.markdown("## :material/waves: 시장 체력")
     st.caption("가격 캐시(바닥권 스캔이 받아 둔 2년 일봉)로 시장 내부의 '몇 개 종목이 오르고 있는지'를 봅니다. "
                "지수가 올라도 오르는 종목이 줄면 약한 상승일 수 있습니다.")
     if not P.prices():
@@ -360,7 +360,7 @@ def render():
             st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
 
     # --- 섹터 순환 ---
-    st.markdown("### 🔄 미국 섹터 순환 (RRG)")
+    st.markdown("### :material/refresh: 미국 섹터 순환 (RRG)")
     st.caption("오른쪽 = 시장(SPY)보다 강함, 위쪽 = 상대강도가 좋아지는 중. 보통 개선 → 선도 → 약화 → 부진 순서로 시계 방향으로 돕니다. "
                "큰 점이 이번 주, 꼬리는 최근 8주.")
     tick = tuple([*SECTOR_ETF, *STYLE_ETF])
@@ -379,7 +379,7 @@ def render():
                               for q in ("선도", "개선", "약화", "부진") if (last.quad == q).any())
             st.markdown(qtxt)
 
-        st.markdown("### 📊 섹터·스타일 성과")
+        st.markdown("### :material/bar_chart: 섹터·스타일 성과")
         pt = perf_table(cl)
         if len(pt):
             def spread(a, b, k):

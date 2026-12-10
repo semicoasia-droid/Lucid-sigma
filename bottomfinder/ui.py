@@ -36,13 +36,23 @@ _FONT = "'Pretendard Variable',Pretendard,-apple-system,'Segoe UI',sans-serif"
 _SEARCH_CSS = f"""
 :host {{ display:block; font-family:{_FONT}; }}
 .sbx {{ position:relative; }}
-.inp {{ width:100%; box-sizing:border-box; height:48px; border-radius:12px; border:1px solid #2A2E39; background:#131722;
-        color:#D1D4DC; font-size:16px; padding:0 40px 0 42px; outline:none; font-family:inherit; }}
-.inp:focus {{ border-color:#2962FF; box-shadow:0 0 0 2px rgba(41,98,255,.18); }}
-.ico {{ position:absolute; left:15px; top:14px; font-size:16px; opacity:.75; pointer-events:none; }}
-.clr {{ position:absolute; right:10px; top:10px; width:28px; height:28px; border:none; background:transparent; color:#6B7085;
-        font-size:18px; cursor:pointer; border-radius:6px; display:none; }}
-.clr:hover {{ background:#1E2230; color:#fff; }}
+.inp {{ width:100%; box-sizing:border-box; height:56px; border-radius:16px; border:1px solid #2B3245;
+        background:linear-gradient(180deg,#171C2A 0%,#121624 100%); color:#F1F3F8; font-size:16.5px; font-weight:500;
+        padding:0 92px 0 50px; outline:none; font-family:inherit; letter-spacing:-.01em;
+        box-shadow:0 1px 0 rgba(255,255,255,.04) inset, 0 8px 24px rgba(0,0,0,.28); transition:border-color .15s, box-shadow .15s; }}
+.inp::placeholder {{ color:#6E7489; font-weight:400; }}
+.inp:hover {{ border-color:#3A4360; }}
+.inp:focus {{ border-color:#2962FF; box-shadow:0 0 0 4px rgba(41,98,255,.16), 0 8px 24px rgba(0,0,0,.28); }}
+.ico {{ position:absolute; left:17px; top:17px; width:22px; height:22px; color:#8A93AD; pointer-events:none; transition:color .15s; }}
+.sbx:focus-within .ico {{ color:#5B8CFF; }}
+.kbd {{ position:absolute; right:14px; top:16px; height:24px; padding:0 8px; border-radius:7px; border:1px solid #2E3548; background:#1A2030;
+        color:#7D86A0; font-size:12px; font-weight:700; line-height:22px; box-sizing:border-box; pointer-events:none; }}
+.sbx:focus-within .kbd, .sbx.has .kbd {{ display:none; }}
+.clr {{ position:absolute; right:12px; top:14px; width:28px; height:28px; border:none; background:#232A3B; color:#AEB4C6;
+        cursor:pointer; border-radius:50%; display:none; padding:0; align-items:center; justify-content:center; }}
+.clr svg {{ width:14px; height:14px; }}
+.clr:hover {{ background:#2F3850; color:#fff; }}
+@media (max-width:640px) {{ .kbd {{ display:none; }} .inp {{ padding-right:46px; height:52px; font-size:16px; }} .ico {{ top:15px; }} .clr {{ top:12px; }} }}
 .list {{ margin-top:6px; background:#131722; border:1px solid #2A2E39; border-radius:12px; overflow:hidden; display:none;
          max-height:440px; overflow-y:auto; }}
 .row {{ display:flex; align-items:center; gap:10px; padding:9px 12px; cursor:pointer; border-bottom:1px solid #1A1E2A; }}
@@ -95,10 +105,14 @@ export default function (component) {
   if (!root) {
     root = document.createElement('div');
     root.className = 'sbx';
-    root.innerHTML = `<span class="ico">🔍</span><input class="inp" autocomplete="off" spellcheck="false">
-      <button class="clr" title="지우기">✕</button><div class="list"></div>`;
+    root.innerHTML = `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><input class="inp" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      <span class="kbd">/ 검색</span><button class="clr" title="지우기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="list"></div>`;
     parentElement.appendChild(root);
     const inp = root.querySelector('.inp'), list = root.querySelector('.list'), clr = root.querySelector('.clr');
+    if (!window.__bfSlash) { window.__bfSlash = true;   // '/' 키 = 검색창으로
+      document.addEventListener('keydown', e => { const t = e.target; if (e.key !== '/' || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) return;
+        const r = [...document.querySelectorAll('*')].find(el => el.shadowRoot && el.shadowRoot.querySelector && el.shadowRoot.querySelector('.sbx .inp'));
+        const ip = (r && r.shadowRoot.querySelector('.sbx .inp')) || document.querySelector('.sbx .inp'); if (ip) { e.preventDefault(); ip.focus(); } }); }
     root.__hi = 0;
     let timer = null;
     const send = (k, v) => root.__set(k, v);
@@ -114,7 +128,7 @@ export default function (component) {
       else if (!(window.__bfRows || []).length || root.__srvq !== q) { list.innerHTML = `<div class="empty">검색 중…</div>`; list.style.display = 'block'; }
     };
     inp.addEventListener('input', () => {
-      clr.style.display = inp.value ? 'block' : 'none';
+      clr.style.display = inp.value ? 'flex' : 'none'; root.classList.toggle('has', !!inp.value);
       clearTimeout(timer);
       const q = inp.value.trim();
       if (!q) { list.style.display = 'none'; root.__q = ''; send('query', ''); return; }

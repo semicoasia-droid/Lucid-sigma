@@ -113,7 +113,7 @@ def _ensure(m: str, label: str, is_admin: bool) -> dict | None:
     - 6시간 지남: 기존 결과를 보여 주면서 백그라운드에서 계산"""
     res = MO.load(m)
     c1, c2 = st.columns([1.2, 4])
-    force = c1.button("🔄 다시 계산", width="stretch", key=f"mo2_re_{m}", disabled=not is_admin,
+    force = c1.button(":material/refresh: 다시 계산", width="stretch", key=f"mo2_re_{m}", disabled=not is_admin,
                       help=None if is_admin else f"관리자만 실행할 수 있습니다 ({STALE_H}시간마다 자동 갱신)")
     if force or not MO.is_new_format(res):
         ph = st.empty()
@@ -149,7 +149,7 @@ def _poll(m: str):
 # ---------------------------------------------------------------------------
 
 def render(is_admin: bool = True):
-    st.markdown("## 🚀 성장주 모멘텀 — 지금 살 만한 성장주")
+    st.markdown("## :material/rocket_launch: 성장주 모멘텀 — 지금 살 만한 성장주")
     st.caption("매출이 늘고 있는 성장주 중에서 **성장·품질 / 추세 강도 / 매수 타이밍** 세 점수가 모두 좋은 종목을 찾습니다. "
                "이미 많이 오른 종목보다, 오르는 중에 **잠깐 쉬어 가는(눌림) 자리**를 더 높게 칩니다.")
     label = st.segmented_control("시장", list(MKTS), default="한국", key="mo2_mk") or "한국"
@@ -175,7 +175,7 @@ def render(is_admin: bool = True):
         ("🕒 계산 시각", res["time"][5:16].replace("T", " "), f"{MO.age_hours(res):.1f}시간 전 · {res.get('elapsed', 0)}초 소요", TEXT),
     ])
 
-    with st.expander("🔧 필터", expanded=False):
+    with st.expander(":material/build: 필터", expanded=False):
         f1, f2, f3 = st.columns(3)
         mins = {k: f.slider(f"{nm} 최소", 0, 100, 0, 5, key=f"mo2_min_{k}_{m}") for (k, nm), f in zip(PILLARS, (f1, f2, f3))}
         labs = st.pills("라벨", list(MO.LABELS.values()), selection_mode="multi", default=list(MO.LABELS.values()),
@@ -186,7 +186,7 @@ def render(is_admin: bool = True):
     from .. import edge as EG
     if EG.rule("pull", m):
         er = [dict(r, market=m) for r in rows if r.get("edge")]
-        st.markdown("#### ✅ 검증 조건 통과 — 추세 눌림 매수", unsafe_allow_html=True)
+        st.markdown("#### :material/check_circle: 검증 조건 통과 — 추세 눌림 매수", unsafe_allow_html=True)
         st.markdown(EG.rule_html("pull", m) + (EG.box(EG.rows_html(er, 'pull', 12)) if er else
                     "<div class='small'>오늘은 검증 조건을 통과한 종목이 없습니다. 조건이 맞을 때만 사는 것도 규칙입니다.</div>"),
                     unsafe_allow_html=True)
@@ -194,10 +194,10 @@ def render(is_admin: bool = True):
     # --- 상위 카드 --------------------------------------------------------
     picks = [r for r in rows if r.get("label_key") == "buy" and ok(r)][:12]
     if picks:
-        st.markdown("#### ✅ 지금 매수 적기 — 상위")
+        st.markdown("#### :material/check_circle: 지금 매수 적기 — 상위")
     else:
         picks = [r for r in rows if r.get("label_key") == "wait" and ok(r)][:6]
-        st.markdown("#### ⏳ 지금은 '매수 적기' 조건을 모두 만족하는 종목이 없습니다 — 눌림 대기 상위")
+        st.markdown("#### :material/hourglass_empty: 지금은 '매수 적기' 조건을 모두 만족하는 종목이 없습니다 — 눌림 대기 상위")
     cards = [{"t": r["ticker"], "title": r["ticker"], "name": r["name"], "score": r["score"],
               "label": r["label"], "lcolor": MO.LABEL_COLOR.get(r["label_key"], MUTED),
               "bars": [[nm, r.get(k) or 0] for k, nm in PILLARS], "spark": r.get("spark"),

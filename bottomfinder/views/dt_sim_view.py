@@ -155,7 +155,7 @@ def render():
                       yaxis=dict(tickformat=",.0f", gridcolor="#1E2433"), xaxis=dict(gridcolor="#1E2433"))
     st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
-    t1, t2, t3, t4 = st.tabs(["📅 날짜별", "🏷 종목별", "🧾 거래 내역", "🚫 제외 · 건너뜀"])
+    t1, t2, t3, t4 = st.tabs([":material/calendar_month: 날짜별", ":material/sell: 종목별", ":material/receipt_long: 거래 내역", ":material/block: 제외 · 건너뜀"])
     with t1:
         _daily(days)
     with t2:

@@ -8,26 +8,21 @@ from .. import watchlist as W
 
 
 def render(pages: list[str], labels: dict):
-    st.markdown("## ⚙️ 설정")
+    st.markdown("## :material/settings: 설정")
     _link_section()
     st.divider()
     st.caption("설정은 이 기기(또는 연결한 기기들)에 저장됩니다.")
     s = US.get("settings", {}) or {}
-    c1, c2 = st.columns(2)
-    start = c1.selectbox("시작 화면", pages, index=pages.index(s.get("start_page", pages[0])) if s.get("start_page") in pages else 0,
+    start = st.selectbox("시작 화면", pages, index=pages.index(s.get("start_page", pages[0])) if s.get("start_page") in pages else 0,
                          format_func=lambda k: labels.get(k, k).strip())
-    px = c2.selectbox("실시간 시세 주기", [5, 10, 30, 60], index=[5, 10, 30, 60].index(s.get("live_px_sec", 10)),
-                      format_func=lambda x: f"{x}초마다")
-    calc = st.selectbox("점수 재계산 주기", [1, 3, 5, 10], index=[1, 3, 5, 10].index(s.get("live_calc_min", 3)),
-                        format_func=lambda x: f"{x}분마다")
+    st.caption("시세는 2초마다, 점수는 10초마다 저절로 새로 고쳐집니다.")
     if st.session_state.pop("_settings_saved", False):
         st.success("✅ 설정을 저장했습니다.")
-    if st.button("💾 설정 저장", type="primary"):
+    if st.button(":material/save: 설정 저장", type="primary"):
         s.pop("color_rule", None)
-        s.update(start_page=start, live_px_sec=px, live_calc_min=calc)
+        s.update(start_page=start)
+        s.pop("live_px_sec", None); s.pop("live_calc_min", None)
         ok = US.put("settings", s)
-        # 사이드바의 시세·점수 주기 상자는 이미 화면에 그려져 있어 여기서 바로 바꿀 수 없다 → 다음 화면을 그리기 전에 적용
-        st.session_state["_apply_live"] = (px, calc)
         st.session_state["_settings_saved"] = ok
         if not ok:
             st.error("저장에 실패했습니다. 잠시 후 다시 시도해 주세요.")
@@ -38,9 +33,9 @@ def render(pages: list[str], labels: dict):
     st.divider()
     _health_section(s)
     st.divider()
-    st.markdown("### 📱 휴대폰 · PC 앱으로 설치")
+    st.markdown("### :material/smartphone: 휴대폰 · PC 앱으로 설치")
     st.markdown("""
-아래 **앱 설치 페이지**를 열고 오른쪽 아래 **⬇ 앱 설치**를 누르세요. 앱스토어 없이 무료로 설치되고, 홈 화면에 웃는 얼굴 아이콘이 생깁니다.
+아래 **앱 설치 페이지**를 열고 오른쪽 아래 **⬇ 앱 설치**를 누르세요. 앱스토어 없이 무료로 설치되고, 홈 화면에 σ 칩 아이콘이 생깁니다.
 
 👉 **https://semicoasia-droid.github.io/Lucid-sigma/**
 
@@ -69,7 +64,7 @@ def _link_section():
     """기기 연결: 기본은 기기(휴대폰·PC 브라우저·앱)마다 따로 저장. 연결 코드로 연결한 기기끼리만 같은 데이터를 쓴다."""
     import time
     import uuid
-    st.markdown("### 🔗 기기 연결 (휴대폰 ↔ PC 같은 데이터 쓰기)")
+    st.markdown("### :material/link: 기기 연결 (휴대폰 ↔ PC 같은 데이터 쓰기)")
     st.caption("관심종목 · 알림 규칙 · 설정 · 단타 감시 · **차트 설정(켠 지표·패널·매수/매도 선 · 전체보기에서 추가한 지표와 그린 그림)** 은 **기기마다 따로** 저장됩니다. 새로 설치한 앱은 빈 상태로 시작해요. "
                "다른 기기와 같은 목록을 쓰고 싶을 때만 아래에서 연결하세요.")
     if W.current_user() == W.LOCAL:
@@ -80,12 +75,12 @@ def _link_section():
         st.success(msg[0])
     if not US.can_link():
         st.info("이 기기를 알아보는 중입니다… (1~2초 뒤 자동으로 바뀝니다)")
-        if st.button("🔄 다시 확인", key="link_retry"):
+        if st.button(":material/refresh: 다시 확인", key="link_retry"):
             st.rerun()
         return
 
     st.markdown("**① 이 기기의 데이터를 다른 기기에서 쓰기** — 연결 코드를 만들어 다른 기기에 입력하세요.")
-    if st.button("🔑 연결 코드 만들기", key="link_new", type="primary"):
+    if st.button(":material/key: 연결 코드 만들기", key="link_new", type="primary"):
         res = US.new_link_code()
         if res:
             st.session_state["_link_code"] = res
@@ -113,14 +108,14 @@ def _link_section():
             st.session_state["_link_msg"] = ("✅ 연결했습니다. 이제 이 기기도 연결한 기기와 같은 관심종목·설정을 씁니다.", time.time())
             _switch_device(uid)
 
-    with st.expander("🔓 연결 끊기 · 이 기기 새로 시작"):
+    with st.expander(":material/lock_open: 연결 끊기 · 이 기기 새로 시작"):
         st.caption("이 기기를 다른 기기와 분리하고 빈 상태(관심종목·설정 없음)로 새로 시작합니다. 다른 기기의 데이터는 그대로 남습니다.")
         sure = st.checkbox("이 기기를 새로 시작합니다", key="link_reset_ok")
         if st.button("새로 시작", key="link_reset", disabled=not sure):
             st.session_state["_link_msg"] = ("✅ 이 기기를 새로 시작했습니다 (빈 관심종목).", time.time())
             _switch_device(uuid.uuid4().hex)
 
-    with st.expander("🔧 저장 상태 확인"):
+    with st.expander(":material/build: 저장 상태 확인"):
         u = W.current_user()
         kind = {"supabase": "Supabase(클라우드 DB)", "userfile": "서버 파일", "file": "이 PC 파일"}.get(W.backend(), W.backend())
         try:
@@ -136,11 +131,11 @@ def _health_section(s: dict):
     """🩺 앱 상태 점검 — 바깥 데이터가 지금 들어오는지 + 고장 나면 텔레그램 알림 받기."""
     from .. import health as H
     from .. import swr as SWR
-    st.markdown("### 🩺 앱 상태 점검")
+    st.markdown("### :material/monitor_heart: 앱 상태 점검")
     st.caption("앱은 네이버 증권 · 야후 · 업비트 같은 바깥 사이트에서 자료를 받아 와요. 그쪽이 막히면 일부 화면이 비어요. "
                "서버가 30분마다 사이트를 열어 보고 아래 항목을 점검해요.")
     c1, c2 = st.columns([1, 1])
-    run_now = c1.button("🔍 지금 점검하기", key="hl_run", width="stretch")
+    run_now = c1.button(":material/search: 지금 점검하기", key="hl_run", width="stretch")
     on = c2.toggle("고장 나면 텔레그램으로 알려 주기", value=bool(s.get("health_alerts")), key="hl_alert",
                    disabled=not s.get("telegram_chat_id"),
                    help="2번 연속(약 1시간) 실패한 것만 알려요. 고쳐지면 '복구' 알림도 와요. 위에 텔레그램 ID 가 있어야 켤 수 있어요.")
@@ -181,16 +176,16 @@ def _alerts_section():
     """📍 차트 가격 알림 목록 + 📱 텔레그램 연결 (예전 '알림 센터' 메뉴 대신)."""
     from .. import level_alerts as LA
     from .alerts_center import _setup
-    st.markdown("### 🔔 알림")
+    st.markdown("### :material/notifications: 알림")
     rules = LA.load()
-    st.markdown("#### 📍 차트 가격 알림")
+    st.markdown("#### :material/location_on: 차트 가격 알림")
     if not rules:
         st.caption("차트 위쪽 🔔 알림 버튼으로 가격선이나 구간을 찍어 두면, 가격이 그곳을 지날 때마다 알려 드려요.")
     for r in rules:
         c1, c2 = st.columns([5, 1], vertical_alignment="center")
         c1.markdown(f"**{r.get('name') or r['tickers'][0]}** <span class='small'>{r['tickers'][0]}</span> · {LA.describe(r)} 지날 때마다"
                     f" <span class='small'>({r.get('created', '')})</span>", unsafe_allow_html=True)
-        if c2.button("🗑", key=f"lvl_del_{r['id']}", help="이 알림 지우기"):
+        if c2.button(":material/delete: ", key=f"lvl_del_{r['id']}", help="이 알림 지우기"):
             LA.delete(r["id"])
             for k in [k for k in st.session_state if str(k).startswith("_lvl_snap_")]:
                 del st.session_state[k]

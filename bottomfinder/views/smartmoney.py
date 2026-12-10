@@ -413,7 +413,7 @@ def kr_tab(data: dict):
         st.markdown(f"**🏦 기관** 순매수 <span style='color:{UP}'>■</span> / 순매도 <span style='color:{DOWN}'>■</span> 상위",
                     unsafe_allow_html=True)
         _kr_rank_chart(rk_i, "기관", f"sm_kr_i_{mk}_{per}", drop_etf)
-    with st.expander("📋 전체 순위 표 (최대 40종목 · ☆ 관심종목 · 더블클릭 = 종목 분석)"):
+    with st.expander(":material/assignment: 전체 순위 표 (최대 40종목 · ☆ 관심종목 · 더블클릭 = 종목 분석)"):
         _kr_table(rk_f, rk_i, mk, drop_etf)
 
     # 쌍끌이
@@ -561,7 +561,7 @@ def insider_tab(data: dict):
                           f"<div class='sm-ins'>{esc(ik)} · 내부자 {int(r.get('n_insiders') or 0)}명 · 지분 {esc(r.get('own_chg'))} · 공시 {filed}</div>")
             st.markdown(f"<div class='sm-card'>{cards}</div>", unsafe_allow_html=True)
 
-    with st.expander("📋 전체 목록 (☆ 관심종목 · 더블클릭 = 종목 분석)"):
+    with st.expander(":material/assignment: 전체 목록 (☆ 관심종목 · 더블클릭 = 종목 분석)"):
         pick = st.radio("목록", ["이번 주 임원 대량 매수", "클러스터 매수"], horizontal=True, key="sm_us_ins_pick",
                         label_visibility="collapsed")
         d = wk if pick.startswith("이번") else cl
@@ -669,7 +669,7 @@ def f13_tab(data: dict):
                 for r in ba.itertuples())
             st.markdown(f"<div class='sm-card'>{cards}</div>", unsafe_allow_html=True)
 
-    with st.expander("🏛️ 대가들이 가장 많이 보유한 종목 (Grand Portfolio)"):
+    with st.expander(":material/account_balance: 대가들이 가장 많이 보유한 종목 (Grand Portfolio)"):
         gp = _df(data.get("grand"))
         if gp.empty:
             note("불러오는 중 / 연결 안 됨")
@@ -684,7 +684,7 @@ def f13_tab(data: dict):
                     {"k": "price", "l": "현재가", "t": "price"}, {"k": "vs", "l": "평균 매입가 대비", "t": "pct", "d": 1},
                     {"k": "low", "l": "52주 저가 대비%", "t": "num", "d": 1}]
             table("sm_13f_grand", cols, rows, dict(zip(gp["ticker"], gp["name"])))
-    with st.expander("👔 대가별 포트폴리오 보기"):
+    with st.expander(":material/work: 대가별 포트폴리오 보기"):
         _manager_holdings()
 
 
@@ -726,7 +726,7 @@ def money_tab(data: dict):
                             [f"{r:.1f}배 · {pct(c, 1)}" for r, c in zip(s["vol_ratio"], s["chg"])], s["ticker"],
                             [f"{t} · {n}<br>거래대금 {usd(v)} · {pct(c)}" for t, n, v, c in
                              zip(s["ticker"], s["name"], s["dollar_vol"], s["chg"])], unit="x"), "sm_us_vr")
-    with st.expander("📋 전체 표 (☆ 관심종목 · 더블클릭 = 종목 분석)"):
+    with st.expander(":material/assignment: 전체 표 (☆ 관심종목 · 더블클릭 = 종목 분석)"):
         rows = [{"_t": r["ticker"], "ticker": r["ticker"], "name": r["name"], "price": r["price"], "chg": r["chg"],
                  "dv": usd(r["dollar_vol"]), "dollar_vol": r["dollar_vol"], "vr": r["vol_ratio"]} for r in big.head(80).to_dict("records")]
         cols = [{"k": "ticker", "l": "티커", "t": "tk"}, {"k": "name", "l": "종목", "t": "name"},
@@ -754,14 +754,14 @@ def render():
     h1, h2 = st.columns([5, 1])
     h1.markdown(f"<div class='sm-head'><h2>🧠 스마트머니</h2><span class='s'>누가 · 무엇을 · 얼마나 사고 있나 — "
                 f"{now:%m/%d %H:%M} KST · 한국 시장 {ses}</span></div>", unsafe_allow_html=True)
-    if h2.button("🔄 새로고침", key="sm_refresh", width="stretch"):
+    if h2.button(":material/refresh: 새로고침", key="sm_refresh", width="stretch"):
         _refresh()
 
     with st.spinner("수급 데이터 모으는 중…"):
         data = _collect(timeout=8)
     summary(data)
 
-    t1, t2, t3, t4 = st.tabs(["🇰🇷 외국인·기관 수급", "🇺🇸 내부자 매수", "🇺🇸 13F 대가", "🇺🇸 오늘 큰 돈"])
+    t1, t2, t3, t4 = st.tabs(["한국 외국인·기관 수급", "미국 내부자 매수", "미국 13F 대가", "미국 오늘 큰 돈"])
     for tab, fn in ((t1, kr_tab), (t2, insider_tab), (t3, f13_tab), (t4, money_tab)):
         with tab:
             try:

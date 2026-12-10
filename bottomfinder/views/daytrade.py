@@ -1727,7 +1727,7 @@ def picks_body(market: str, paused: bool, every: int | None):
             st.markdown(pick_card(p, i + 1, p["ticker"] == sel), unsafe_allow_html=True)
             b1, b2 = st.columns([2.3, 1])
             done = "✔ 선택됨 — 아래 차트·계획 참고" if mobile else "✔ 선택됨 — 오른쪽 차트·계획 참고"
-            if b1.button("📈 차트 · 매매 계획 보기" if p["ticker"] != sel else done,
+            if b1.button(":material/trending_up: 차트 · 매매 계획 보기" if p["ticker"] != sel else done,
                          key=f"dt_pkbtn_{market}_{i}", width="stretch", disabled=p["ticker"] == sel):
                 st.session_state[sel_key] = p["ticker"]
                 st.session_state["_dt_scroll"] = datetime.now(timezone.utc).timestamp()
@@ -1838,7 +1838,7 @@ def render_picks():
                                   label_visibility="collapsed") or dm
     every = c2.segmented_control("갱신", [5, 20, 30, 60], default=5, key="dt_pk_every", format_func=lambda x: f"{x}초마다",
                                  label_visibility="collapsed") or 5
-    paused = c3.toggle("⏸ 일시정지", key="dt_pk_pause", help="추천 화면 갱신만 멈춥니다. 감시 종목 알림은 계속 확인합니다.")
+    paused = c3.toggle(":material/pause: 일시정지", key="dt_pk_pause", help="추천 화면 갱신만 멈춥니다. 감시 종목 알림은 계속 확인합니다.")
     run = None if paused else int(every)
     run_w = int(every)                                  # 알림 확인은 일시정지와 무관하게 계속
 
@@ -1864,7 +1864,7 @@ def render_picks():
             st.warning(f"추천 구역 오류: {e}")
 
     _picks()
-    with st.expander("📖 읽는 법 — 셋업 뜻 · 상태 배지 · 계획대로 매매하는 법", expanded=False):
+    with st.expander(":material/menu_book: 읽는 법 — 셋업 뜻 · 상태 배지 · 계획대로 매매하는 법", expanded=False):
         st.markdown(GUIDE)
     st.markdown("<div class='dt-disc'>⚠️ 투자 권유가 아닙니다 · 주문 전 손절가와 증권사 실시간 호가를 꼭 확인하세요.</div>", unsafe_allow_html=True)
 
@@ -1872,7 +1872,7 @@ def render_picks():
 def render_live(ticker: str):
     """종목 분석 화면의 「📡 실시간 시세」 탭 — 이 종목의 장중 시세·핵심 가격대·분봉 차트·주문 흐름 (N초마다 그 부분만 갱신)."""
     st.markdown(_CSS, unsafe_allow_html=True)
-    paused = st.toggle("⏸ 자동 갱신 멈춤", key="dt_pause", help="켜 두면 5초마다 호가·체결·가격대를 새로 받습니다")
+    paused = st.toggle(":material/pause: 자동 갱신 멈춤", key="dt_pause", help="켜 두면 5초마다 호가·체결·가격대를 새로 받습니다")
     run_live = None if paused else 5
 
     @st.fragment(run_every=run_live)
@@ -1891,7 +1891,7 @@ def render_internals():
     """매크로 화면의 「⏱️ 장중 선물·수급」 탭 — 매크로 화면에 이미 있는 VIX·달러·금리·지수·현물 수급은 빼고 장중 전용 지표만."""
     st.markdown(_CSS, unsafe_allow_html=True)
     sec("⏱️ 장중 선물 · 수급", "Yahoo(미국 지수 선물, 약 10분 지연) · 네이버(코스피200 선물·외국인 선물, 실시간/잠정)")
-    paused = st.toggle("⏸ 일시정지", key="mi_pause")
+    paused = st.toggle(":material/pause: 일시정지", key="mi_pause")
     every = None if paused else 20
 
     @st.fragment(run_every=every)
@@ -2097,9 +2097,9 @@ def scorecard_body():
                 "✅ 는 <b>승률 우선</b>(목표 작게 · 손절 넓게 — 한 번 지면 2~4번 이긴 수익이 사라짐)입니다. 조건은 "
                 "앞 기간(학습)에서 고르고 뒤 기간(검증)과 4개 분기에서 확인했습니다 (카드의 ✔ / ⚠️ 참고). "
                 "과거 성적이 미래 수익을 보장하지 않습니다.</div>", unsafe_allow_html=True)
-    with st.expander("📖 성적표 읽는 법", expanded=False):
+    with st.expander(":material/menu_book: 성적표 읽는 법", expanded=False):
         st.markdown(SC_GUIDE)
-    with st.expander("🔬 자세히 보기 — 전체 추천 · 셋업별 · 등급별 (전문가용)", expanded=False):
+    with st.expander(":material/biotech: 자세히 보기 — 전체 추천 · 셋업별 · 등급별 (전문가용)", expanded=False):
         _scorecard_detail(TR, s)
 
 
@@ -2186,7 +2186,7 @@ def render_scorecard():
     scorecard_body()
 
 
-TABS = ["🎯 지금 단타 추천", "📊 단타 성적표", "💰 모의 투자"]
+TABS = [":material/track_changes: 지금 단타 추천", ":material/bar_chart: 단타 성적표", ":material/payments: 모의 투자"]
 
 
 def render_sim():

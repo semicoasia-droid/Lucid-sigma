@@ -528,7 +528,7 @@ def render():
     h1, h2 = st.columns([5, 1])
     h1.markdown(f"<div class='pi-head'><h2>📊 전문가 지표</h2><span class='s'>금리 확률 · 증시 자금 · 심리 · 청산 · 상대강도 — "
                 f"{now:%m/%d %H:%M} KST</span></div>", unsafe_allow_html=True)
-    if h2.button("🔄 새로고침", key="pi_refresh", width="stretch"):
+    if h2.button(":material/refresh: 새로고침", key="pi_refresh", width="stretch"):
         P.clear_caches()
 
     with st.spinner("전문가 지표 모으는 중…"):
@@ -541,7 +541,7 @@ def render():
     except Exception as e:  # noqa: BLE001
         st.warning(f"요약 카드 오류: {e}")
 
-    tabs = st.tabs(["🏦 금리 확률", "🇰🇷 증시 자금", "🧭 심리·경기", "₿ 코인 청산", "📈 상대강도 상위"])
+    tabs = st.tabs([":material/account_balance: 금리 확률", "한국 증시 자금", ":material/explore: 심리·경기", ":material/currency_bitcoin: 코인 청산", ":material/trending_up: 상대강도 상위"])
     for tab, fn in zip(tabs, (fed_tab, kr_tab, sentiment_tab, crypto_tab, rs_tab)):
         with tab:
             try:

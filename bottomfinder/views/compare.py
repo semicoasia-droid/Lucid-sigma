@@ -31,7 +31,7 @@ def _ret(c: pd.Series, n: int):
 
 
 def render(analyze_fn):
-    st.markdown("## ⚖️ 종목 비교")
+    st.markdown("## :material/balance: 종목 비교")
     o = _opts()
     c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
     sel = c1.multiselect("비교할 종목 (2~4개)", list(o), default=st.session_state.get("cmp_sel", list(o)[:2]), max_selections=4,
