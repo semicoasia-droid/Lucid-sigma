@@ -325,7 +325,6 @@ def _lvl_bus():
     """차트(iframe)가 숨은 입력칸에 적어 보낸 가격 알림 추가/삭제를 저장한다."""
     import json as _js
     from bottomfinder import level_alerts as LA
-    st.session_state["_lvl_bus_hit"] = True
     try:
         m = _js.loads(st.session_state.get("chart_alert_bus") or "{}")
         if m.get("op") == "add":
@@ -336,6 +335,28 @@ def _lvl_bus():
             st.toast("🔕 가격 알림을 지웠어요")
     except Exception as e:  # noqa: BLE001
         st.toast(f"알림 저장 실패: {e}")
+
+
+# 차트 아래 '표시 설명' — 신호 화살표 · 이벤트 점이 정확히 무엇인지
+CHART_KEY_HTML = """<details class='ck-box'><summary>차트 표시 설명 — <b style='color:#00E676'>▲바닥</b> · <b style='color:#FF5252'>▼고점</b> · <b style='color:#FFD54F'>실적</b> · <b style='color:#26A69A'>배당락</b> · <b style='color:#CE93D8'>분할</b> 은 뭔가요?</summary>
+<div class='ck-row'><span class='ck-ic' style='color:#00E676'>▲ 바닥 72</span><div><b>바닥 신호</b> (초록 화살표 · 봉 아래) — 그 날 <b>바닥 점수가 60점 이상</b>이고, 반등을 알리는 봉
+(망치형 · 상승 장악형 · RSI가 다시 오름 · 볼린저 밴드 아래에서 복귀)이 함께 나온 날이에요. 숫자는 그 날의 바닥 점수(0~100).
+한 번 뜨면 점수가 40점 아래로 내려갔다 다시 올라오기 전까지는 다시 뜨지 않아요. <span class='ck-m'>= 많이 떨어진 뒤 반등을 시작하는 자리</span></div></div>
+<div class='ck-row'><span class='ck-ic' style='color:#FF5252'>▼ 고점 68</span><div><b>고점 신호</b> (빨간 화살표 · 봉 위) — <b>고점 점수가 60점 이상</b>이고, 꺾임을 알리는 봉
+(유성형 · 하락 장악형 · RSI가 꺾임 · 볼린저 밴드 위에서 되돌아옴)이 함께 나온 날이에요. 숫자는 그 날의 고점 점수.
+<span class='ck-m'>= 많이 오른 뒤 힘이 빠지는 자리 · 보유 중이면 일부 팔기를 생각해 볼 때</span></div></div>
+<div class='ck-row'><span class='ck-ic'><b style='color:#FFD54F'>● 실적</b></span><div><b>실적 발표일</b> — 회사가 분기 실적을 발표한 (또는 발표 예정인) 날. 이 날 전후로 주가가 크게 움직이기 쉬워요.</div></div>
+<div class='ck-row'><span class='ck-ic'><b style='color:#26A69A'>● 배당락</b></span><div><b>배당락일</b> — 배당이 <b>들어오는 날이 아니라</b>, 이번 배당을 받을 사람이 정해지는 <b>마감선</b>이에요. 이 날 <b>전날까지</b> 갖고 있던 사람만 배당을 받고, 이 날부터 산 사람은 못 받아요. 그래서 이 날은 배당만큼 주가가 내려 시작하는 게 보통이에요. 실제 배당금은 보통 몇 주~한두 달 뒤에 계좌로 들어와요.</div></div>
+<div class='ck-row'><span class='ck-ic'><b style='color:#CE93D8'>● 분할</b></span><div><b>주식 분할(또는 병합)일</b> — 주식 수와 가격 단위가 바뀐 날. 차트는 분할을 반영해 이어 그려져요.</div></div>
+<div class='ck-row'><span class='ck-ic' style='color:#8B90A0'>버튼</span><div>차트 위 <b>신호</b> 버튼 = ▲바닥 ▼고점 화살표 켜고 끄기 · <b>이벤트</b> 버튼 = 실적·배당락·분할 점 켜고 끄기 ·
+⛶ 전체보기 = 그리기 도구 · 지표 추가 (켠 지표·그림은 저장돼요)</div></div>
+<div class='ck-row'><span class='ck-ic' style='color:#8B90A0'>주의</span><div>신호는 과거 데이터로 계산한 참고 표시예요. 신호가 뜬 뒤에도 더 내려가거나 더 오를 수 있어요.</div></div>
+</details>
+<style>.ck-box{margin:-4px 0 6px;background:#131722;border:1px solid #23283A;border-radius:12px;padding:0 12px;font-size:13px;color:#C9CED9}
+.ck-box summary{cursor:pointer;padding:9px 0;color:#AEB4C6;font-size:13px;list-style:none}.ck-box summary::-webkit-details-marker{display:none}
+.ck-box summary::before{content:'ⓘ ';color:#64B5F6}.ck-box[open] summary{border-bottom:1px solid #23283A;margin-bottom:6px}
+.ck-row{display:flex;gap:10px;padding:6px 0;line-height:1.6}.ck-ic{flex:none;width:66px;font-weight:800;font-size:12.5px;padding-top:1px}
+.ck-m{display:block;color:#8B90A0;font-size:12px}</style>"""
 
 
 def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: bool = False):
@@ -359,11 +380,14 @@ def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: boo
     note = f" · 무료 분봉 제공 범위 {CD.LIMIT_NOTE[tfsel]}" if tfsel in CD.LIMIT_NOTE else ""
     _extra = _chart_extra(tfs, page)
     if page:   # 📍 가격 알림: 저장 통로(숨은 입력칸) + 이 종목 알림 목록
-        st.text_input("bus", key="chart_alert_bus", on_change=_lvl_bus, label_visibility="collapsed")
+        @st.fragment
+        def _bus():   # 조각 안에 두어 알림을 저장해도 이 칸만 다시 그림 (화면 전체가 다시 계산되지 않아 로딩 표시 · 차트 새로 고침 없음)
+            st.text_input("bus", key="chart_alert_bus", on_change=_lvl_bus, label_visibility="collapsed")
+        _bus()
         st.markdown("<style>.st-key-chart_alert_bus{position:absolute!important;left:-9999px!important;height:0!important;overflow:hidden!important}</style>",
                     unsafe_allow_html=True)
         sk = f"_lvl_snap_{a.ticker}"
-        if not st.session_state.pop("_lvl_bus_hit", False) or sk not in st.session_state:   # 알림 저장 직후 다시 그릴 때는 차트를 새로 띄우지 않게 그대로
+        if True:
             try:
                 from bottomfinder import level_alerts as LA
                 st.session_state[sk] = LA.for_ticker(a.ticker)
@@ -374,8 +398,7 @@ def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: boo
                     currency=cur, events=chart_events(a.ticker) if not intraday or tfsel in ("1시간", "2시간", "3시간", "4시간") else [],
                     default_days=TF_DEFAULT_DAYS.get(tfsel), height=height, page=page, name=a.name or "", extra=_extra)
     components.html(html, height=height + 4)
-    st.markdown(f"<div class='small' style='margin-top:-6px'>▲B 바닥 신호 · ▼T 고점 신호 · ●E 실적 ●D 배당락 ●S 분할 · "
-                f"⛶ 전체보기 = 그리기 도구 · 지표 추가 · 켠 지표·그림은 저장돼요{note}</div>", unsafe_allow_html=True)
+    st.markdown(CHART_KEY_HTML + (f"<div class='small' style='margin-top:4px'>{note.lstrip(' ·')}</div>" if note else ""), unsafe_allow_html=True)
 
 
 def pe_chart(band: dict):
@@ -2005,12 +2028,21 @@ APP_JS = """<script>
       + 'background:linear-gradient(90deg,#2962FF,#00C2A8);box-shadow:0 0 8px rgba(41,98,255,.7);border-radius:0 2px 2px 0}'
       + '@keyframes bfIn{from{opacity:.35;transform:translateY(8px)}to{opacity:1;transform:none}}'
       + '.bf-in [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > :not(.st-key-mnav):not(:has(.st-key-mnav)){animation:bfIn .28s ease-out}'
+      + '.bf-nav [data-testid="stMain"] [data-stale="true"]{display:none!important}'
+      + '.bf-nav0 [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > :not(.st-key-mnav):not(:has(.st-key-mnav)){opacity:0!important}'
       + 'button:active,[role="radio"]:active,label:active{transform:scale(.98)}';
     document.head.appendChild(css);
     const bar = document.createElement('div');
     bar.id = 'bf-bar';
     document.body.appendChild(bar);
-    let on = false, seen = false, t0 = 0, nav = false, timer = null, shown = false, showT = null;
+    let on = false, seen = false, t0 = 0, nav = false, timer = null, shown = false, showT = null, navT0 = 0;
+    // 새 화면이 다 그려졌는지: 이전 화면의 남은 요소(data-stale)가 모두 사라지면 보여 줌 · 다시 그리지 않는 클릭이면 0.7초 · 최대 5초
+    let sawStale = false;
+    const reveal = () => { const ap = document.querySelector('.stApp'); if (ap) ap.classList.remove('bf-nav', 'bf-nav0'); };
+    setInterval(() => { if (!navT0) return; const el = Date.now() - navT0;
+      const stale = document.querySelectorAll('[data-testid="stMain"] [data-stale="true"]').length;
+      if (stale && !sawStale) { sawStale = true; const ap = document.querySelector('.stApp'); if (ap) ap.classList.remove('bf-nav0'); }   // 새 화면이 그려지기 시작 → 이전 화면 조각만 숨김
+      if ((sawStale && !stale && el > 120) || (!sawStale && el > 2500) || (!sawStale && el > 700 && !running()) || el > 30000) { navT0 = 0; sawStale = false; reveal(); } }, 40);
     const SHOW_AFTER = 700;   // 이보다 빨리 끝나는 화면 갱신은 막대를 보여 주지 않는다 (금방 끝나는 클릭마다 깜빡이지 않게)
     const running = () => !!document.querySelector('[data-testid="stStatusWidgetRunningIcon"]');
     const done = () => {
@@ -2021,16 +2053,18 @@ APP_JS = """<script>
         bar.style.width = '100%'; bar.style.opacity = '0';
       }
       shown = false;
+      if (!navT0) { const app0 = document.querySelector('.stApp'); if (app0) app0.classList.remove('bf-nav', 'bf-nav0'); }
       if (nav) {
         nav = false;
         const m = document.querySelector('[data-testid="stMain"]');
         if (m) m.scrollTo({top: 0}); window.scrollTo(0, 0);
-        const app = document.querySelector('.stApp');
-        if (app) { app.classList.remove('bf-in'); void app.offsetWidth; app.classList.add('bf-in'); }
+
       }
     };
     const start = (isNav) => {
       nav = nav || isNav; t0 = Date.now(); seen = false;
+      if (isNav) { const ap = document.querySelector('.stApp'); if (ap) ap.classList.add('bf-nav', 'bf-nav0'); navT0 = Date.now(); sawStale = false;
+        const m = document.querySelector('[data-testid="stMain"]'); if (m) m.scrollTo({top: 0}); window.scrollTo(0, 0); }   // 메뉴 이동: 이전 화면이 섞여 깜빡이지 않게 잠깐 숨김
       if (!on) {
         on = true; shown = false;
         clearTimeout(showT);
@@ -2045,7 +2079,7 @@ APP_JS = """<script>
       clearInterval(timer);
       timer = setInterval(() => {
         if (running()) seen = true;
-        else if (seen || Date.now() - t0 > 1500) done();   // 다시 그리기가 끝났거나, 다시 그리지 않는 클릭이면 멈춤
+        else if (seen || Date.now() - t0 > (nav ? 600 : 1500)) done();   // 다시 그리기가 끝났거나, 다시 그리지 않는 클릭이면 멈춤
         if (Date.now() - t0 > 60000) done();
       }, 120);
     };
@@ -2058,7 +2092,7 @@ APP_JS = """<script>
       const isNav = !!t.closest('[data-testid="stSidebar"] [role="radiogroup"], .st-key-mnav, a[href^="?home"]');
       start(isNav);
     }, true);
-    document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') start(false); }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT' && !e.target.closest('.st-key-chart_alert_bus')) start(false); }, true);
   }
   // 금액 입력칸(UI.money_input): 입력하는 동안 천 단위 쉼표를 자동으로 (1000 → 1,000). 칸 이름 끝의 보이지 않는 표시(U+2060)로 찾는다.
   if (!window.__bfMoney) {

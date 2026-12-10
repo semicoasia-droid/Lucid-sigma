@@ -1263,9 +1263,11 @@ def pick_card(p: dict, rank: int, selected: bool) -> str:
     stop_pct = f"-{rp:.1f}%" if p.get("side") == "long" else f"+{rp:.1f}%"
     rv = p.get("rvol")
     nums = (f"<div><span>진입</span>{px(p['entry'], cur)}</div><div><span>손절 {stop_pct}</span>{px(p['stop'], cur)}</div>"
-            f"<div><span>목표 {'+' if p.get('side') == 'long' else '-'}{abs(p['t1'] / p['entry'] - 1) * 100:.1f}% (전량)</span>{px(p['t1'], cur)}</div>"
-            f"<div><span>최대 보유</span>{DT.hold_short(mk, p.get('hold'))}</div>"
-            f"<div><span>손익비 (수수료 뺀)</span>1 : {(p.get('net_rr') if p.get('net_rr') is not None else p['rr']):.2f}</div>")
+            + ((f"<div><span>매도</span>VWAP 아래로 내려가면</div><div><span>목표가</span>없음 (신호로 매도)</div>"
+                f"<div><span>그 밖에</span>{'장 마감에 정리' if mk != 'crypto' else '최대 48시간'}</div>") if p.get("exit") else
+               (f"<div><span>목표 {'+' if p.get('side') == 'long' else '-'}{abs(p['t1'] / p['entry'] - 1) * 100:.1f}% (전량)</span>{px(p['t1'], cur)}</div>"
+                f"<div><span>최대 보유</span>{DT.hold_short(mk, p.get('hold'))}</div>"
+                f"<div><span>손익비 (수수료 뺀)</span>1 : {(p.get('net_rr') if p.get('net_rr') is not None else p['rr']):.2f}</div>")))
     why = " · ".join(esc(x) for x in (p.get("reasons") or [])[:3])
     chg = p.get("chg")
     return (f"<div class='pk-card{' sel' if selected else ''}'><div class='pk-top'><span class='rk'>{rank}</span>"
@@ -1304,10 +1306,11 @@ def plan_box(p: dict) -> str:
         ("진입가", f"<b style='color:{PLAN_COLORS['entry']}'>{px(p['entry'], cur)}</b>"),
         ("손절", f"<b style='color:{PLAN_COLORS['stop']}'>{px(p['stop'], cur)}</b> ({'-' if long else '+'}{p['risk_pct']:.2f}%, 1R = {px(r, cur)}) — "
                 f"{'이 가격 아래로 1분봉 마감하면 즉시 전량 정리' if long else '이 가격 위로 1분봉 마감하면 즉시 정리'}"),
+        ("매도", f"<b style='color:{PLAN_COLORS['t1']}'>매도 신호</b> — {esc(DT.SIG_TEXT)}") if p.get("exit") else
         ("목표가", f"<b style='color:{PLAN_COLORS['t1']}'>{px(p['t1'], cur)}</b> — 닿으면 <b>전량</b> 매도"),
         ("청산", esc(p.get("trail", ""))),
         ("보유 시간", esc(p.get("time_stop", ""))),
-        ("손익비(수수료 뺀) · 점수", f"1 : {(p.get('net_rr') if p.get('net_rr') is not None else p['rr']):.2f} · <b style='color:{_grade_color(p['score'])}'>{p['grade']} {p['score']}점</b>"),
+        ("손익비(수수료 뺀) · 점수" if not p.get("exit") else "점수", ("" if p.get("exit") else f"1 : {(p.get('net_rr') if p.get('net_rr') is not None else p['rr']):.2f} · ") + f"<b style='color:{_grade_color(p['score'])}'>{p['grade']} {p['score']}점</b>"),
         ("근거", "<br>".join("• " + esc(x) for x in p.get("reasons") or [])),
     ]
     if p.get("fails"):
@@ -1328,6 +1331,7 @@ def _pick_chart(p: dict | None, ticker: str, mk: str):
         extra = [{"p": p["entry"], "n": "ENTRY", "c": PLAN_COLORS["entry"], "s": 0, "w": 2},
                  {"p": p["stop"], "n": "STOP", "c": PLAN_COLORS["stop"], "s": 0, "w": 2},
                  {"p": p["t1"], "n": "TARGET", "c": PLAN_COLORS["t1"], "s": 2, "w": 2}]
+        extra = [x for x in extra if x["p"] is not None]
     iv = st.segmented_control("봉", ["1m", "3m", "5m"], default="1m", key="dt_pk_iv", label_visibility="collapsed") or "1m"
     payload = chart_payload(b, lv, iv, {"vwap", "bands", "or", "prev"}, q.get("name") or (p or {}).get("name") or ticker,
                             info["market"], 420, extra)
@@ -1349,7 +1353,8 @@ def _size_calc(p: dict):
         lc = None
     st.markdown("<div class='dt-sec'>🧮 얼마나 살까?</div>", unsafe_allow_html=True)
     SZ.render(p["entry"], p["stop"], p.get("t1"), p.get("ticker", ""), mk, key=f"dt_sz_{mk}", light_color=lc, editable=False)
-    st.caption("목표가에 닿으면 전량 매도 · 손절가에 닿으면 전량 손절. 손절폭이 넓은 대신 수량이 줄어듭니다.")
+    st.caption(("매도 신호(VWAP 아래)가 나오면 전량 매도 · 손절가에 닿으면 전량 손절." if p.get("exit") else "목표가에 닿으면 전량 매도 · 손절가에 닿으면 전량 손절.")
+               + " 손절폭이 넓은 대신 수량이 줄어듭니다.")
 
 
 # ---------------------------------------------------------------------------
@@ -1381,7 +1386,7 @@ def _watch_cb(p: dict, key: str):
     if on:
         items.insert(0, DT.new_watch(p))
         st.toast(f"🔔 {p.get('name') or p['ticker']} 감시 시작 — ENTRY {px(p['entry'], _cur(p['market']))} · "
-                 f"목표 {px(p['t1'], _cur(p['market']))} · STOP {px(p['stop'], _cur(p['market']))}")
+                 f"{'매도 신호로 정리' if p.get('exit') else '목표 ' + px(p['t1'], _cur(p['market']))} · STOP {px(p['stop'], _cur(p['market']))}")
     else:
         st.toast(f"{p.get('name') or p['ticker']} 감시 해제")
     if not _watch_save(items[:30]):
@@ -1557,7 +1562,7 @@ def watch_body(paused: bool, every: int | None):
         lv_html = " · ".join(
             f"<span style='color:{PLAN_COLORS[lv]}{';text-decoration:line-through;opacity:.6' if lv in fired else ''}'>"
             f"{lab} {px(x.get(lv), cur)} ({dist(lv)})</span>"
-            for lv, lab in (("entry", "ENTRY"), ("t1", "목표"), ("t2", "T2"), ("stop", "STOP")) if not (lv == "t2" and x.get("t2") == x.get("t1")))
+            for lv, lab in (("entry", "ENTRY"), ("t1", "목표"), ("t2", "T2"), ("stop", "STOP")) if not (lv == "t2" and x.get("t2") == x.get("t1")) and not (lv in ("t1", "t2") and x.get("t1") is None))
         rows.append((x, f"<div class='pk-card'><div class='pk-top'><span class='nm'>{esc(x.get('name') or x['ticker'])}</span>"
                         f"<span class='tk'>{esc(x['ticker'])} · {esc(x.get('setup', ''))}{' · 숏' if x.get('side') == 'short' else ''}</span>"
                         f"<span class='sc' style='color:{TEXT}'>{px(p, cur) if p else '시세 대기'}</span></div>"
@@ -1640,7 +1645,7 @@ def _new_pick_alert(market: str, picks: list[dict]):
         cur = _cur(p["market"])
         ev.append({"ticker": p["ticker"], "name": p.get("name") or p["ticker"], "label": "새 단타 종목", "level": "entry",
                    "tag": f"dtnew|{p['ticker']}|{datetime.now():%Y%m%d}",
-                   "text": f"🎯 새 단타 종목 · {p.get('name') or p['ticker']}\n진입 {px(p.get('entry'), cur)} · 목표 {px(p.get('t1'), cur)} · 손절 {px(p.get('stop'), cur)}"})
+                   "text": f"🎯 새 단타 종목 · {p.get('name') or p['ticker']}\n진입 {px(p.get('entry'), cur)} · {'매도 신호로 정리' if p.get('exit') else '목표 ' + px(p.get('t1'), cur)} · 손절 {px(p.get('stop'), cur)}"})
     deliver(ev)
 
 
@@ -1804,7 +1809,8 @@ GUIDE = """
 3. 진입과 동시에 손절 주문(또는 알림)을 걸고, 손절가에 오면 **망설이지 말고** 정리.
 4. **목표가** 에 닿으면 **전량** 매도 (나눠 팔지 않음). 손절은 셋업 기준폭보다 넓게 잡아 잡음에 덜 털리게 함.
 5. 시간 손절 없음 — 최대 보유 시간(일반 추천: 한국·미국 2시간 · 코인 30분)이 지나면 남은 물량 정리.
-※ ✅ 확실 추천은 **승률 우선**입니다 — 목표는 작게, 손절은 넓게, 오래(한국·미국 장 마감까지 · 코인 최대 8시간). 과거 1년 승률 한국 약 82% · 미국 약 89% · 코인 약 76%지만, **한 번 손절하면 이긴 거래 2~4번 수익이 사라집니다.** 그래서 손절가는 반드시 지키세요.
+※ ✅ 확실 추천 — **미국·코인은 매도 신호로 팝니다**: 목표가 없이, 산 뒤 5분봉 종가가 **VWAP 아래로 내려가면(수익일 때만)** 매도. 손해 중에는 신호를 무시하고 **손절가만** 지킵니다 (주식은 장 마감에 정리 · 코인 최대 48시간).
+과거 1년 승률 미국 약 66% · 코인 약 64% (거래당 수익은 예전 방식보다 큼). **한국**은 매도 신호 방식이 최근에 더 나빠서 예전처럼 목표는 작게 · 손절은 넓게 · 장 마감까지 (승률 약 82%). 손절가는 반드시 지키세요.
 6. 하루 손실 한도(예: 계좌의 3%)에 닿으면 그날은 종료.
 
 **데이터 한계** — 한국·코인은 실시간, 미국은 Yahoo 분봉(지연 가능 — 화면 상단 배너에 측정값 표시)이라 미국 신호는 모니터링용입니다.
@@ -1909,7 +1915,7 @@ def render_internals():
 # 📊 단타 성적표 — 라이브 기록 결과 + 과거 재현
 # ---------------------------------------------------------------------------
 
-OUT_COLOR = {"T2": "#00E676", "T1": "#69F0AE", "TIME": "#FFD54F", "STOP": "#FF5252", "NOFILL": MUTED, "open": "#64B5F6"}
+OUT_COLOR = {"T2": "#00E676", "T1": "#69F0AE", "SIG": "#69F0AE", "TIME": "#FFD54F", "STOP": "#FF5252", "NOFILL": MUTED, "open": "#64B5F6"}
 
 
 def _f_pct(v):
@@ -2093,8 +2099,8 @@ def scorecard_body():
     s = TR.live_summary()
     cards.append(_sure_card("📒 실제 확실 추천 기록", s.get("sure") or {}, "배포 이후 앱이 낸 ✅ 추천의 실제 결과"))
     st.markdown("<div class='dt-grid'>" + "".join(cards) + "</div>", unsafe_allow_html=True)
-    st.markdown("<div class='dt-note'>규칙: 진입가 터치 시 매수 → <b>목표가 닿으면 전량 매도 · 손절가 닿으면 전량 손절 · 최대 보유(한국·미국 장 마감까지 · 코인 8시간)</b>. "
-                "✅ 는 <b>승률 우선</b>(목표 작게 · 손절 넓게 — 한 번 지면 2~4번 이긴 수익이 사라짐)입니다. 조건은 "
+    st.markdown("<div class='dt-note'>규칙: 진입가 터치 시 매수 → <b>미국·코인 ✅: 매도 신호(5분봉 종가 &lt; VWAP · 수익일 때)에 매도 · 손절가 닿으면 손절 · 장 마감(코인 48시간)에 정리</b> · "
+                "<b>한국 ✅: 목표가(작게) 닿으면 매도 · 손절가 닿으면 손절 · 장 마감까지</b>. 조건은 "
                 "앞 기간(학습)에서 고르고 뒤 기간(검증)과 4개 분기에서 확인했습니다 (카드의 ✔ / ⚠️ 참고). "
                 "과거 성적이 미래 수익을 보장하지 않습니다.</div>", unsafe_allow_html=True)
     with st.expander(":material/menu_book: 성적표 읽는 법", expanded=False):

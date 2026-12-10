@@ -48,11 +48,11 @@ def build(px: pd.DataFrame, bf: pd.DataFrame, tf: pd.DataFrame, plan: dict | Non
     sig = bf["signal"].fillna(False).astype(bool).values if "signal" in bf else np.zeros(len(px), bool)
     for i in np.flatnonzero(sig):
         s = bf["score"].iloc[i]
-        markers.append({"i": int(i), "k": "B", "text": f"B {s:.0f}" if pd.notna(s) else "B"})
+        markers.append({"i": int(i), "k": "B", "text": f"바닥 {s:.0f}" if pd.notna(s) else "바닥"})
     tsig = tf["top_signal"].fillna(False).astype(bool).values if "top_signal" in tf else np.zeros(len(px), bool)
     for i in np.flatnonzero(tsig):
         s = tf["top_score"].iloc[i]
-        markers.append({"i": int(i), "k": "T", "text": f"T {s:.0f}" if pd.notna(s) else "T"})
+        markers.append({"i": int(i), "k": "T", "text": f"고점 {s:.0f}" if pd.notna(s) else "고점"})
 
     ev = []
     for e in events or []:
@@ -547,7 +547,7 @@ function setMarkers() {
   if (PREF.ov.sig) D.mk.forEach(x => m.push({time: D.t[x.i], position: x.k === 'B' ? 'belowBar' : 'aboveBar', color: x.k === 'B' ? '#00E676' : '#FF1744',
     shape: x.k === 'B' ? 'arrowUp' : 'arrowDown', text: x.text}));
   if (PREF.ov.ev) D.ev.forEach(x => m.push({time: D.t[x.i], position: 'aboveBar', color: x.k === 'E' ? '#FFD54F' : x.k === 'D' ? '#26A69A' : '#CE93D8',
-    shape: 'circle', text: x.k}));
+    shape: 'circle', text: ({E: '실적', D: '배당락', S: '분할'})[x.k] || x.k}));
   m.sort((a, b) => a.time - b.time);
   candle.setMarkers(m);
 }
@@ -668,7 +668,7 @@ function showTip(p) {
     <tr><td>EMA50 / EMA200</td><td class="v">${f(E50[i])} / ${f(E200[i])}</td></tr>
     ${b != null ? `<tr><td>바닥 점수</td><td class="v" style="color:${scol(b)}">${b.toFixed(0)}</td></tr>` : ''}
     ${t != null ? `<tr><td>고점 점수</td><td class="v" style="color:${t >= 70 ? '#FF1744' : t >= 55 ? '#FF9100' : '#9AA0B4'}">${t.toFixed(0)}</td></tr>` : ''}</table>
-    ${s ? `<div class="sig" style="color:${s.k === 'B' ? '#00E676' : '#FF1744'}">${s.k === 'B' ? '▲ BOTTOM 신호' : '▼ TOP 신호'} ${s.text.slice(2)}</div>` : ''}
+    ${s ? `<div class="sig" style="color:${s.k === 'B' ? '#00E676' : '#FF1744'}">${s.k === 'B' ? '▲ 바닥 신호' : '▼ 고점 신호'} ${s.text.replace(/^\S+\s*/, '')}점</div>` : ''}
     ${evs.map(e => `<div class="sig" style="color:${e.k === 'E' ? '#FFD54F' : e.k === 'D' ? '#26A69A' : '#CE93D8'}">● ${e.text}</div>`).join('')}`;
   tip.style.display = 'block';
   const W = mainEl.clientWidth, Hh = mainEl.clientHeight, w = tip.offsetWidth, h = tip.offsetHeight;
@@ -710,8 +710,8 @@ Object.entries(OV).forEach(([k, o]) => { if (o.only === 'intraday' && !D.intrada
 mkBtn(bar1, '매물대', {f: 'sr'}, PREF.ov.sr, b => { b.classList.toggle('on'); PREF.ov.sr = b.classList.contains('on'); savePref(); setSR(PREF.ov.sr); });
 if (D.lines.some(l => l.g === 'buy')) mkBtn(bar1, '매수', {f: 'buy'}, PREF.ov.buy, b => { b.classList.toggle('on'); PREF.ov.buy = b.classList.contains('on'); savePref(); setPlan(); });
 if (D.lines.some(l => l.g === 'sell')) mkBtn(bar1, '매도', {f: 'sell'}, PREF.ov.sell, b => { b.classList.toggle('on'); PREF.ov.sell = b.classList.contains('on'); savePref(); setPlan(); });
-mkBtn(bar1, '신호', {f: 'sig'}, PREF.ov.sig, b => { b.classList.toggle('on'); PREF.ov.sig = b.classList.contains('on'); savePref(); setMarkers(); });
-if (D.ev.length) mkBtn(bar1, '이벤트', {f: 'ev'}, PREF.ov.ev, b => { b.classList.toggle('on'); PREF.ov.ev = b.classList.contains('on'); savePref(); setMarkers(); });
+mkBtn(bar1, '신호', {f: 'sig'}, PREF.ov.sig, b => { b.classList.toggle('on'); PREF.ov.sig = b.classList.contains('on'); savePref(); setMarkers(); }).title = '▲바닥 = 바닥 신호 (바닥 점수 60+ & 반등 봉) · ▼고점 = 고점 신호 (고점 점수 60+ & 꺾임 봉) — 숫자는 그 날 점수';
+if (D.ev.length) mkBtn(bar1, '이벤트', {f: 'ev'}, PREF.ov.ev, b => { b.classList.toggle('on'); PREF.ov.ev = b.classList.contains('on'); savePref(); setMarkers(); }).title = '실적 = 실적 발표일 · 배당락 = 배당락일 · 분할 = 주식 분할일';
 mkBtn(bar1, '로그', {}, PREF.ov.log, b => { b.classList.toggle('on'); PREF.ov.log = b.classList.contains('on'); savePref(); if (!cmpSeries.length) setCmp(false); });
 // 아래 패널
 lbl(bar2, '패널');

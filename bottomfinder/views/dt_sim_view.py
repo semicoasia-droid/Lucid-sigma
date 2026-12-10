@@ -11,7 +11,7 @@ from .. import dt_sim as S
 
 MK = {"all": "🌐 전체", "kr": "🇰🇷 한국", "us": "🇺🇸 미국", "crypto": "₿ 코인"}
 FLAG = {"kr": "🇰🇷", "us": "🇺🇸", "crypto": "₿"}
-OUT_KO = {"T1": "목표가 매도", "STOP": "손절가 매도", "TIME": "마감 정리"}
+OUT_KO = {"T1": "목표가 매도", "SIG": "매도 신호", "STOP": "손절가 매도", "TIME": "마감 정리"}
 UP, DN, MUTED = "#00E676", "#FF5252", "#7C8296"
 
 CSS = """<style>
@@ -93,7 +93,8 @@ def render():
                 "· 주식은 <b>1주 단위</b>로만 사요 (예: 1,000만원으로 400만원짜리는 2주). 1주도 못 사는 비싼 종목은 제외돼요.<br>"
                 "· 코인은 소수점으로 살 수 있어서 정한 돈을 전부 써요.<br>"
                 "· 한 번에 한 종목만 들고 있어요. 들고 있는 동안 나온 신호는 건너뛰어요.<br>"
-                "· 목표가에 닿으면 목표가에, 손절가에 닿으면 손절가에 팔고, 둘 다 아니면 장 마감(코인 8시간)에 정리해요. "
+                "· <b>미국·코인</b>: 목표가 없이 <b>매도 신호</b>(5분봉 종가가 VWAP 아래, 수익일 때)가 나오면 팔고, 손절가에 닿으면 손절해요. 주식은 장 마감, 코인은 최대 48시간이면 정리.<br>"
+                "· <b>한국</b>: 목표가에 닿으면 목표가에, 손절가에 닿으면 손절가에 팔고, 둘 다 아니면 장 마감에 정리해요. "
                 "수수료·세금 포함 · 미국 주식·코인은 그 날 환율로 원화 계산.</div>", unsafe_allow_html=True)
 
     mk = st.segmented_control("시장", list(MK), default="all", format_func=lambda k: MK[k], key="sim_mk",
@@ -137,7 +138,7 @@ def render():
     cards = [
         ("총 손익", f"<span style='color:{tc}'>{won(s['total'])}</span>", f"투자금 대비 {s['ret_pct']:+.1f}%"),
         ("거래", f"{s['n']}회", f"승률 {s['win'] * 100:.0f}% · {s['days']}일"),
-        ("이긴 거래 평균", f"<span style='color:{UP}'>{won(s['avg_win'])}</span>", "목표가·마감 정리 수익"),
+        ("이긴 거래 평균", f"<span style='color:{UP}'>{won(s['avg_win'])}</span>", "매도 신호·목표가·마감 정리 수익"),
         ("진 거래 평균", f"<span style='color:{DN}'>{won(s['avg_loss'])}</span>", "손절가·마감 정리 손실"),
         ("가장 많이 빠졌을 때", f"<span style='color:{DN}'>{won(s['mdd'])}</span>", "누적 손익 고점에서"),
         ("못 산 · 건너뛴 거래", f"{s['excluded']} · {s['skipped']}건", "비싸서 제외 · 보유 중이라 건너뜀"),

@@ -1608,21 +1608,41 @@ EXIT = {"crypto": {"tgt": 2.0, "sw": 1.25, "hold": 30},     # 코인 1년 실제
         "kr": {"tgt": 2.0, "sw": 1.25, "hold": 120}}        # 한국 1년 실제 1분봉 (한국투자증권) · 4분기 모두 수익
 STOP_MULT = {k: v["sw"] for k, v in EXIT.items()}
 # ✅ 확실 추천 전용 청산 — '작게 먹고 넓게 버티기' (승률 우선). 1년 실제 1분봉에서 앞 2/3·뒤 1/3·4분기 모두 확인.
+# ✅ 매도 신호 청산 (목표가 · 보유 시간 없음) — 미국 · 코인.
+#   매수 후 5분봉이 마감될 때 '종가 < 당일 VWAP' 이고 수수료를 빼고도 수익이면 → 그 종가에 매도.
+#   손해 중에는 신호를 따르지 않고 손절가(진입가 − sw×R0)만 지킨다. 주식은 장 마감에 정리 · 코인은 최대 48시간(안전장치).
+#   1년 1분봉 재현 (✅ 거래 · 수수료 뺌): 미국 71회 승률 66% · 거래당 +0.68% (예전 방식 90% · +0.25%)
+#                                        코인 147회 승률 64% · 거래당 +1.54% (예전 방식 75% · +0.26%)
+#   한국은 매도 신호 방식이 최근 구간에서 더 나빠서 예전 방식(목표 작게 · 손절 넓게) 유지.
+SIG_EXIT = {"us": {"sig": "vwap", "sw": 2.0, "hold": 390},
+            "crypto": {"sig": "vwap", "sw": 3.0, "hold": 2880}}
+SIG_TEXT = "5분봉 종가가 VWAP 아래로 내려가면 매도 (수익일 때만) · 손해 중엔 손절가만 지킴"
 SURE_EXIT = {"us": {"tgt": 0.5, "sw": 2.0, "hold": 390},        # 미국: 장 마감까지
              "crypto": {"tgt": 1.0, "sw": 2.0, "hold": 480},    # 코인: 최대 8시간
              "kr": {"tgt": 0.5, "sw": 2.0, "hold": 390}}        # 한국: 장 마감까지
 # ✅ 손절폭(매수가 대비 %) 대표값 — 1년 재현 거래의 기본 손절폭 중앙값 × sw (한국 2.39% · 미국 1.36% · 코인 1.19%).
 #    과거 성적(R 단위)을 '100만원씩 샀다면 몇 원'으로 바꿀 때만 쓴다 (실제 기록은 실제 매수·매도가로 계산).
-SURE_RISK_PCT = {"kr": 4.8, "us": 2.7, "crypto": 2.4}
+SURE_RISK_PCT = {"kr": 4.8, "us": 2.7, "crypto": 3.6}   # 코인은 손절 3×R0 (매도 신호 청산)
 ALLOW_SHORT = False                                      # 숏(공매도) 추천 제외 — 롱(매수)만
 MIN_NET_RR = 1.0                                          # 수수료 뺀 손익비 최소값
 # ✅ 확실 조건 (롱만)
-SURE_RULE = {"crypto": {"text": "거래량 평소의 3배 이상 + 시장 순풍 · 목표는 작게(손절폭의 절반) · 최대 8시간 보유",
-                        "win": 0.762, "avg_r": 0.101, "n": 147},
-             "us": {"text": "거래량 평소의 5배 이상 + 시장 순풍 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내) + 뉴욕 오전 10:30 전 · 목표는 작게(손절폭의 1/4) · 장 마감까지 보유",
-                    "win": 0.89, "avg_r": 0.09, "n": 73},
+SURE_RULE = {"crypto": {"text": "거래량 평소의 3배 이상 + 시장 순풍 · 목표가 없이 매도 신호(5분봉 종가가 VWAP 아래 · 수익일 때)로 매도 · 손절 넓게 · 최대 48시간",
+                        "win": 0.639, "avg_r": 0.328, "n": 147},
+             "us": {"text": "거래량 평소의 5배 이상 + 시장 순풍 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내) + 뉴욕 오전 10:30 전 · 목표가 없이 매도 신호(5분봉 종가가 VWAP 아래 · 수익일 때)로 매도 · 장 마감에 정리",
+                    "win": 0.662, "avg_r": 0.222, "n": 71},
              "kr": {"text": "당일 고가 돌파 셋업 + 거래량 평소의 2배 이상 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내) · 목표는 작게(손절폭의 1/4) · 장 마감까지 보유",
-                    "win": 0.818, "avg_r": 0.06, "n": 44}}
+                    "win": 0.818, "avg_r": 0.064, "n": 44}}
+
+
+def sure_plan(market: str, entry: float, r0: float) -> dict:
+    """✅ 확실 추천의 청산 계획 (앱 추천 · 1년 재현 · 모의 투자가 같은 것을 쓴다)."""
+    if market in SIG_EXIT:
+        sx = SIG_EXIT[market]
+        return {"entry": entry, "stop": round_px(entry - r0 * sx["sw"], market, up=False), "t1": None, "t2": None,
+                "side": "long", "hold": sx["hold"], "exit": sx["sig"]}
+    sx = SURE_EXIT[market]
+    t = round_px(entry + r0 * sx["tgt"], market, up=True)
+    return {"entry": entry, "stop": round_px(entry - r0 * sx["sw"], market, up=False), "t1": t, "t2": t, "side": "long", "hold": sx["hold"]}
 
 
 def exit_rule(market: str) -> dict:
@@ -2181,7 +2201,15 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
                                best["net_rr"], best.get("setup"), best["hm"])
         if best["sure"] and _loser(market, ticker):          # 안전장치: 과거 ✅ 신호에서 평균 손해 본 종목은 ✅ 제외
             best["sure"], best["sure_block"] = False, "이 종목은 최근 1년 ✅ 신호에서 평균 손해 → 확실 추천에서 제외"
-        if best["sure"] and market in SURE_EXIT:              # ✅ 는 승률 우선 청산: 목표 작게 · 손절 넓게 · 오래
+        if best["sure"] and market in SIG_EXIT:               # ✅ 미국 · 코인: 매도 신호 + 손절 (목표가 없음)
+            sx = SIG_EXIT[market]
+            best["stop"] = round_px(best["entry"] - r0 * sx["sw"], market, up=False)
+            best["t1"] = best["t2"] = None
+            best["exit"], best["hold"] = sx["sig"], sx["hold"]
+            best["risk"] = abs(best["entry"] - best["stop"])
+            best["risk_pct"] = best["risk"] / best["entry"] * 100
+            best["rr"], best["net_rr"] = 0, None
+        elif best["sure"] and market in SURE_EXIT:            # ✅ 한국: 승률 우선 청산: 목표 작게 · 손절 넓게 · 오래
             sx = SURE_EXIT[market]
             best["stop"] = round_px(best["entry"] - r0 * sx["sw"], market, up=False)
             best["t1"] = best["t2"] = round_px(best["entry"] + r0 * sx["tgt"], market, up=True)
@@ -2195,8 +2223,9 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
                     value=val, gap=gap, live=live, n_setups=len(out), bar_time=str(reg.index[-1]),
                     why=_why_now(best, price, rvol, market),
                     grade="A" if best["score"] >= 80 else "B" if best["score"] >= 65 else "C" if best["score"] >= 50 else "D",
-                    trail=("목표가에 닿으면 전량 매도 (나눠 팔지 않음)" if long else "목표가에 닿으면 전량 환매 (나눠 사지 않음)"),
-                    time_stop=(f"시간 손절 없음 — 단, {hold_text(market, best.get('hold'))} 남은 물량 정리"),
+                    trail=(SIG_TEXT if best.get("exit") else "목표가에 닿으면 전량 매도 (나눠 팔지 않음)" if long else "목표가에 닿으면 전량 환매 (나눠 사지 않음)"),
+                    time_stop=(("장 마감 때 남아 있으면 정리" if market != "crypto" else "신호가 안 나오면 최대 48시간 뒤 정리") if best.get("exit")
+                               else f"시간 손절 없음 — 단, {hold_text(market, best.get('hold'))} 남은 물량 정리"),
                     others=[{"setup": x["setup"], "status": x["status"], "score": x["score"]} for x in out if x is not best][:3])
         return best
     except Exception as ex:  # noqa: BLE001
@@ -2366,6 +2395,21 @@ WATCH_LEVELS = (("entry", "진입 트리거 도달"), ("t1", "1차 목표(T1) �
 WATCH_LABEL = dict(WATCH_LEVELS)
 
 
+def vwap_sell_times(bars: pd.DataFrame) -> set:
+    """1분봉 → '5분봉 종가 < 당일 VWAP' 인 5분봉의 마지막 1분 시각 집합 (매도 신호 판단 시각)."""
+    if bars is None or bars.empty or "volume" not in bars:
+        return set()
+    b = bars.resample("5min", label="left", closed="left").agg({"high": "max", "low": "min", "close": "last", "volume": "sum"}).dropna(subset=["close"])
+    if b.empty:
+        return set()
+    v = b["volume"].fillna(0)
+    day = b.index.normalize()
+    tp = (b["high"] + b["low"] + b["close"]) / 3
+    vw = (tp * v).groupby(day).cumsum() / v.groupby(day).cumsum().replace(0, np.nan)
+    hit = b.index[(b["close"] < vw).to_numpy()]
+    return set(hit + pd.Timedelta(minutes=4))
+
+
 def watch_prices(tickers: list[str], timeout: float = 3.0) -> dict[str, dict]:
     """감시 종목 현재가 (quote 2초 캐시 재사용, 병렬). {티커: {"price", "asof", "source", "delay"}}"""
     out: dict[str, dict] = {}
@@ -2395,7 +2439,7 @@ def crossed(item: dict, level: str, price: float) -> bool:
 
 def new_watch(p: dict) -> dict:
     """추천 1건 → 감시 항목. 등록 시점에 이미 넘은 레벨은 '이미 지남' 으로 표시해 알림을 보내지 않는다."""
-    item = {k: p.get(k) for k in ("ticker", "name", "market", "setup", "entry", "stop", "t1", "t2", "side")}
+    item = {k: p.get(k) for k in ("ticker", "name", "market", "setup", "entry", "stop", "t1", "t2", "side", "exit")}
     item["side"] = item.get("side") or "long"
     item["created"] = now_kst().strftime("%Y-%m-%d %H:%M:%S")
     item["fired"] = []
@@ -2419,6 +2463,8 @@ def check_watch(items: list[dict], prices: dict[str, dict]) -> tuple[list[dict],
         done = {f.get("level") for f in it.get("fired") or []}
         for lv, label in WATCH_LEVELS:
             one_tgt = it.get("t2") == it.get("t1")                       # 목표 1개(전량 익절) 계획
+            if lv in ("t1", "t2") and it.get("t1") is None:
+                continue
             if lv in done or (lv == "t2" and one_tgt) or not crossed(it, lv, p):
                 continue
             it.setdefault("fired", []).append({"level": lv, "price": p, "at": now})
@@ -2446,6 +2492,8 @@ def watch_state(item: dict, price: float | None) -> str:
         return "⛔ 손절선 이탈"
     if "t2" in done:
         return "🏁 2차 목표 도달"
+    if "sig" in done:
+        return "✅ 매도 신호 — 정리"
     if "t1" in done:
         return "✅ 목표가 도달 — 전량 익절" if item.get("t2") == item.get("t1") else "✅ 1차 목표 도달 — 본전 손절"
     if "entry" in done:

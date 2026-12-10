@@ -38,7 +38,7 @@ SYS_USER, FIELD, CAP = "sys:dtlog", "dt_log", 3000
 COST_PCT = DT.COST_PCT
 TRIGGER_WIN, TIME_STOP, HOLD_MAX = 30, None, 120          # 분 (시간 손절 없음 · 최대 2시간 보유)
 SESSION_END = {"kr": (15, 20), "us": (15, 55)}
-OUTCOME_KO = {"open": "진행 중", "T1": "1차 목표", "T2": "2차 목표", "STOP": "손절", "TIME": "시간 정리", "NOFILL": "미체결"}
+OUTCOME_KO = {"open": "진행 중", "T1": "1차 목표", "T2": "2차 목표", "SIG": "매도 신호", "STOP": "손절", "TIME": "시간 정리", "NOFILL": "미체결"}
 
 # ---------------------------------------------------------------------------
 # 결과 판정 (공통)
@@ -55,7 +55,10 @@ def session_end(market: str, d: date) -> pd.Timestamp:
 def simulate(plan: dict, bars: pd.DataFrame, t0: pd.Timestamp, market: str, end_ts: pd.Timestamp, final: bool = True) -> dict:
     """plan(entry/stop/t1/t2/side/status) 을 t0 이후 1분봉으로 판정. final=False 면 미결은 'open'."""
     long = plan.get("side", "long") == "long"
-    e, s, t1, t2 = (float(plan[k]) for k in ("entry", "stop", "t1", "t2"))
+    sig_exit = plan.get("exit") == "vwap" and plan.get("side", "long") == "long"   # ✅ 매도 신호 청산 (목표가 없음)
+    e, s = float(plan["entry"]), float(plan["stop"])
+    t1 = float(plan["t1"]) if plan.get("t1") is not None else e * 1e9
+    t2 = float(plan["t2"]) if plan.get("t2") is not None else t1
     R = abs(e - s)
     hold = int(plan.get("hold") or DT.exit_rule(market)["hold"])     # 시장별 최대 보유(분)
     out = {"outcome": "open", "triggered": False, "trigger_time": None, "exit_price": None, "r_multiple": None,
@@ -64,6 +67,7 @@ def simulate(plan: dict, bars: pd.DataFrame, t0: pd.Timestamp, market: str, end_
         return out if not final else {**out, "outcome": "NOFILL"}
     cost_r = COST_PCT.get(market, 0.1) / 100 * e / R
     sgn = 1 if long else -1
+    sell_at = DT.vwap_sell_times(bars[bars.index < end_ts]) if sig_exit and bars is not None and not bars.empty else set()
     b = bars[(bars.index > t0) & (bars.index < end_ts)]
     fill = fill_ts = None
     t1_hit = False
@@ -97,6 +101,15 @@ def simulate(plan: dict, bars: pd.DataFrame, t0: pd.Timestamp, market: str, end_
                 return done("NOFILL", None, None)         # 진입 전에 손절선 이탈 → 계획 무효
             continue
         mfe, mae = max(mfe, (hi - fill) / R), min(mae, (lo - fill) / R)
+        if sig_exit:
+            if lo <= S:
+                px_ = min(S, O)
+                return done("STOP", sgn * px_, (px_ - fill) / R, ts)
+            if ts in sell_at and C > fill * (1 + COST_PCT.get(market, 0.1) / 100):
+                return done("SIG", sgn * C, (C - fill) / R, ts)
+            if ts >= fill_ts + pd.Timedelta(minutes=hold):
+                return done("TIME", sgn * C, (C - fill) / R, ts)
+            continue
         if not t1_hit:
             if lo <= S:
                 px_ = min(S, O)
