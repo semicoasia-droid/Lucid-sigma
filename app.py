@@ -1947,6 +1947,19 @@ APP_JS = """<script>
       if (ok || Date.now() - t0 > 40000) { clearInterval(iv); try { window.top.postMessage({bf: 'ready'}, '*'); } catch (e) {} }
     }, 250);
   }
+  if (!window.__bfSwipe) { window.__bfSwipe = true;   // 전체메뉴: 왼쪽으로 밀면 닫힘
+    let sx = null, sy = 0, sb = null;
+    document.addEventListener('touchstart', e => { sb = e.target.closest && e.target.closest('[data-testid="stSidebar"]');
+      if (!sb || sb.getAttribute('data-collapsed') === 'true') { sx = null; return; }
+      sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, {passive: true});
+    document.addEventListener('touchmove', e => { if (sx == null || !sb) return; const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+      if (dx < 0 && Math.abs(dx) > Math.abs(dy)) { sb.style.transition = 'none'; sb.style.transform = `translateX(${dx}px)`; } }, {passive: true});
+    document.addEventListener('touchend', e => { if (sx == null || !sb) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+      sb.style.transition = 'transform .2s ease'; sb.style.transform = '';
+      if (dx < -60 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        const c = document.querySelector('[data-testid="stSidebarCollapseButton"] button, button[aria-label="Collapse sidebar"]'); if (c) c.click(); }
+      setTimeout(() => { if (sb) sb.style.transition = ''; }, 250); sx = null; }, {passive: true});
+  }
   if (!window.__bfSbClose) { window.__bfSbClose = true;   // 휴대폰: 전체메뉴에서 화면을 고르면 메뉴를 저절로 닫음
     document.addEventListener('click', e => { if (window.innerWidth > 768) return;
       const r = e.target.closest && e.target.closest('[data-testid="stSidebar"] [role="radiogroup"] label, [data-testid="stSidebar"] a[href^="?home"]');
