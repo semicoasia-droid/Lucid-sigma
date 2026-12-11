@@ -40,7 +40,7 @@ def build(px: pd.DataFrame, bf: pd.DataFrame, tf: pd.DataFrame, plan: dict | Non
     px = px.dropna(subset=["open", "high", "low", "close"])
     px = px[~px.index.duplicated(keep="last")]
     bf, tf = bf.reindex(px.index), tf.reindex(px.index)
-    mag = float(px["close"].abs().median() or 1)
+    mag = float(px["close"].abs().iloc[-250:].median() or 1)   # 최근 가격 기준 (주봉·월봉은 수십 년 전 1달러 미만 가격까지 있어 소수점 6자리가 되던 문제)
     nd = 0 if mag >= 1000 else 2 if mag >= 1 else 6   # 원화·엔화 같은 큰 가격은 소수점 없이
     times = CD.to_epoch(px.index)
 

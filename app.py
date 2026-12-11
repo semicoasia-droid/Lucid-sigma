@@ -1864,6 +1864,7 @@ a.sb-brand .tt, a.sb-brand .tt * {text-decoration:none !important;} a.sb-brand .
 .sb-fgp {display:flex; justify-content:space-between; font-size:10.5px; color:#5C6378; margin-top:3px;}
 .sb-fgn {font-size:11px; color:#7C8296; line-height:1.5; margin-top:8px;}
 @media (max-width: 640px) {section[data-testid="stSidebar"] {width: min(88vw, 360px) !important; min-width: min(88vw, 360px) !important;}
+  section[data-testid="stSidebar"][data-collapsed="true"] {transform: translateX(-100%) !important; box-shadow: none !important;}
   [data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {padding-bottom: 96px !important;}}
 .sb-w {display:flex; height: 8px; border-radius: 4px; overflow: hidden; margin: 4px 0 2px 0;}
 .sb-wl {font-size: 11.5px; color:#8C92A6; font-weight: 700; margin-top: 7px;}
