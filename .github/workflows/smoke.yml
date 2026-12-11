@@ -1,0 +1,32 @@
+# 자동 점검: 코드를 올릴 때마다 모든 메뉴·탭을 한 번씩 그려 보고 코드 오류(깨진 화면)가 있으면 실패로 표시한다.
+# 실패하면 깃허브가 저장소 주인에게 메일로 알려 줌. 바깥 자료(시세 등)가 막혀 비는 건 코드 문제가 아니라 무시 (--ci).
+name: smoke
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**.py"
+      - "requirements.txt"
+      - ".github/workflows/smoke.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: smoke
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: 모든 화면 점검
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python -X utf8 -W ignore smoke_test.py --ci

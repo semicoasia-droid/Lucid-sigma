@@ -16,7 +16,8 @@ import streamlit as st
 from .. import signals as SG
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-GOOD, BAD, MUTED = "#00E676", "#FF8A80", "#8B90A0"
+from .. import theme as TH
+GOOD, BAD, MUTED = TH.UP, TH.DOWN, TH.FLAT     # 수익·더 좋음 = 빨강 · 손해·더 나쁨 = 파랑 (앱 전체 같은 규칙)
 MK_KO = {"kr": "🇰🇷 한국", "us": "🇺🇸 미국", "crypto": "₿ 코인"}
 
 CSS = """<style>
@@ -25,7 +26,7 @@ CSS = """<style>
 .sc-card h5{margin:0 0 6px;font-size:14px;color:#E6E8EE}.sc-card .d{font-size:12px;color:#8B90A0;margin-bottom:8px;line-height:1.5}
 .sc-big{display:flex;gap:14px;flex-wrap:wrap}.sc-big div{min-width:84px}.sc-big b{font-size:20px;font-variant-numeric:tabular-nums}
 .sc-big span{display:block;font-size:11px;color:#8B90A0}
-.sc-say{background:#131722;border-left:3px solid #FFD54F;border-radius:8px;padding:10px 12px;margin:8px 0;font-size:13.5px;line-height:1.65;color:#D6D9E2}
+.sc-say{background:#131722;border-left:3px solid #FFD54F;border-radius:8px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.65;color:#D6D9E2}
 @media (max-width:900px){.sc-grid{grid-template-columns:1fr}}
 </style>"""
 
@@ -215,7 +216,7 @@ def _daytrade_tab():
         good = m["total"] > 0
         if not good:
             neg.append(label)
-        col = "#00E676" if good else "#FF5252"
+        col = TH.UP if good else TH.DOWN
         return (f"<div class='dr'><div class='l'><b>{_h.escape(label)}</b>"
                 f"<span>{n}회 · 승률 {(w or 0) * 100:.0f}%{' · 표본 적음' if n < 30 else ''}</span>"
                 f"<span>{_h.escape(DTV._money_line(m))}</span></div>"  # noqa: SLF001

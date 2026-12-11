@@ -209,7 +209,7 @@ CSS = """
 @media (max-width:640px){
  .bfcal{border-spacing:1px}
  .bfcal td{height:64px;padding:2px}
- .bfcal .ev{font-size:9px;padding:0 2px;border-left-width:2px}
+ .bfcal .ev{font-size:10px;padding:0 2px;border-left-width:2px}
  .bfcal .dn{font-size:10px}
 }
 </style>

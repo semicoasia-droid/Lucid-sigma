@@ -51,12 +51,12 @@ FULL_CSS = r"""
  .pop .opt i{display:inline-block;width:44px}
  #barB{display:none;border-top:1px solid #1E2230;border-bottom:0;background:#0E1117;gap:4px;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
  .wrap.full #barB{display:flex}
- #barB button{flex:none;font-size:12.5px;padding:6px 9px}
+ #barB button{flex:none;font-size:13px;padding:6px 9px}
  .tkb{flex:1 1 auto;min-width:0;max-width:340px;overflow:hidden;text-overflow:ellipsis;text-align:left;background:#1E2230;border-color:#363A45;color:#fff}
  .tkb.on{border-color:#2962FF}
  .tkb{display:flex;align-items:center;gap:6px} .tkb span{overflow:hidden;text-overflow:ellipsis} .tkb .ls{display:none}
  @media (max-width:640px){ .tkb .lf{display:none} .tkb .ls{display:inline} }
- @media (max-width:640px){ #barB{gap:2px;padding-left:4px;padding-right:4px} #barB button{padding:6px 6px;font-size:11.5px} .tkb{max-width:none} }
+ @media (max-width:640px){ #barB{gap:2px;padding-left:4px;padding-right:4px} #barB button{padding:6px 6px;font-size:12px} .tkb{max-width:none} }
  #symm .box.sym{width:min(640px,96vw);height:min(620px,86vh)}
  .sq{display:flex;align-items:center;gap:8px;margin:10px 12px 6px;background:#131722;border:1px solid #363A45;border-radius:10px;padding:0 10px;color:#8C92A6}
  .sq:focus-within{border-color:#2962FF}
@@ -67,22 +67,22 @@ FULL_CSS = r"""
  .chips button{flex:none;background:#2A2E39;border:1px solid transparent;color:#B2B5BE;border-radius:14px;font-size:12px;font-weight:700;padding:4px 11px;cursor:pointer;font-family:inherit}
  .chips button.on{background:#E6E8EE;color:#131722}
  #srs{flex:1;overflow-y:auto;padding:4px 0 6px;border-top:1px solid #2A2E39;margin-top:6px}
- .sh{font-size:11.5px;font-weight:800;color:#7C8294;padding:10px 16px 4px}
+ .sh{font-size:12px;font-weight:800;color:#7C8294;padding:10px 16px 4px}
  .sr{display:flex;align-items:center;gap:10px;padding:8px 16px;cursor:pointer;min-height:24px}
  .sr.hi{background:#2A2E39}
  .sr .lg{width:26px;height:26px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:800}
- .sr .sy{width:78px;flex:none;color:#fff;font-weight:800;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .sr .sy{width:78px;flex:none;color:#fff;font-weight:800;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .sr .nm{flex:1;min-width:0;color:#D1D4DC;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- .sr .nm small{color:#7C8294;font-size:11.5px;margin-left:6px}
+ .sr .nm small{color:#7C8294;font-size:12px;margin-left:6px}
  .sr mark{background:transparent;color:#5B8CFF;font-weight:800}
- .sr .ty{flex:none;color:#9AA0B4;font-size:11.5px}
+ .sr .ty{flex:none;color:#9AA0B4;font-size:12px}
  .sr.now .ty{color:#00E676;font-weight:800}
- .sr .ex{flex:none;color:#7C8294;font-size:11.5px;width:62px;text-align:right;overflow:hidden;white-space:nowrap}
+ .sr .ex{flex:none;color:#7C8294;font-size:12px;width:62px;text-align:right;overflow:hidden;white-space:nowrap}
  .sr .fl{flex:none;width:22px;text-align:center;font-size:10px;font-weight:800;color:#B2B5BE;background:#2A2E39;border-radius:3px;padding:1px 0}
  .sr .fl:empty{background:transparent}
- .sempty{padding:40px 16px;text-align:center;color:#9AA0B4;font-size:13.5px;line-height:1.7}
+ .sempty{padding:40px 16px;text-align:center;color:#9AA0B4;font-size:14px;line-height:1.7}
  .sempty small{color:#6C7286}
- .sft{font-size:11.5px;color:#6C7286;padding:7px 14px;border-top:1px solid #2A2E39;flex:none}
+ .sft{font-size:12px;color:#6C7286;padding:7px 14px;border-top:1px solid #2A2E39;flex:none}
  @media (max-width:640px){ #symm .box.sym{width:100%;height:100%;border-radius:0;border:0} #symm.modal{align-items:stretch}
    .sr{padding:9px 12px;gap:8px} .sr .sy{width:64px;font-size:13px} .sr .ex{display:none} .sft{display:none} }
  #tools button{position:relative;display:flex;align-items:center;justify-content:center}
@@ -114,13 +114,13 @@ FULL_CSS = r"""
  .wrap.hasnav #barB{display:none!important}
  #tools button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
  .sr .ws{color:#FFD54F;font-style:normal;margin-right:3px}
- #bar0 .tb{display:inline-flex;align-items:center;gap:5px;color:#D1D4DC;font-size:12.5px}
+ #bar0 .tb{display:inline-flex;align-items:center;gap:5px;color:#D1D4DC;font-size:13px}
  #bar0 .tb svg{flex:none}
  #bar0 .sp1{flex:1 1 auto;min-width:6px}
  .wrap.full #bar0{order:1} .wrap.full #bar2{order:2} .wrap.full #body{order:3}
  .wrap.full #bar1{order:4;border-top:1px solid #1E2230;border-bottom:0} .wrap.full #barB{order:5}
  #barB .nav{color:#8E94A6;font-weight:500;font-size:14px!important;background:transparent!important;border-color:transparent!important;padding:6px 10px!important} #barB .nav.cur{color:#fff;font-weight:800}
- #bar0 .tk{font-size:12.5px;font-weight:800;color:#fff;white-space:nowrap;padding:0 4px}
+ #bar0 .tk{font-size:13px;font-weight:800;color:#fff;white-space:nowrap;padding:0 4px}
  .modal{position:absolute;inset:0;z-index:40;display:none;background:rgba(0,0,0,.55);align-items:center;justify-content:center}
  .modal.show{display:flex}
  .box{background:#1A1E2A;border:1px solid #363A45;border-radius:12px;width:min(760px,96vw);height:min(560px,88vh);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.6)}
@@ -138,8 +138,8 @@ FULL_CSS = r"""
  .it:hover{background:#232838}
  .it .st{background:transparent;border:0;font-size:16px;cursor:pointer;color:#5D6378;padding:0 2px}
  .it .st.on{color:#FFD54F}
- .it .nm{font-size:13.5px;color:#E6E8EE;font-weight:700}
- .it .ds{font-size:11.5px;color:#7C8294;margin-top:1px}
+ .it .nm{font-size:14px;color:#E6E8EE;font-weight:700}
+ .it .ds{font-size:12px;color:#7C8294;margin-top:1px}
  .it .ok{margin-left:auto;font-size:12px;color:#00E676;font-weight:800;white-space:nowrap}
  .it .bt{margin-left:auto;display:flex;gap:4px}
  .it .bt button,.btn{background:#2A2E39;border:0;color:#E6E8EE;border-radius:6px;font-size:12px;font-weight:700;padding:5px 9px;cursor:pointer;font-family:inherit;white-space:nowrap}
@@ -150,7 +150,7 @@ FULL_CSS = r"""
  .frm input[type=number],.frm input[type=text],.frm select{width:110px;background:#131722;border:1px solid #363A45;border-radius:6px;color:#fff;padding:5px 7px;font-size:13px;font-family:inherit}
  .frm input[type=color]{width:44px;height:26px;border:0;background:transparent;padding:0;cursor:pointer}
  .fb{display:flex;gap:6px;justify-content:flex-end;padding:10px 12px;border-top:1px solid #2A2E39}
- .toast2{position:absolute;left:50%;top:96px;transform:translateX(-50%);background:#1E2A4A;color:#fff;border:1px solid #2962FF;font-size:12.5px;font-weight:700;padding:6px 14px;border-radius:8px;z-index:50;display:none;white-space:nowrap}
+ .toast2{position:absolute;left:50%;top:96px;transform:translateX(-50%);background:#1E2A4A;color:#fff;border:1px solid #2962FF;font-size:13px;font-weight:700;padding:6px 14px;border-radius:8px;z-index:50;display:none;white-space:nowrap}
  #tin{position:absolute;z-index:30;display:none;gap:4px;background:#1E2230;border:1px solid #363A45;border-radius:8px;padding:5px}
  #tin input{background:#131722;border:1px solid #363A45;border-radius:6px;color:#fff;padding:5px 8px;font-size:13px;width:180px;font-family:inherit}
  @media (max-width:640px){
@@ -1361,7 +1361,7 @@ tb('undo', '', '되돌리기', undo); tb('redo', '', '다시 하기', redo);
 { const s1 = document.createElement('span'); s1.className = 'sp1'; bar0.appendChild(s1); }
 function resetChart() {
   if (!confirm('차트 설정을 처음 상태로 되돌릴까요?\n\n켠 지표 버튼 · 아래 패널 · 추가한 지표 · 자석 같은 설정과 그림 모양 기본값이 처음으로 돌아가요.\n(그린 그림 · 즐겨찾기 · 내 지표 세트는 그대로예요)')) return;
-  LS.set('ls_chart_prefs', {fav: PREF.fav, sets: PREF.sets, recent: PREF.recent}); location.reload(); }
+  LS.set(PKEY, {fav: PREF.fav, sets: PREF.sets, recent: PREF.recent}); location.reload(); }
 tb('reset', '초기화', '차트 설정을 처음 상태로', resetChart);
 tb('camera', '', '차트 사진 저장', () => { try { const cv = main.takeScreenshot(); const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = `${SYM}_${D.tf}.png`; a.click(); } catch (e) { say2('사진 저장을 못 했어요'); } });
 

@@ -9,7 +9,8 @@ import streamlit as st
 
 from . import scoring as S
 
-UP, DOWN = "#EF5350", "#5B9CFF"          # 한국식: 상승 빨강, 하락 파랑
+from . import theme as _TH
+UP, DOWN = _TH.UP, _TH.DOWN          # 한국식: 오름·수익 빨강, 내림·손실 파랑 (theme.py 한곳에서 관리)
 CUR_SYM = {"USD": "$", "KRW": "₩", "JPY": "¥", "CNY": "¥", "HKD": "HK$"}
 MARKET_KO = {"us": "미국", "kr": "한국", "jp": "일본", "cn": "중국", "hk": "홍콩", "crypto": "코인"}
 MARKET_CUR = {"us": "USD", "kr": "KRW", "jp": "JPY", "cn": "CNY", "hk": "HKD", "crypto": "USD"}
@@ -56,7 +57,7 @@ def fmt_krw(v) -> str:
 
 
 def card(title: str, value: str, sub: str = "", color: str = "#E6E8EE") -> str:
-    return (f"<div class='card'><h4>{title}</h4><div class='v' style='color:{color};font-size:24px'>{value}</div>"
+    return (f"<div class='card'><h4>{title}</h4><div class='v' style='color:{color};font-size:22px'>{value}</div>"
             f"<div class='small'>{sub}</div></div>")
 
 

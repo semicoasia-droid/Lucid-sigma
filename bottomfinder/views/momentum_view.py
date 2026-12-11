@@ -121,6 +121,7 @@ def _ensure(m: str, label: str, is_admin: bool) -> dict | None:
             try:
                 res = MO.compute_locked(m, progress=lambda s: ph.caption(s)) or res
             except Exception as e:  # 네트워크 등
+                __import__("bottomfinder.errlog", fromlist=["note"]).note("계산 중 오류", e)
                 st.warning(f"계산 중 오류: {e}")
         ph.empty()
     elif MO.age_hours(res) > STALE_H:

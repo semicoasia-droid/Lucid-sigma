@@ -37,7 +37,7 @@ _SEARCH_CSS = f"""
 :host {{ display:block; font-family:{_FONT}; }}
 .sbx {{ position:relative; }}
 .inp {{ width:100%; box-sizing:border-box; height:56px; border-radius:16px; border:1px solid #2B3245;
-        background:linear-gradient(180deg,#171C2A 0%,#121624 100%); color:#F1F3F8; font-size:16.5px; font-weight:500;
+        background:linear-gradient(180deg,#171C2A 0%,#121624 100%); color:#F1F3F8; font-size:16px; font-weight:500;
         padding:0 92px 0 50px; outline:none; font-family:inherit; letter-spacing:-.01em;
         box-shadow:0 1px 0 rgba(255,255,255,.04) inset, 0 8px 24px rgba(0,0,0,.28); transition:border-color .15s, box-shadow .15s; }}
 .inp::placeholder {{ color:#6E7489; font-weight:400; }}
@@ -302,7 +302,7 @@ export default function (component) {
 }
 """
 _sync = st.components.v2.component("bf_lsync", js=_SYNC_JS)
-SYNC_KEYS = ("ls_chart_prefs", "ls_chart_draw")
+SYNC_KEYS = ("ls_chart_prefs", "ls_chart_prefs_m", "ls_chart_draw")   # PC 차트 설정 · 휴대폰 차트 설정 · 그림
 
 
 def sync_settings(server: dict, key: str = "bf_lsync") -> dict | None:
@@ -692,7 +692,7 @@ _CARD_CSS = f"""
 .top {{ display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }}
 .t {{ font-size:16px; font-weight:800; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
 .n {{ font-size:12px; color:#8C92A6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }}
-.s {{ font-size:32px; font-weight:800; line-height:1; flex:none; }}
+.s {{ font-size:30px; font-weight:800; line-height:1; flex:none; }}
 .chips {{ display:flex; gap:5px; flex-wrap:nowrap; overflow:hidden; height:22px; margin:8px 0 6px; }}
 .chip {{ font-size:11px; font-weight:800; padding:3px 7px; border-radius:6px; background:#1E2230; color:#9AA0B4; white-space:nowrap; }}
 .bar {{ height:6px; border-radius:3px; background:#1E2230; overflow:hidden; }} .bar > i {{ display:block; height:100%; }}

@@ -25,36 +25,36 @@ CSS = """<style>
 .ov-hero{background:radial-gradient(900px 220px at 0% 0%,rgba(41,98,255,.20),transparent),radial-gradient(700px 200px at 100% 0%,rgba(0,194,168,.12),transparent),#131722;
   border:1px solid #23283A;border-radius:18px;padding:18px 22px;margin-bottom:12px}
 .ov-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
-.ov-name{font-size:28px;font-weight:800;letter-spacing:-.02em;color:#F2F4F8;line-height:1.15}
-.ov-chip{display:inline-block;padding:2px 9px;border-radius:7px;background:#1E2230;color:#9AA0B4;font-size:11.5px;font-weight:700;margin:6px 6px 0 0}
+.ov-name{font-size:26px;font-weight:800;letter-spacing:-.02em;color:#F2F4F8;line-height:1.15}
+.ov-chip{display:inline-block;padding:2px 9px;border-radius:7px;background:#1E2230;color:#9AA0B4;font-size:12px;font-weight:700;margin:6px 6px 0 0}
 .ov-px{text-align:right} .ov-px .p{font-size:34px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:#F2F4F8}
-.ov-px .c{font-size:17px;font-weight:800;margin-left:8px} .ov-px .s{font-size:11.5px;color:#8B90A0}
-.ov-range{margin-top:14px} .ov-range .lb{display:flex;justify-content:space-between;font-size:11.5px;color:#8B90A0;font-weight:600}
+.ov-px .c{font-size:18px;font-weight:800;margin-left:8px} .ov-px .s{font-size:12px;color:#8B90A0}
+.ov-range{margin-top:14px} .ov-range .lb{display:flex;justify-content:space-between;font-size:12px;color:#8B90A0;font-weight:600}
 .ov-track{position:relative;height:8px;border-radius:4px;background:linear-gradient(90deg,#5B9CFF33,#FFD60033,#EF535033);margin:5px 0 2px}
 .ov-track i{position:absolute;top:-4px;width:4px;height:16px;border-radius:2px;background:#fff;box-shadow:0 0 0 3px rgba(41,98,255,.45)}
 .ov-stats{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin-top:14px}
 .ov-stat{background:rgba(255,255,255,.025);border:1px solid #1E2433;border-radius:10px;padding:7px 10px;min-width:0}
-.ov-stat .k{font-size:11px;color:#8B90A0;font-weight:600;white-space:nowrap} .ov-stat .v{font-size:14.5px;font-weight:800;color:#E6E8EE;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ov-quote{border-left:3px solid #2962FF;background:rgba(41,98,255,.07);border-radius:0 10px 10px 0;padding:10px 14px;margin:0 0 12px;color:#D9DCE5;font-size:14.5px;line-height:1.6}
+.ov-stat .k{font-size:11px;color:#8B90A0;font-weight:600;white-space:nowrap} .ov-stat .v{font-size:15px;font-weight:800;color:#E6E8EE;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ov-quote{border-left:3px solid #2962FF;background:rgba(41,98,255,.07);border-radius:0 10px 10px 0;padding:10px 14px;margin:0 0 12px;color:#D9DCE5;font-size:15px;line-height:1.6}
 .ov-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px}
 .ov-grid2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
 .ov-card{background:linear-gradient(160deg,#171B26 0%,#131722 100%);border:1px solid #23283A;border-radius:16px;padding:14px 16px;min-width:0}
-.ov-card h5{margin:0 0 10px;font-size:12.5px;color:#8B90A0;font-weight:700;letter-spacing:.02em}
-.ov-ring{display:flex;align-items:center;gap:14px} .ov-ring .t{font-size:13px;color:#8B90A0} .ov-ring .g{font-size:17px;font-weight:800}
-.ov-act{font-size:19px;font-weight:800;line-height:1.3;margin-bottom:6px}
+.ov-card h5{margin:0 0 10px;font-size:13px;color:#8B90A0;font-weight:700;letter-spacing:.02em}
+.ov-ring{display:flex;align-items:center;gap:14px} .ov-ring .t{font-size:13px;color:#8B90A0} .ov-ring .g{font-size:18px;font-weight:800}
+.ov-act{font-size:20px;font-weight:800;line-height:1.3;margin-bottom:6px}
 .ov-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px dashed #1E2433;font-size:13px;gap:10px}
 .ov-row:last-child{border-bottom:none} .ov-row .k{color:#9AA0B4;white-space:nowrap} .ov-row .v{color:#E6E8EE;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
 .ov-bar{height:7px;border-radius:4px;background:#1E2230;overflow:hidden;margin-top:3px} .ov-bar>div{height:100%;border-radius:4px}
-.ov-blk{margin-bottom:9px} .ov-blk .h{display:flex;justify-content:space-between;font-size:12.5px;color:#C6CAD6;font-weight:700}
+.ov-blk{margin-bottom:9px} .ov-blk .h{display:flex;justify-content:space-between;font-size:13px;color:#C6CAD6;font-weight:700}
 .ov-chk{display:flex;gap:8px;align-items:flex-start;padding:5px 0;font-size:13px;color:#D1D4DC;line-height:1.45;border-bottom:1px dashed #1E2433}
 .ov-chk:last-child{border-bottom:none} .ov-chk b{color:#fff}
 .ov-rets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .ov-ret{border-radius:9px;padding:6px 8px;text-align:center;background:#161B27} .ov-ret .k{font-size:11px;color:#8B90A0} .ov-ret .v{font-size:14px;font-weight:800}
 .ov-tags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
-.ov-tag{font-size:12.5px;font-weight:700;padding:5px 10px;border-radius:9px;border:1px solid}
+.ov-tag{font-size:13px;font-weight:700;padding:5px 10px;border-radius:9px;border:1px solid}
 @media (max-width:1100px){.ov-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ov-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.ov-grid2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.ov-grid,.ov-grid2{grid-template-columns:1fr}.ov-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .ov-name{font-size:22px}.ov-px{text-align:left}.ov-px .p{font-size:28px}.ov-hero{padding:14px}}
+  .ov-name{font-size:22px}.ov-px{text-align:left}.ov-px .p{font-size:26px}.ov-hero{padding:14px}}
 </style>"""
 
 
@@ -172,15 +172,31 @@ def dashboard(a: S.Analysis, report_md: str, ne: dict | None):
         st.markdown(f"<div class='ov-quote'>💡 {html.escape(concl)}</div>", unsafe_allow_html=True)
 
     # 경고 · 특수 신호 태그
+    # 경고가 여러 개 쌓이면 익숙해져서 중요한 걸 놓친다 → 가장 중요한 1개만 크게, 나머지는 '그 밖의 알림' 으로 접기
+    #   중요도: 빨강(위험·투매·고점) > 주황(주의) > 초록(좋은 신호) > 파랑(참고). '시장 환경' 경고는 판정 카드 배지에 이미 있어 뺌.
     tags = []
     for al in a.alerts:
-        c = "#00C853" if al.startswith(("🟢", "⛏", "👔", "🏦", "📈")) else "#FF1744" if al.startswith(("🔴", "🚨", "📉")) else "#42A5F5"
-        tags.append((al, c))
+        if al.startswith(("🔴", "🚨", "📉")):
+            tags.append((0, al, "#FF1744"))
+        elif al.startswith(("🟢", "⛏", "👔", "🏦", "📈")):
+            tags.append((2, al, "#00C853"))
+        else:
+            tags.append((3, al, "#42A5F5"))
     for w in a.warnings:
-        tags.append(("⚠️ " + w, "#FF9100"))
+        if w.startswith("시장 환경이 나빠요"):
+            continue
+        tags.append((1, "⚠️ " + w, "#FF9100"))
+    tags.sort(key=lambda x: x[0])
     if tags:
-        st.markdown("<div class='ov-tags'>" + "".join(f"<span class='ov-tag' style='color:{c};border-color:{c}55;background:{c}12'>{html.escape(x)}</span>"
-                                                     for x, c in tags) + "</div>", unsafe_allow_html=True)
+        _tag = lambda x, c: f"<span class='ov-tag' style='color:{c};border-color:{c}55;background:{c}12'>{html.escape(x)}</span>"  # noqa: E731
+        more = ""
+        if len(tags) > 1:
+            more = (f"<details class='ov-more'><summary>그 밖의 알림 {len(tags) - 1}개</summary><div class='ov-tags' style='margin-top:6px'>"
+                    + "".join(_tag(x, c) for _, x, c in tags[1:]) + "</div></details>"
+                    "<style>.ov-more{margin:-4px 0 10px}.ov-more summary{cursor:pointer;color:#8C92A6;font-size:13px;list-style:none}"
+                    ".ov-more summary::-webkit-details-marker{display:none}.ov-more summary::before{content:'＋ ';color:#64B5F6}"
+                    ".ov-more[open] summary::before{content:'－ '}</style>")
+        st.markdown("<div class='ov-tags'>" + _tag(tags[0][1], tags[0][2]) + "</div>" + more, unsafe_allow_html=True)
 
     # ① 판정 · 바닥 · 고점 · 플랜
     plan = a.plan or {}

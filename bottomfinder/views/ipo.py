@@ -16,7 +16,7 @@ CSS = """<style>
 .ipo-card{background:#121722;border:1px solid #232A3A;border-radius:14px;padding:14px 16px;margin-bottom:10px}
 .ipo-card.good{border-color:#00C853}.ipo-card.bad{opacity:.82}
 .ipo-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
-.ipo-top h4{margin:0;font-size:17px;color:#F2F4F8;font-weight:800}
+.ipo-top h4{margin:0;font-size:18px;color:#F2F4F8;font-weight:800}
 .ipo-top .mk{font-size:12px;color:#8B90A0;font-weight:600;margin-left:6px}
 .ipo-chip{display:inline-block;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap;margin-left:4px}
 .ipo-chip.now{background:rgba(0,200,83,.12);color:#00E676;border:1px solid #00C853}
@@ -28,17 +28,17 @@ CSS = """<style>
 .ipo-grid span{display:block;font-size:11px;color:#8B90A0;font-weight:600}
 .ipo-grid b{font-size:14px;color:#E6E8EE;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ipo-br{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px}
-.ipo-br span{font-size:12.5px;padding:4px 10px;border-radius:8px;background:#1B2233;color:#C6CAD6;border:1px solid #2A3142}
+.ipo-br span{font-size:13px;padding:4px 10px;border-radius:8px;background:#1B2233;color:#C6CAD6;border:1px solid #2A3142}
 .ipo-br span.mine{background:rgba(41,98,255,.16);border-color:#2962FF;color:#fff;font-weight:800}
-.ipo-why{font-size:12.5px;color:#9AA0B4;margin-top:8px;line-height:1.55}
-.ipo-row{display:grid;grid-template-columns:86px minmax(0,1fr) auto;column-gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed #1E2433;font-size:13.5px}
+.ipo-why{font-size:13px;color:#9AA0B4;margin-top:8px;line-height:1.55}
+.ipo-row{display:grid;grid-template-columns:86px minmax(0,1fr) auto;column-gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed #1E2433;font-size:14px}
 .ipo-row:last-child{border-bottom:none}.ipo-row .d{color:#8B90A0;font-variant-numeric:tabular-nums}
 .ipo-row .n{color:#E6E8EE;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ipo-row .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.ipo-hs{display:grid;grid-template-columns:minmax(0,1fr) 52px 70px 70px;column-gap:8px;padding:7px 0;border-bottom:1px dashed #1E2433;font-size:13.5px;color:#C6CAD6;font-variant-numeric:tabular-nums}
+.ipo-hs{display:grid;grid-template-columns:minmax(0,1fr) 52px 70px 70px;column-gap:8px;padding:7px 0;border-bottom:1px dashed #1E2433;font-size:14px;color:#C6CAD6;font-variant-numeric:tabular-nums}
 .ipo-hs>*:not(:first-child){text-align:right}.ipo-hs .n{color:#E6E8EE;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ipo-hs.h{font-size:11.5px;color:#8B90A0;font-weight:700}.ipo-hs:last-child{border-bottom:none}
-.ipo-warn{background:rgba(255,82,82,.08);border:1px solid rgba(255,82,82,.4);border-radius:12px;padding:10px 14px;color:#FFCDD2;font-size:13.5px;line-height:1.6;margin-bottom:10px}
+.ipo-hs.h{font-size:12px;color:#8B90A0;font-weight:700}.ipo-hs:last-child{border-bottom:none}
+.ipo-warn{background:rgba(255,82,82,.08);border:1px solid rgba(255,82,82,.4);border-radius:12px;padding:10px 14px;color:#FFCDD2;font-size:14px;line-height:1.6;margin-bottom:10px}
 @media (max-width:640px){.ipo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ipo-row{grid-template-columns:70px minmax(0,1fr) auto}}
 </style>"""
 

@@ -171,17 +171,17 @@ _HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewpor
  .ttl{display:__TTLDISP__;font-size:13px;font-weight:800;color:#E6E8EE;padding:7px 10px 0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
  .bar{display:flex;gap:2px;align-items:center;padding:4px 6px;border-bottom:1px solid #1E2230;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex:none}
  .bar::-webkit-scrollbar{display:none}
- .bar button{background:transparent;border:1px solid transparent;color:#9AA0B4;font-size:11.5px;font-weight:700;padding:3px 7px;border-radius:6px;cursor:pointer;white-space:nowrap;font-family:inherit;touch-action:manipulation}
+ .bar button{background:transparent;border:1px solid transparent;color:#9AA0B4;font-size:12px;font-weight:700;padding:3px 7px;border-radius:6px;cursor:pointer;white-space:nowrap;font-family:inherit;touch-action:manipulation}
  .bar button:hover{background:#1E2230;color:#fff}
  .bar button.on{background:#1E2A4A;color:#fff;border-color:#2962FF}
  .sep{width:1px;height:16px;background:#2A2E39;margin:0 3px;flex:none}
  #main{flex:1 1 auto;position:relative;min-height:80px}
- .legend{position:absolute;left:8px;top:4px;z-index:5;font-size:11.5px;pointer-events:none;line-height:1.45;text-shadow:0 0 3px #131722,0 0 3px #131722;max-width:calc(100% - 90px)}
+ .legend{position:absolute;left:8px;top:4px;z-index:5;font-size:12px;pointer-events:none;line-height:1.45;text-shadow:0 0 3px #131722,0 0 3px #131722;max-width:calc(100% - 90px)}
  .legend .d{color:#8B90A0;font-weight:700;margin-right:6px}
  .legend .it{white-space:nowrap;margin-right:9px;display:inline-block}
  .legend .sw{display:inline-block;width:9px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
  .legend b{color:#fff;font-variant-numeric:tabular-nums}
- @media (max-width:640px){ .legend{font-size:10.5px} .bar button{padding:3px 6px;font-size:11px} .ttl{font-size:12.5px} }
+ @media (max-width:640px){ .legend{font-size:11px} .bar button{padding:3px 6px;font-size:11px} .ttl{font-size:13px} }
 </style></head><body><div class="wrap" id="wrap">
 <div class="ttl" title="__TITLE__">__TITLE__</div>
 <div class="bar" id="bar"></div>

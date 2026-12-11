@@ -20,13 +20,14 @@ import pandas as pd
 import streamlit as st
 
 from .. import common as C
+from .. import theme as TH
 from .. import daytrade_data as DT
 from .. import search as SR
 from .. import ui as UI
 from .. import userstore as US
 from .. import watchlist as W
 
-UP, DOWN = "#EF5350", "#5B9CFF"
+UP, DOWN = TH.UP, TH.DOWN          # 한국식: 오름·수익 빨강, 내림·손실 파랑 (theme.py 한곳에서 관리)
 BG, BG2, BORDER, TEXT, MUTED, ACCENT = "#131722", "#0E1117", "#23283A", "#D1D4DC", "#8B90A0", "#2962FF"
 GOOD, WARN = "#00E676", "#FFB74D"
 LIB = "https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
@@ -43,23 +44,23 @@ _CSS = f"""
 .dt-head .s {{color:{MUTED}; font-size:13px;}}
 .dt-sec {{display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; font-size:13px; font-weight:800; color:{TEXT};
           margin:16px 0 8px 0; letter-spacing:.02em;}}
-.dt-sec .src {{font-size:11.5px; color:{MUTED}; font-weight:500; letter-spacing:0;}}
+.dt-sec .src {{font-size:12px; color:{MUTED}; font-weight:500; letter-spacing:0;}}
 .dt-grid {{display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px;}}
 .dt-grid.g2 {{grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;}}
 .dt-grid.g3 {{grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px;}}
 .dt-card {{background:{BG}; border:1px solid {BORDER}; border-radius:12px; padding:10px 12px; min-width:0;}}
-.dt-card .l {{font-size:11.5px; color:{MUTED}; font-weight:700; display:flex; justify-content:space-between; gap:6px; white-space:nowrap;}}
+.dt-card .l {{font-size:12px; color:{MUTED}; font-weight:700; display:flex; justify-content:space-between; gap:6px; white-space:nowrap;}}
 .dt-card .v {{font-size:20px; font-weight:800; line-height:1.2; margin:3px 0 1px 0; font-variant-numeric:tabular-nums;
               white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}}
-.dt-card .sub {{font-size:11.5px; color:{MUTED}; line-height:1.45;}}
+.dt-card .sub {{font-size:12px; color:{MUTED}; line-height:1.45;}}
 .dt-card h5 {{margin:0 0 6px 0; font-size:13px; color:{TEXT}; font-weight:800; display:flex; justify-content:space-between; gap:8px;}}
 .dt-big {{background:{BG}; border:1px solid {BORDER}; border-radius:14px; padding:12px 16px; display:flex; flex-wrap:wrap;
           align-items:flex-end; gap:4px 18px; margin-bottom:8px;}}
 .dt-big .nm {{font-size:15px; font-weight:800; color:#fff;}} .dt-big .tk {{font-size:12px; color:{MUTED};}}
 .dt-big .px {{font-size:34px; font-weight:800; line-height:1.05; font-variant-numeric:tabular-nums;}}
 .dt-big .ch {{font-size:16px; font-weight:800; font-variant-numeric:tabular-nums;}}
-.dt-big .ext {{font-size:12.5px; color:{MUTED};}}
-.dt-badge {{display:inline-block; font-size:10.5px; font-weight:800; padding:2px 7px; border-radius:6px; white-space:nowrap;
+.dt-big .ext {{font-size:13px; color:{MUTED};}}
+.dt-badge {{display:inline-block; font-size:11px; font-weight:800; padding:2px 7px; border-radius:6px; white-space:nowrap;
            background:#1A1F2C; color:{MUTED}; border:1px solid {BORDER};}}
 .dt-badge.live {{color:{GOOD}; border-color:#1d4d33; background:#0f2119;}}
 .dt-badge.delay {{color:{WARN}; border-color:#5a4220; background:#211a10;}}
@@ -72,7 +73,7 @@ _CSS = f"""
 @keyframes dtp {{0%{{box-shadow:0 0 0 0 rgba(0,230,118,.6)}} 70%{{box-shadow:0 0 0 7px rgba(0,230,118,0)}} 100%{{box-shadow:0 0 0 0 rgba(0,230,118,0)}}}}
 .dt-chips {{display:flex; flex-wrap:wrap; gap:6px; margin:2px 0 6px 0;}}
 .dt-chip {{font-size:12px; font-weight:800; padding:4px 9px; border-radius:8px; border:1px solid {BORDER}; background:{BG}; white-space:nowrap;}}
-.dt-lv {{width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums;}}
+.dt-lv {{width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums;}}
 .dt-lv td {{padding:4px 6px; border-bottom:1px solid #1A1E2A; white-space:nowrap;}}
 .dt-lv td.r {{text-align:right;}} .dt-lv tr.now td {{background:#1A2340; color:#fff; font-weight:800; border-top:1px solid {ACCENT};
              border-bottom:1px solid {ACCENT};}}
@@ -80,7 +81,7 @@ _CSS = f"""
 .dt-book {{font-size:12px; font-variant-numeric:tabular-nums;}}
 .dt-book .row {{display:grid; grid-template-columns:1fr 92px 1fr; align-items:center; gap:6px; height:20px;}}
 .dt-book .bar {{height:14px; border-radius:3px;}}
-.dt-book .q {{font-size:11.5px; color:{TEXT}; overflow:hidden; white-space:nowrap;}}
+.dt-book .q {{font-size:12px; color:{TEXT}; overflow:hidden; white-space:nowrap;}}
 .dt-book .p {{text-align:center; font-weight:700;}}
 .dt-tape {{font-size:12px; font-variant-numeric:tabular-nums; max-height:300px; overflow-y:auto;}}
 .dt-tape .row {{display:grid; grid-template-columns:62px 1fr 1fr; gap:6px; padding:2px 0; border-bottom:1px dashed #1E2433;}}
@@ -88,16 +89,16 @@ _CSS = f"""
 .dt-gauge {{height:10px; border-radius:5px; background:linear-gradient(90deg, {DOWN}33, #2A2E39 50%, {UP}33); position:relative; margin:6px 0 2px 0;}}
 .dt-gauge i {{position:absolute; top:-3px; width:4px; height:16px; border-radius:2px; background:#fff;}}
 .dt-note {{font-size:12px; color:{MUTED}; padding:9px 12px; border:1px dashed {BORDER}; border-radius:10px; background:{BG2}; line-height:1.55;}}
-.dt-kv {{display:flex; justify-content:space-between; gap:8px; font-size:12.5px; padding:3px 0; border-bottom:1px dashed #1E2433;}}
+.dt-kv {{display:flex; justify-content:space-between; gap:8px; font-size:13px; padding:3px 0; border-bottom:1px dashed #1E2433;}}
 .dt-kv:last-child {{border-bottom:none;}} .dt-kv b {{font-variant-numeric:tabular-nums;}}
-.dt-disc {{font-size:11.5px; color:{MUTED}; margin-top:14px; line-height:1.6;}}
+.dt-disc {{font-size:12px; color:{MUTED}; margin-top:14px; line-height:1.6;}}
 @media (max-width:1100px) {{ .dt-grid.g3 {{grid-template-columns:repeat(2, minmax(0,1fr));}} }}
 @media (max-width:640px) {{
   .dt-grid {{grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px;}}
   .dt-grid.g2, .dt-grid.g3 {{grid-template-columns:1fr;}}
-  .dt-card .v {{font-size:17px;}}
-  .dt-big .px {{font-size:28px;}}
-  .dt-head h2 {{font-size:21px;}}
+  .dt-card .v {{font-size:18px;}}
+  .dt-big .px {{font-size:26px;}}
+  .dt-head h2 {{font-size:22px;}}
   .dt-lv .hide-m {{display:none;}}
 }}
 </style>
@@ -241,7 +242,7 @@ _CHART_CSS = """
   font-family:'Pretendard Variable',Pretendard,-apple-system,'Segoe UI',sans-serif; text-shadow:0 0 3px #131722; font-variant-numeric:tabular-nums; }
 .dtc-legend b { color:#fff; } .dtc-legend .u { color:#EF5350; } .dtc-legend .d { color:#5B9CFF; } .dtc-legend .m { color:#8B90A0; }
 .dtc-tools { position:absolute; right:70px; top:6px; z-index:6; display:flex; gap:3px; }
-.dtc-tools button { background:rgba(19,23,34,.85); border:1px solid #2A2E39; color:#C6CAD6; font-size:11.5px; font-weight:700; padding:3px 7px;
+.dtc-tools button { background:rgba(19,23,34,.85); border:1px solid #2A2E39; color:#C6CAD6; font-size:12px; font-weight:700; padding:3px 7px;
   border-radius:6px; cursor:pointer; font-family:inherit; }
 .dtc-tools button:hover { background:#1E2A4A; color:#fff; border-color:#2962FF; }
 @media (max-width:640px) { .dtc-root { height:340px !important; } .dtc-legend { font-size:11px; } .dtc-tools { top:auto; bottom:28px; right:66px; }
@@ -629,7 +630,7 @@ def levels_section(info: dict, lv: dict, or_min: int):
     body = "".join(tr(r) for r in above)
     body += (f"<tr class='now'><td>▶ 현재가</td><td class='r'>{px(price, curd)}</td><td class='r'>—</td><td class='r hide-m'></td></tr>")
     body += "".join(tr(r) for r in below)
-    left = (f"<div class='dt-card'><h5>가격대 사다리 <span style='color:{MUTED};font-weight:600;font-size:11.5px'>현재가까지 거리</span></h5>"
+    left = (f"<div class='dt-card'><h5>가격대 사다리 <span style='color:{MUTED};font-weight:600;font-size:12px'>현재가까지 거리</span></h5>"
             f"<table class='dt-lv'><tr style='color:{MUTED};font-size:11px'><td>레벨</td><td class='r'>가격</td><td class='r'>도달까지</td>"
             f"<td class='r hide-m'>차이</td></tr>{body}</table></div>")
     pv, pm, orr, vw, piv = lv.get("prev"), lv.get("pm"), lv.get("or"), lv.get("vwap"), lv.get("pivot")
@@ -717,7 +718,7 @@ def book_html(book: dict, cur: str, n: int = 10, title: str = "호가") -> str:
     if book.get("bid_wall") and book.get("ask_wall"):
         walls = (f"<div class='dt-kv'><span>매수벽 / 매도벽</span><b><span style='color:{UP}'>{px(book['bid_wall'][0], cur)}×{qty(book['bid_wall'][1])}</span>"
                  f" / <span style='color:{DOWN}'>{px(book['ask_wall'][0], cur)}×{qty(book['ask_wall'][1])}</span></b></div>")
-    return (f"<div class='dt-card'><h5>{esc(title)} <span style='color:{MUTED};font-weight:600;font-size:11.5px'>{esc(book.get('source', ''))}</span></h5>"
+    return (f"<div class='dt-card'><h5>{esc(title)} <span style='color:{MUTED};font-weight:600;font-size:12px'>{esc(book.get('source', ''))}</span></h5>"
             f"<div class='dt-book'>{''.join(rows)}</div><div style='margin-top:8px'>{''.join(gauges)}{tot}{spr}{walls}</div></div>")
 
 
@@ -740,7 +741,7 @@ def tape_html(tr: dict, cur: str, n: int = 22) -> str:
             s.append(f"<div class='dt-kv'><span>최근 {lab[:-1]}분 매수 / 매도 주도</span><b><span style='color:{UP}'>{money(bu, 'USD')}</span> / "
                      f"<span style='color:{DOWN}'>{money(se, 'USD')}</span> ({bu / tot * 100:.0f}%)</b></div>")
     span = tr.get("span_s")
-    return (f"<div class='dt-card'><h5>체결 테이프 <span style='color:{MUTED};font-weight:600;font-size:11.5px'>{esc(tr.get('source', ''))} · "
+    return (f"<div class='dt-card'><h5>체결 테이프 <span style='color:{MUTED};font-weight:600;font-size:12px'>{esc(tr.get('source', ''))} · "
             f"최근 {len(df)}건{f' / {span:.0f}초' if _ok(span) else ''}</span></h5>{''.join(s)}"
             f"<div class='dt-tape' style='margin-top:6px'>{''.join(rows)}</div>"
             f"<div class='sub' style='margin-top:4px;color:{MUTED};font-size:11px'>빨강 = 매수 주도(테이커 매수) · 파랑 = 매도 주도 · 노란 배경 = 상위 2% 대량 체결</div></div>")
@@ -791,7 +792,7 @@ def orderflow_crypto(info: dict, d: dict, age: dict):
                (f"청산 {liq.get('covered_h', 0):.0f}시간 롱 / 숏", f"<span style='color:{DOWN}'>{money(h24.get('long'), 'USD')}</span> / <span style='color:{UP}'>{money(h24.get('short'), 'USD')}</span>"),
                ("청산 해석", esc(liq.get("level", "")))]
     if kv:
-        cards.append(f"<div class='dt-card'><h5>선물 · 펀딩 · 청산 <span style='color:{MUTED};font-weight:600;font-size:11.5px'>"
+        cards.append(f"<div class='dt-card'><h5>선물 · 펀딩 · 청산 <span style='color:{MUTED};font-weight:600;font-size:12px'>"
                      f"{esc(der.get('source', ''))}{' · OKX 청산' if liq else ''}</span></h5>" +
                      "".join(f"<div class='dt-kv'><span>{esc(k)}</span><b>{v}</b></div>" for k, v in kv) + "</div>")
     if not cards:
@@ -835,7 +836,7 @@ def orderflow_kr(info: dict, d: dict, age: dict):
         top_s = sorted([x for x in bl if _ok(x.get("net"))], key=lambda x: x["net"])[:4]
         fn = brk.get("foreign_net")
         cards.append(
-            f"<div class='dt-card'><h5>거래원 · 외국계 추정 <span style='color:{MUTED};font-weight:600;font-size:11.5px'>{esc(brk.get('date', ''))} · 잠정</span></h5>"
+            f"<div class='dt-card'><h5>거래원 · 외국계 추정 <span style='color:{MUTED};font-weight:600;font-size:12px'>{esc(brk.get('date', ''))} · 잠정</span></h5>"
             f"<div class='dt-kv'><span>외국계 순매수 (추정)</span><b style='color:{col(fn)}'>{qty(fn)}주</b></div>"
             f"<div class='dt-kv'><span>외국계 매수 / 매도</span><b>{qty(brk.get('foreign_buy'))} / {qty(brk.get('foreign_sell'))}</b></div>" +
             "".join(f"<div class='dt-kv'><span>순매수 {esc(x['name'])}</span><b style='color:{UP}'>{qty(x['net'])}</b></div>" for x in top_b) +
@@ -845,7 +846,7 @@ def orderflow_kr(info: dict, d: dict, age: dict):
         last = mflow.iloc[-1]
         mk = "코스닥" if info["ticker"].endswith(".KQ") else "코스피"
         cards.append(
-            f"<div class='dt-card'><h5>{mk} 투자자별 순매수 (분 단위) <span style='color:{MUTED};font-weight:600;font-size:11.5px'>"
+            f"<div class='dt-card'><h5>{mk} 투자자별 순매수 (분 단위) <span style='color:{MUTED};font-weight:600;font-size:12px'>"
             f"{mflow.index[-1]:%m/%d %H:%M} · 거래소 잠정</span></h5>" +
             "".join(f"<div class='dt-kv'><span>{k}</span><b style='color:{col(last[k])}'>{money(last[k], 'KRW', True)}</b></div>"
                     f"{spark_svg(mflow[k].tolist()[-240:], 320, 26, zero=True)}" for k in ("외국인", "기관", "개인")) + "</div>")
@@ -1205,21 +1206,21 @@ _PK_CSS = f"""
 .pk-card.sel {{border-color:{ACCENT}; box-shadow:0 0 0 1px {ACCENT} inset;}}
 .pk-top {{display:flex; align-items:center; gap:8px; flex-wrap:wrap;}}
 .pk-top .rk {{font-size:12px; font-weight:800; color:{MUTED}; min-width:18px;}}
-.pk-top .nm {{font-size:15px; font-weight:800; color:#fff;}} .pk-top .tk {{font-size:11.5px; color:{MUTED};}}
+.pk-top .nm {{font-size:15px; font-weight:800; color:#fff;}} .pk-top .tk {{font-size:12px; color:{MUTED};}}
 .pk-top .sc {{margin-left:auto; font-size:13px; font-weight:800; padding:2px 8px; border-radius:7px; background:#1A1F2C;}}
-.pk-setup {{font-size:12.5px; font-weight:700; color:{TEXT}; margin:4px 0 4px 0; display:flex; gap:6px; flex-wrap:wrap; align-items:center;}}
+.pk-setup {{font-size:13px; font-weight:700; color:{TEXT}; margin:4px 0 4px 0; display:flex; gap:6px; flex-wrap:wrap; align-items:center;}}
 .pk-st {{font-size:11px; font-weight:800; padding:2px 7px; border-radius:6px; border:1px solid;}}
 .pk-st.go {{color:{GOOD}; border-color:#1d4d33; background:#0f2119;}} .pk-st.wait {{color:#FFD54F; border-color:#5a4c20; background:#211d10;}}
 .pk-st.run {{color:#64B5F6; border-color:#24405e; background:#111b28;}} .pk-st.void {{color:{MUTED}; border-color:{BORDER}; background:#1A1F2C;}}
 .pk-st.short {{color:#FF8A80; border-color:#5e2424; background:#281111;}}
-.pk-nums {{display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:4px; font-size:11.5px; font-variant-numeric:tabular-nums; margin:4px 0;}}
+.pk-nums {{display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:4px; font-size:12px; font-variant-numeric:tabular-nums; margin:4px 0;}}
 .pk-nums div {{background:{BG2}; border-radius:6px; padding:3px 6px; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;}}
 .pk-nums span {{display:block; font-size:10px; color:{MUTED};}}
 .pk-cond {{font-size:12px; color:{TEXT}; line-height:1.45; margin:4px 0 2px 0;}}
-.pk-why {{font-size:11.5px; color:{MUTED}; line-height:1.5; margin:2px 0 0 0;}}
-.pk-now {{font-size:12.5px; color:{TEXT}; margin:5px 0 2px 0;}} .pk-now b {{color:#fff;}}
-.pk-bt {{font-size:11.5px; margin-top:5px; padding-top:5px; border-top:1px dashed #1E2433;}}
-.sc-tbl {{width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums;}}
+.pk-why {{font-size:12px; color:{MUTED}; line-height:1.5; margin:2px 0 0 0;}}
+.pk-now {{font-size:13px; color:{TEXT}; margin:5px 0 2px 0;}} .pk-now b {{color:#fff;}}
+.pk-bt {{font-size:12px; margin-top:5px; padding-top:5px; border-top:1px dashed #1E2433;}}
+.sc-tbl {{width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums;}}
 .sc-tbl th {{color:{MUTED}; font-weight:700; text-align:right; padding:5px 6px; border-bottom:1px solid {BORDER}; white-space:nowrap;}}
 .sc-tbl td {{text-align:right; padding:5px 6px; border-bottom:1px solid #1A1E2A; white-space:nowrap;}}
 .sc-tbl th:first-child, .sc-tbl td:first-child {{text-align:left; white-space:normal;}}
@@ -1679,7 +1680,7 @@ def picks_body(market: str, paused: bool, every: int | None):
     win, mf = r.get("window") or {}, r.get("mf") or {}
     picks = r.get("picks") or []
     st.markdown(f"<div style='display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px'>{live_badge(paused, every)}"
-                f"<span style='font-size:11.5px;color:{MUTED}'>{r.get('n_scanned', 0)}개 중 {r.get('n_eval', 0)}개 정밀 분석</span></div>",
+                f"<span style='font-size:12px;color:{MUTED}'>{r.get('n_scanned', 0)}개 중 {r.get('n_eval', 0)}개 정밀 분석</span></div>",
                 unsafe_allow_html=True)
     if win.get("text"):
         st.markdown(f"<div class='pk-banner warn'>⏸ {esc(win['text'])}</div>", unsafe_allow_html=True)
@@ -1839,12 +1840,14 @@ def _auto_market(key: str) -> str:
 
 def render_picks():
     st.markdown(_PK_CSS, unsafe_allow_html=True)
-    c1, c2, c3 = st.columns([1.6, 1.6, 1])
+    c1, c3 = st.columns([3, 1], vertical_alignment="center")
     dm = _auto_market("dt_pk_mkt")
     market = c1.segmented_control("시장", list(PICK_MARKETS), key="dt_pk_mkt", format_func=lambda k: PICK_MARKETS[k],
                                   label_visibility="collapsed") or dm
-    every = c2.segmented_control("갱신", [5, 20, 30, 60], default=5, key="dt_pk_every", format_func=lambda x: f"{x}초마다",
-                                 label_visibility="collapsed") or 5
+    try:   # 새로 고침 간격은 ⚙️ 설정에서 (가족에게는 필요 없는 기술 설정이라 화면에서 뺌)
+        every = int((US.get("settings", {}) or {}).get("dt_every", 5))
+    except Exception:  # noqa: BLE001
+        every = 5
     paused = c3.toggle(":material/pause: 일시정지", key="dt_pk_pause", help="추천 화면 갱신만 멈춥니다. 감시 종목 알림은 계속 확인합니다.")
     run = None if paused else int(every)
     run_w = int(every)                                  # 알림 확인은 일시정지와 무관하게 계속
@@ -1854,6 +1857,7 @@ def render_picks():
         try:
             watch_body(False, run_w)
         except Exception as e:  # noqa: BLE001
+            __import__("bottomfinder.errlog", fromlist=["note"]).note("감시 알림 오류", e)
             st.warning(f"감시 알림 오류: {e}")
 
     _watch()
@@ -1869,6 +1873,7 @@ def render_picks():
         try:
             picks_body(market, paused, run)
         except Exception as e:  # noqa: BLE001
+            __import__("bottomfinder.errlog", fromlist=["note"]).note("추천 구역 오류", e)
             st.warning(f"추천 구역 오류: {e}")
 
     _picks()
@@ -1888,6 +1893,7 @@ def render_live(ticker: str):
         try:
             live_body(ticker, paused, run_live or 5, compact=True)
         except Exception as e:  # noqa: BLE001
+            __import__("bottomfinder.errlog", fromlist=["note"]).note("실시간 구역 오류", e)
             st.warning(f"실시간 구역 오류: {e}")
 
     _live()
@@ -1907,6 +1913,7 @@ def render_internals():
         try:
             internals_body(paused, every or 20, macro_dupes=False)
         except Exception as e:  # noqa: BLE001
+            __import__("bottomfinder.errlog", fromlist=["note"]).note("시장 지표 오류", e)
             st.warning(f"시장 지표 오류: {e}")
 
     _body()
@@ -1917,7 +1924,7 @@ def render_internals():
 # 📊 단타 성적표 — 라이브 기록 결과 + 과거 재현
 # ---------------------------------------------------------------------------
 
-OUT_COLOR = {"T2": "#00E676", "T1": "#69F0AE", "SIG": "#69F0AE", "TIME": "#FFD54F", "STOP": "#FF5252", "NOFILL": MUTED, "open": "#64B5F6"}
+OUT_COLOR = {"T2": TH.UP, "T1": TH.UP_SOFT, "SIG": TH.UP_SOFT, "TIME": "#FFD54F", "STOP": TH.DOWN, "NOFILL": MUTED, "open": TH.INFO}
 
 
 def _f_pct(v):
@@ -1929,7 +1936,7 @@ def _f_r(v):
 
 
 def _r_col(v):
-    return MUTED if v is None else (GOOD if v > 0 else "#FF5252" if v < 0 else TEXT)
+    return MUTED if v is None else TH.pnl(v)
 
 
 def _stat_table(rows: list[tuple], split: bool = False) -> str:
@@ -1940,7 +1947,7 @@ def _stat_table(rows: list[tuple], split: bool = False) -> str:
     for lab, a, i_, o_, flag in rows:
         a = a or {}
         n = a.get("n", 0)
-        small = " <span style='color:%s;font-size:10.5px'>표본 적음</span>" % WARN if 0 < n < 30 else ""
+        small = " <span style='color:%s;font-size:11px'>표본 적음</span>" % WARN if 0 < n < 30 else ""
         fl = " ⚠️" if flag else ""
         cells = (f"<td>{esc(lab)}{fl}{small}</td><td>{n}</td><td>{_f_pct(a.get('win'))}</td>"
                  f"<td style='color:{_r_col(a.get('avg_r'))}'><b>{_f_r(a.get('avg_r'))}</b></td><td>{a.get('pf') if a.get('pf') is not None else '-'}</td>"
@@ -1966,7 +1973,7 @@ def _kpis(a: dict, extra: list[tuple] | None = None) -> str:
 
 
 SC_GUIDE = """
-**한 줄 요약** — 맨 위 색깔 박스만 보면 됩니다. **초록 = 따라 했으면 벌었음 · 빨강 = 잃었음.**
+**한 줄 요약** — 맨 위 색깔 박스만 보면 됩니다. **빨강 = 따라 했으면 벌었음 · 파랑 = 잃었음** (증권 앱처럼 빨강이 '플러스').
 
 **R 이 뭔가요?** 한 번 거래에서 **손절로 잃는 돈을 1R** 로 봅니다. 예) 1번 거래에 1만원까지만 잃기로 정했다면 1R = 1만원.
 - +1R = 1만원 이익 · −1R = 1만원 손실 · **−0.05R = 1번 거래할 때마다 평균 500원씩 손해**
@@ -2038,7 +2045,7 @@ def _verdict(a: dict, what: str, market: str | None = None, sure: bool = True) -
         return ""
     m = _money(a, market, sure)
     good = (m["total"] > 0) if m else r > 0      # 실제로 판 금액 기준
-    col_, bg = ("#00E676", "#0f2119") if good else ("#FF5252", "#281111")
+    col_, bg = (TH.UP, TH.UP_BG) if good else (TH.DOWN, TH.DOWN_BG)   # 빨강 = 벌었음 · 파랑 = 잃었음
     if m:
         txt = (f"<b>{esc(what)}: {'수익 구조' if good else '손실 구조'}</b> — 한 번에 100만원씩 사서 목표가 또는 손절가에 팔았다면, "
                f"100번에 <b style='color:{col_}'>{'' if m['exact'] else '약 '}{_won(m['total'])}</b> "
@@ -2059,7 +2066,7 @@ def _sure_card(label: str, a: dict, sub: str = "", market: str | None = None) ->
                 f"<div class='sub'>{sub}</div></div>")
     m = _money(a, market)
     good = (m["total"] > 0) if m else r > 0      # 실제로 판 금액 기준 (R 평균과 부호가 다를 수 있음)
-    c = "#00E676" if good else "#FF5252"
+    c = TH.UP if good else TH.DOWN
     if m:
         body = (f"100만원씩 100번 샀다면 <b style='color:{c}'>{'' if m['exact'] else '약 '}{_won(m['total'])}</b><br>"
                 f"({_money_line(m)} · 수수료 포함 · {n}회{' · 표본 적음' if n < 30 else ''})")
@@ -2069,7 +2076,7 @@ def _sure_card(label: str, a: dict, sub: str = "", market: str | None = None) ->
             f"<span style='color:{c}'>{'수익' if good else '손실'}</span></div>"
             f"<div class='v'>승률 {w * 100:.0f}%</div>"
             + (f"<div class='sub' style='margin-bottom:4px'>날짜로 보면 <b>{a['days']}일 중 {round(a['day_win'] * a['days'])}일 수익</b>"
-               f" (하루 평균 <b style='color:{'#00E676' if a['day_avg_pct'] > 0 else '#FF5252'}'>{a['day_avg_pct']:+.2f}%</b>)</div>" if a.get("day_win") is not None else "")
+               f" (하루 평균 <b style='color:{TH.pnl(a['day_avg_pct'])}'>{a['day_avg_pct']:+.2f}%</b>)</div>" if a.get("day_win") is not None else "")
             + f"<div class='sub'>{body}{'<br>' + sub if sub else ''}</div></div>")
 
 
@@ -2089,9 +2096,10 @@ def scorecard_body():
     try:
         from .. import daytrade_track as TR
     except Exception as e:  # noqa: BLE001
+        __import__("bottomfinder.errlog", fromlist=["note"]).note("성적표 모듈 오류", e)
         st.warning(f"성적표 모듈 오류: {e}")
         return
-    st.markdown("<div class='dt-sec'>✅ 확실 추천만 따랐다면? <span class='src'>초록 = 벌었음 · 빨강 = 잃었음 · 수수료 포함</span></div>",
+    st.markdown("<div class='dt-sec'>✅ 확실 추천만 따랐다면? <span class='src'>빨강 = 벌었음 · 파랑 = 잃었음 · 수수료 포함</span></div>",
                 unsafe_allow_html=True)
     _health_banner(TR)
     mks = (DT.backtest_stats().get("markets") or {})
@@ -2219,7 +2227,7 @@ def render_sim():
 def render():
     st.markdown(_CSS, unsafe_allow_html=True)
     now = DT.now_kst()
-    st.markdown(f"<div class='dt-head'><h2>⚡ 단타</h2><span class='s'>{now:%m/%d %H:%M} KST · "
+    st.markdown(f"<div class='dt-head'><h2>{TH.icon('bolt', '#FFD54F')} 단타</h2><span class='s'>{now:%m/%d %H:%M} KST · "
                 f"미국 {DT.SESSION_KO[DT.us_session()]} · 한국 {DT.SESSION_KO[DT.kr_session()]} · 코인 24시간</span></div>",
                 unsafe_allow_html=True)
     tabs = st.tabs(TABS, key="dt_tab", on_change="rerun")
@@ -2231,4 +2239,5 @@ def render():
             try:
                 fns[i]()
             except Exception as e:  # noqa: BLE001
+                __import__("bottomfinder.errlog", fromlist=["note"]).note("화면 오류", e)
                 st.warning(f"화면 오류: {e}")

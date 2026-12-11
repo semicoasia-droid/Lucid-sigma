@@ -21,7 +21,7 @@ import time
 URL = "https://lucid-sigma.streamlit.app/"
 APP = URL + "~/+/"
 READY = "오늘의 시장 한눈에"
-WARM_PAGES = ["스마트머니", "📅  일정 · 공모주 청약", "🏆  시가총액 · 히트맵", "⚡  단타"]
+WARM_PAGES = ["스마트머니", "📅  일정 · 공모주", "🏆  시가총액 · 히트맵", "⚡  단타", "매크로 · 시장 체력", "뉴스 · 속보"]   # 메뉴 이름의 마지막 낱말로 찾음 (이름 바꾸면 여기도)
 
 
 def main(argv=None) -> int:

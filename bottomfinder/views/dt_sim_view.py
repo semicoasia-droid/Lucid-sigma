@@ -12,7 +12,8 @@ from .. import dt_sim as S
 MK = {"all": "🌐 전체", "kr": "🇰🇷 한국", "us": "🇺🇸 미국", "crypto": "₿ 코인"}
 FLAG = {"kr": "🇰🇷", "us": "🇺🇸", "crypto": "₿"}
 OUT_KO = {"T1": "목표가 매도", "SIG": "매도 신호", "STOP": "손절가 매도", "TIME": "마감 정리"}
-UP, DN, MUTED = "#00E676", "#FF5252", "#7C8296"
+from .. import theme as TH
+UP, DN, MUTED = TH.UP, TH.DOWN, TH.MUTED      # 빨강 = 벌었음 · 파랑 = 잃었음 (앱 전체 같은 규칙)
 
 CSS = """<style>
 .sm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:6px 0 10px}

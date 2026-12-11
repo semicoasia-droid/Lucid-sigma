@@ -125,11 +125,11 @@ def render(entry: float | None, stop: float | None, target: float | None = None,
         warn += "<div style='color:#FFB74D'>⚠️ 총 투자금에 비해 1주 가격이 커서 살 수 없습니다. 위험 %나 투자금을 늘려 보세요.</div>"
     st.markdown(
         f"<div style='background:#131722;border:1px solid #2A2E39;border-radius:12px;padding:12px 14px;line-height:1.75;font-size:14px'>"
-        f"<div style='font-size:17px'>👉 <b style='color:#FFD54F'>{qtxt}</b> 사세요 · 약 {to_won(r['cost'])} "
+        f"<div style='font-size:18px'>👉 <b style='color:#FFD54F'>{qtxt}</b> 사세요 · 약 {to_won(r['cost'])} "
         f"<span style='color:#8B90A0'>(총 투자금의 {r['weight']:.0f}%)</span></div>"
         f"<div>🛑 손절가({_px(stop, mk)}, −{r['stop_pct']:.1f}%)에 닿으면 <b style='color:#FF8A80'>−{to_won(r['loss'])}</b> "
         f"= 총 투자금의 {r['loss'] / r['cap_cur'] * 100:.2f}%</div>{gain}"
-        + (f"<div style='color:#8B90A0;font-size:12.5px'>한 종목 최대 비중 {mx}% 에 걸려 수량을 줄였습니다.</div>" if r["limited"] else "")
+        + (f"<div style='color:#8B90A0;font-size:13px'>한 종목 최대 비중 {mx}% 에 걸려 수량을 줄였습니다.</div>" if r["limited"] else "")
         + warn + "</div>", unsafe_allow_html=True)
     if mk != "kr":
         st.caption(f"환율 1달러 = {fx:,.0f}원으로 계산")

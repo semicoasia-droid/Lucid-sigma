@@ -74,7 +74,7 @@ _CSS = """
   animation:bfWm .9s cubic-bezier(.2,.8,.2,1) .7s both}
 #bfsp .wm b{font-weight:800;background:linear-gradient(90deg,#3D7BFF,#00E0C0);-webkit-background-clip:text;background-clip:text;color:transparent}
 #bfsp .tg{margin-top:8px;font-size:12px;letter-spacing:.38em;color:#7E8BA8;font-weight:600;text-transform:uppercase;animation:bfFade .8s ease-out 1.1s both}
-#bfsp .ko{margin-top:6px;font-size:13.5px;color:#AEB7CB;font-weight:500;animation:bfFade .8s ease-out 1.25s both}
+#bfsp .ko{margin-top:6px;font-size:14px;color:#AEB7CB;font-weight:500;animation:bfFade .8s ease-out 1.25s both}
 #bfsp .ft{position:absolute;left:0;right:0;bottom:calc(34px + env(safe-area-inset-bottom));padding:0 9vw;color:#8A93A8;font-size:12px;animation:bfFade .5s ease-out .4s both}
 #bfsp .ft .row{display:flex;justify-content:space-between;margin-bottom:8px}
 #bfsp .ft .bar{height:2px;background:#1A2236;border-radius:2px;overflow:hidden}

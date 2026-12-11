@@ -111,7 +111,7 @@ _HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewpor
  .bar button:hover{background:#1E2230;color:#fff}
  .bar button.on{background:#1E2A4A;color:#fff;border-color:#2962FF}
  .bar button.draw.on{background:#3A2E12;border-color:#FFB300}
- .bar .lbl{font-size:10.5px;color:#5D6378;font-weight:800;padding:0 2px 0 4px;white-space:nowrap}
+ .bar .lbl{font-size:11px;color:#5D6378;font-weight:800;padding:0 2px 0 4px;white-space:nowrap}
  .sep{width:1px;height:18px;background:#2A2E39;margin:0 3px;flex:none}
  #main{flex:1 1 auto;position:relative;min-height:120px}
  .pane{flex:none;border-top:1px solid #1E2230;position:relative}
@@ -120,7 +120,7 @@ _HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewpor
  .legend b{color:#fff} .up{color:#ef5350} .dn{color:#5B9CFF}
  .tip{position:absolute;z-index:20;display:none;pointer-events:none;min-width:188px;max-width:260px;background:rgba(19,23,34,.96);
        border:1px solid #363A45;border-radius:10px;padding:9px 11px;font-size:12px;box-shadow:0 6px 24px rgba(0,0,0,.45)}
- .tip .d{font-weight:800;color:#fff;margin-bottom:5px;font-size:12.5px}
+ .tip .d{font-weight:800;color:#fff;margin-bottom:5px;font-size:13px}
  .tip table{border-collapse:collapse;width:100%} .tip td{padding:1.5px 0;color:#9AA0B4;white-space:nowrap}
  .tip td.v{text-align:right;color:#E6E8EE;font-variant-numeric:tabular-nums;padding-left:14px;font-weight:600}
  .tip .hr{border-top:1px solid #2A2E39;margin:5px 0} .tip .sig{margin-top:5px;font-weight:800;white-space:normal}
@@ -147,10 +147,16 @@ const MOBILE = window.innerWidth < 640;
 // ---------- 저장 (이 기기 브라우저) ----------
 const LS = {get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
             set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
-const PREF = Object.assign({ov: {ma5: true, plan: true, sig: true, ev: true, trend: true, sr: true}, panels: D.score ? ['score'] : []}, LS.get('ls_chart_prefs', {}));
+// 휴대폰: 화면이 좁아 글자가 겹치므로 기본은 가격 · 이동평균 · 매수/손절선 · 신호 화살표만 (이벤트 · 추세선 · 매물대는 버튼으로 켬)
+//   휴대폰 설정은 따로 저장 (ls_chart_prefs_m) → 휴대폰에서 끈 것이 PC 차트까지 꺼지지 않게. 처음엔 PC 설정을 가져와 셋만 끔.
+const PKEY = MOBILE ? 'ls_chart_prefs_m' : 'ls_chart_prefs';
+let _saved = LS.get(PKEY, null);
+if (!_saved && MOBILE) { const d = LS.get('ls_chart_prefs', null);
+  if (d) { _saved = JSON.parse(JSON.stringify(d)); _saved.ov = Object.assign({}, _saved.ov || {}, {ev: false, trend: false, sr: false}); } }
+const PREF = Object.assign({ov: {ma5: true, plan: true, sig: true, ev: !MOBILE, trend: !MOBILE, sr: !MOBILE}, panels: D.score ? ['score'] : []}, _saved || {});
 if (PREF.ov.buy === undefined) PREF.ov.buy = PREF.ov.plan !== false;     // 예전 '매매선' 설정을 매수·매도에 이어받기
 if (PREF.ov.sell === undefined) PREF.ov.sell = PREF.ov.plan !== false;
-const savePref = () => LS.set('ls_chart_prefs', PREF);
+const savePref = () => LS.set(PKEY, PREF);
 
 // ---------- 지표 계산 ----------
 const C = D.c, H = D.h, L = D.l, O = D.o, V = D.v;
@@ -543,10 +549,12 @@ function setSR(on) { overlay.zones = on ? volZones() : null; overlay.update(); }
 // 마커 (신호 + 이벤트)
 function setMarkers() {
   const m = [];
+  // 휴대폰: 글자가 겹치지 않게 신호 글자는 최근 2개씩만, 이벤트는 점만 (색 뜻은 차트 아래 '표시 설명')
+  const lastB = D.mk.filter(x => x.k === 'B').slice(-2).map(x => x.i), lastT = D.mk.filter(x => x.k !== 'B').slice(-2).map(x => x.i);
   if (PREF.ov.sig) D.mk.forEach(x => m.push({time: D.t[x.i], position: x.k === 'B' ? 'belowBar' : 'aboveBar', color: x.k === 'B' ? '#00E676' : '#FF1744',
-    shape: x.k === 'B' ? 'arrowUp' : 'arrowDown', text: x.text}));
+    shape: x.k === 'B' ? 'arrowUp' : 'arrowDown', text: !MOBILE || (x.k === 'B' ? lastB : lastT).includes(x.i) ? x.text : ''}));
   if (PREF.ov.ev) D.ev.forEach(x => m.push({time: D.t[x.i], position: 'aboveBar', color: x.k === 'E' ? '#FFD54F' : x.k === 'D' ? '#26A69A' : '#CE93D8',
-    shape: 'circle', text: ({E: '실적', D: '배당락', S: '분할'})[x.k] || x.k}));
+    shape: 'circle', text: MOBILE ? '' : (({E: '실적', D: '배당락', S: '분할'})[x.k] || x.k)}));
   m.sort((a, b) => a.time - b.time);
   candle.setMarkers(m);
 }

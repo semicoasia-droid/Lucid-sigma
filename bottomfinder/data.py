@@ -82,7 +82,10 @@ def _get(url: str, timeout: int = 15, headers: dict | None = None, **kw) -> requ
         r = _SESSION.get(url, headers=HTTP_HEADERS if headers is None else headers, timeout=timeout, **kw)
         r.raise_for_status()
         return r
-    except Exception:
+    except Exception as e:  # noqa: BLE001
+        from . import errlog as EL
+        from urllib.parse import urlsplit
+        EL.note(f"인터넷 · {urlsplit(url).netloc}", e)
         return None
 
 
@@ -131,8 +134,12 @@ def history(ticker: str, period: str = "5y", interval: str = "1d") -> pd.DataFra
             if attempt == 0 and ("malformed" in str(e) or "database" in str(e).lower()):
                 _reset_yf_cache()
                 continue
+            from . import errlog as EL
+            EL.note("시세(야후)", e)
             return pd.DataFrame()
     if df is None or df.empty:
+        from . import errlog as EL
+        EL.note("시세(야후) · 빈 데이터", f"{period}/{interval} 데이터가 비어 있음 (상장폐지·잘못된 티커이거나 야후 연결 문제)", level="info")
         return pd.DataFrame()
     df = df.rename(columns=str.lower)[["open", "high", "low", "close", "volume"]].dropna(subset=["close"])
     df.index = pd.to_datetime(df.index).tz_localize(None)

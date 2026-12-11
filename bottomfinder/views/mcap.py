@@ -46,7 +46,8 @@ from .. import watchlist as W
 # ---------------------------------------------------------------------------
 
 BG, BG2, BORDER, TEXT, MUTED = "#131722", "#0E1117", "#23283A", "#D1D4DC", "#8B90A0"
-UP, DOWN = "#EF5350", "#5B9CFF"
+from .. import theme as _TH
+UP, DOWN = _TH.UP, _TH.DOWN          # 한국식: 오름·수익 빨강, 내림·손실 파랑 (theme.py 한곳에서 관리)
 TM_UP, TM_DN, TM_MID = "#E53935", "#1E63D6", "#2B2F3A"
 
 MARKETS = {"한국": "kr", "미국": "us", "일본": "jp", "중국": "cn", "홍콩": "hk", "코인": "crypto"}
@@ -759,7 +760,7 @@ _CSS = f"""<style>
 .mc-grid {{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:4px 0 12px;}}
 .mc-card {{background:linear-gradient(160deg,#171B26 0%,{BG} 100%); border:1px solid {BORDER}; border-radius:14px; padding:12px 14px; min-width:0;}}
 .mc-card .h {{font-size:12px; color:{MUTED}; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}}
-.mc-card .v {{font-size:24px; font-weight:800; color:#fff; line-height:1.25; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}}
+.mc-card .v {{font-size:22px; font-weight:800; color:#fff; line-height:1.25; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}}
 .mc-card .s {{font-size:12px; color:{MUTED}; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}}
 .mc-adbar {{height:6px; border-radius:3px; overflow:hidden; display:flex; margin-top:6px; background:#1E2230;}}
 .mc-sec {{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px;}}
@@ -770,7 +771,7 @@ _CSS = f"""<style>
 .mc-sc .r {{font-size:12px; color:{MUTED}; line-height:1.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}}
 .mc-sc b {{color:{TEXT}; font-weight:700;}}
 .mc-live {{font-size:12px; color:{MUTED}; text-align:right;}}
-@media (max-width: 900px) {{ .mc-grid, .mc-sec {{grid-template-columns:repeat(2,minmax(0,1fr));}} .mc-card .v {{font-size:19px;}} }}
+@media (max-width: 900px) {{ .mc-grid, .mc-sec {{grid-template-columns:repeat(2,minmax(0,1fr));}} .mc-card .v {{font-size:20px;}} }}
 </style>"""
 
 

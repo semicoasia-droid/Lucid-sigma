@@ -15,12 +15,16 @@ def render(pages: list[str], labels: dict):
     s = US.get("settings", {}) or {}
     start = st.selectbox("시작 화면", pages, index=pages.index(s.get("start_page", pages[0])) if s.get("start_page") in pages else 0,
                          format_func=lambda k: labels.get(k, k).strip())
+    _ev = [5, 20, 30, 60]
+    dt_every = st.selectbox("단타 추천 화면 새로 고침 간격", _ev, index=_ev.index(s.get("dt_every", 5)) if s.get("dt_every", 5) in _ev else 0,
+                            format_func=lambda x: f"{x}초마다" + (" (가장 빠름 · 기본)" if x == 5 else " (데이터 아낌)" if x == 60 else ""),
+                            help="휴대폰 데이터나 배터리를 아끼고 싶으면 길게 하세요. 단타 화면의 '일시정지'로 잠깐 멈출 수도 있어요.")
     st.caption("시세는 2초마다, 점수는 10초마다 저절로 새로 고쳐집니다.")
     if st.session_state.pop("_settings_saved", False):
         st.success("✅ 설정을 저장했습니다.")
     if st.button(":material/save: 설정 저장", type="primary"):
         s.pop("color_rule", None)
-        s.update(start_page=start)
+        s.update(start_page=start, dt_every=int(dt_every))
         s.pop("live_px_sec", None); s.pop("live_calc_min", None)
         ok = US.put("settings", s)
         st.session_state["_settings_saved"] = ok
@@ -48,7 +52,7 @@ def render(pages: list[str], labels: dict):
 | **PC (크롬·엣지)** | 위 주소 → 주소창 오른쪽 **설치 아이콘(⊕)** |
 
 가족에게는 위 주소를 보내 주면 같은 방법으로 설치할 수 있어요.""")
-    st.markdown("### ⌨️ 단축키 (PC)")
+    st.markdown("### :material/keyboard: 단축키 (PC)")
     st.markdown("`/` 검색창으로 이동 · `W` 지금 종목 관심종목 등록/해제 · `1`~`9` 메뉴 이동 · `?` 단축키 도움말")
 
 
@@ -89,7 +93,7 @@ def _link_section():
     lc = st.session_state.get("_link_code")
     if lc and lc[1] > time.time():
         left = int((lc[1] - time.time()) // 60)
-        st.markdown(f"이 기기의 연결 코드: <span style='font-size:28px;font-weight:800;letter-spacing:.18em;color:#FFD54F'>{lc[0]}</span>",
+        st.markdown(f"이 기기의 연결 코드: <span style='font-size:26px;font-weight:800;letter-spacing:.18em;color:#FFD54F'>{lc[0]}</span>",
                     unsafe_allow_html=True)
         st.caption(f"약 {left}분 동안 한 번만 쓸 수 있습니다. 다른 휴대폰·PC 의 ⚙️ 설정 → ② 에 입력하면 그 기기도 이 기기와 같은 데이터를 씁니다. "
                    "코드는 남에게 알려 주지 마세요.")
@@ -100,7 +104,9 @@ def _link_section():
         c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
         entered = c1.text_input("다른 기기의 연결 코드 6자리", max_chars=8, placeholder="예: K7P2QM")
         go = c2.form_submit_button("🔗 연결", width="stretch")
-    if go:
+    if go and US.link_locked():
+        st.error(f"코드를 여러 번 틀려서 잠시 잠갔어요. {US.link_locked() // 60 + 1}분 뒤에 다시 해 주세요. (남의 코드를 맞히는 걸 막기 위한 장치예요)")
+    elif go:
         uid = US.resolve_code(entered)
         if not uid:
             st.error("코드를 찾지 못했습니다. 코드가 맞는지, 30분이 지나지 않았는지 확인하고 다른 기기에서 새로 만들어 주세요.")
@@ -185,6 +191,36 @@ def _health_section(s: dict):
                 "@media(max-width:640px){.hl-r{grid-template-columns:1fr;gap:1px}.hl-r .c{text-align:left}}</style>"
                 f"<div class='hm-card' style='background:#121722;border:1px solid #1E2433;border-radius:12px;padding:6px 12px'>{rows}</div>",
                 unsafe_allow_html=True)
+    _errlog_section()
+
+
+def _errlog_section():
+    """🧾 앱 안에서 난 문제 기록 (서버 공용 · 최근 300건 · 개인 정보·열쇠는 남기지 않음)."""
+    from .. import errlog as EL
+    import html as _h
+    import time as _t
+    items = EL.recent(60)
+    with st.expander(f":material/receipt_long: 최근 문제 기록 — 앱 안에서 난 오류 {len(items)}건", expanded=False):
+        if not items:
+            st.caption("서버가 켜진 뒤 기록된 문제가 없어요. 👍")
+            return
+        st.caption("자료를 못 받았거나 화면에서 오류가 난 기록이에요 (서버가 다시 켜지면 비워져요). 같은 문제가 계속 쌓이면 고칠 곳이 있다는 뜻이에요.")
+        tops = EL.top(5)
+        if tops:
+            st.markdown("**자주 난 곳** · " + " · ".join(f"{_h.escape(w)} {n}회" for w, n in tops))
+        now = _t.time()
+        rows = "".join(
+            f"<div class='el-r'><span class='a'>{'🔴' if e['level'] == 'error' else '🟡' if e['level'] == 'warn' else '⚪'} "
+            f"{_h.escape(e['where'])}{' ×' + str(e['n']) if e['n'] > 1 else ''}</span>"
+            f"<span class='t'>{int((now - e['t']) // 60)}분 전</span>"
+            f"<span class='m'>{_h.escape((e['kind'] + ': ' if e['kind'] else '') + e['msg'])}</span></div>" for e in items)
+        st.markdown("<style>.el-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:7px 2px;border-bottom:1px dashed #1E2433;font-size:13px}"
+                    ".el-r .t{color:#7C8296;font-size:12px}.el-r .m{grid-column:1/-1;color:#8C92A6;font-size:12px;word-break:break-all}</style>"
+                    f"<div style='background:#121722;border:1px solid #1E2433;border-radius:12px;padding:6px 12px'>{rows}</div>",
+                    unsafe_allow_html=True)
+        if st.button(":material/delete_sweep: 기록 비우기", key="el_clear"):
+            EL.clear()
+            st.rerun()
 
 
 def _alerts_section():

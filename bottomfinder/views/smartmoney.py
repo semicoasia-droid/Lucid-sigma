@@ -36,21 +36,21 @@ _CSS = f"""
 .sm-card {{background:{BG}; border:1px solid {BORDER}; border-radius:12px; padding:12px 14px; min-width:0;}}
 .sm-card .l {{font-size:12px; color:{MUTED}; font-weight:700; display:flex; justify-content:space-between; gap:6px;}}
 .sm-card .v {{font-size:26px; font-weight:800; line-height:1.15; margin:4px 0 2px 0; font-variant-numeric:tabular-nums; white-space:nowrap;}}
-.sm-card .sub {{font-size:11.5px; color:{MUTED}; line-height:1.5;}}
+.sm-card .sub {{font-size:12px; color:{MUTED}; line-height:1.5;}}
 .sm-card .row {{display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 0;
                border-bottom:1px dashed #1E2433; font-size:13px;}}
 .sm-card .row:last-child {{border-bottom:none;}}
 .sm-card .row .n {{color:{TEXT}; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;}}
 .sm-card .row .a {{font-weight:800; white-space:nowrap; font-variant-numeric:tabular-nums;}}
 .sm-card .row > span:last-child {{white-space:nowrap; flex-shrink:0;}}
-.sm-card .row .m {{color:{MUTED}; font-size:11.5px; white-space:nowrap; display:inline-block; min-width:52px; text-align:right; font-variant-numeric:tabular-nums;}}
+.sm-card .row .m {{color:{MUTED}; font-size:12px; white-space:nowrap; display:inline-block; min-width:52px; text-align:right; font-variant-numeric:tabular-nums;}}
 .sm-card h5 {{margin:0 0 4px 0; font-size:13px; color:{TEXT}; font-weight:800;}}
-.sm-badge {{display:inline-block; font-size:10.5px; font-weight:800; padding:2px 7px; border-radius:6px; white-space:nowrap;
+.sm-badge {{display:inline-block; font-size:11px; font-weight:800; padding:2px 7px; border-radius:6px; white-space:nowrap;
            background:#1A1F2C; color:{MUTED}; border:1px solid {BORDER};}}
 .sm-badge.live {{color:#00E676; border-color:#1d4d33; background:#0f2119;}}
 .sm-badge.close {{color:#90CAF9; border-color:#24405e; background:#111b28;}}
 .sm-badge.delay {{color:#FFB74D; border-color:#5a4220; background:#211a10;}}
-.sm-src {{font-size:11.5px; color:{MUTED}; margin:2px 0 8px 0; line-height:1.6;}}
+.sm-src {{font-size:12px; color:{MUTED}; margin:2px 0 8px 0; line-height:1.6;}}
 .sm-src b {{color:{TEXT};}}
 .sm-note {{font-size:12px; color:{MUTED}; padding:10px 12px; border:1px dashed {BORDER}; border-radius:10px; background:{BG2};}}
 .sm-ins {{font-size:12px; color:{MUTED}; line-height:1.5; margin-top:4px;}}
@@ -58,8 +58,8 @@ _CSS = f"""
 @media (max-width:640px) {{
   .sm-grid, .sm-grid.g3, .sm-grid.g2 {{grid-template-columns:1fr;}}
   .sm-grid.kpi {{grid-template-columns:repeat(2, minmax(0,1fr));}}
-  .sm-card .v {{font-size:21px;}}
-  .sm-head h2 {{font-size:21px;}}
+  .sm-card .v {{font-size:22px;}}
+  .sm-head h2 {{font-size:22px;}}
 }}
 </style>
 """
@@ -752,7 +752,7 @@ def render():
     now = M.now_kst()
     ses = M.kr_session()
     h1, h2 = st.columns([5, 1])
-    h1.markdown(f"<div class='sm-head'><h2>🧠 스마트머니</h2><span class='s'>누가 · 무엇을 · 얼마나 사고 있나 — "
+    h1.markdown(f"<div class='sm-head'><h2>{__import__('bottomfinder.theme', fromlist=['icon']).icon('psychology', '#CE93D8')} 스마트머니</h2><span class='s'>누가 · 무엇을 · 얼마나 사고 있나 — "
                 f"{now:%m/%d %H:%M} KST · 한국 시장 {ses}</span></div>", unsafe_allow_html=True)
     if h2.button(":material/refresh: 새로고침", key="sm_refresh", width="stretch"):
         _refresh()

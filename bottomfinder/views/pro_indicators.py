@@ -34,21 +34,21 @@ _CSS = f"""
 .pi-grid.g3 {{grid-template-columns:repeat(3, minmax(0,1fr));}}
 .pi-card {{background:{BG}; border:1px solid {BORDER}; border-radius:12px; padding:12px 14px; min-width:0;}}
 .pi-card .l {{font-size:12px; color:{MUTED}; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}}
-.pi-card .v {{font-size:25px; font-weight:800; line-height:1.15; margin:4px 0 2px 0; font-variant-numeric:tabular-nums;
+.pi-card .v {{font-size:26px; font-weight:800; line-height:1.15; margin:4px 0 2px 0; font-variant-numeric:tabular-nums;
              white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}}
-.pi-card .sub {{font-size:11.5px; color:{MUTED}; line-height:1.5;}}
-.pi-card .tag {{display:inline-block; font-size:10.5px; font-weight:800; padding:1px 6px; border-radius:6px; margin-right:4px;
+.pi-card .sub {{font-size:12px; color:{MUTED}; line-height:1.5;}}
+.pi-card .tag {{display:inline-block; font-size:11px; font-weight:800; padding:1px 6px; border-radius:6px; margin-right:4px;
                background:#1A1F2C; border:1px solid {BORDER};}}
-.pi-int {{font-size:13.5px; color:{TEXT}; background:{BG2}; border-left:3px solid #2962FF; border-radius:6px;
+.pi-int {{font-size:14px; color:{TEXT}; background:{BG2}; border-left:3px solid #2962FF; border-radius:6px;
           padding:8px 12px; margin:2px 0 8px 0; line-height:1.55;}}
-.pi-src {{font-size:11.5px; color:{MUTED}; margin:2px 0 10px 0; line-height:1.6;}}
+.pi-src {{font-size:12px; color:{MUTED}; margin:2px 0 10px 0; line-height:1.6;}}
 .pi-src b {{color:{TEXT};}}
-.pi-badge {{display:inline-block; font-size:10.5px; font-weight:800; padding:2px 7px; border-radius:6px; white-space:nowrap;
+.pi-badge {{display:inline-block; font-size:11px; font-weight:800; padding:2px 7px; border-radius:6px; white-space:nowrap;
            background:#1A1F2C; color:{MUTED}; border:1px solid {BORDER};}}
 .pi-badge.live {{color:#00E676; border-color:#1d4d33; background:#0f2119;}}
 .pi-badge.close {{color:#90CAF9; border-color:#24405e; background:#111b28;}}
 .pi-badge.delay {{color:#FFB74D; border-color:#5a4220; background:#211a10;}}
-.pi-note {{font-size:12.5px; color:{MUTED}; padding:12px 14px; border:1px dashed {BORDER}; border-radius:10px; background:{BG2};
+.pi-note {{font-size:13px; color:{MUTED}; padding:12px 14px; border:1px dashed {BORDER}; border-radius:10px; background:{BG2};
           margin:4px 0 10px 0;}}
 .pi-note b {{color:{TEXT};}}
 .pi-sec {{font-size:13px; font-weight:800; color:{MUTED}; letter-spacing:.06em; margin:14px 0 6px 0;}}
@@ -60,7 +60,7 @@ _CSS = f"""
   .pi-grid, .pi-grid.g4, .pi-grid.g3 {{grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px;}}
   .pi-card {{padding:10px 11px;}}
   .pi-card .v {{font-size:20px;}}
-  .pi-head h2 {{font-size:21px;}}
+  .pi-head h2 {{font-size:22px;}}
   .pi-fs {{grid-template-columns:1fr;}}
 }}
 </style>
@@ -408,15 +408,18 @@ def sentiment_tab(data: dict):
         try:
             _aaii_block(data.get("aaii"))
         except Exception as e:  # noqa: BLE001
+            __import__("bottomfinder.errlog", fromlist=["note"]).note("AAII 구역 오류", e)
             st.warning(f"AAII 구역 오류: {e}")
         try:
             _move_block(data.get("move"))
         except Exception as e:  # noqa: BLE001
+            __import__("bottomfinder.errlog", fromlist=["note"]).note("MOVE 구역 오류", e)
             st.warning(f"MOVE 구역 오류: {e}")
     with c2:
         try:
             _cg_block(data.get("cg"))
         except Exception as e:  # noqa: BLE001
+            __import__("bottomfinder.errlog", fromlist=["note"]).note("구리/금 구역 오류", e)
             st.warning(f"구리/금 구역 오류: {e}")
 
 
@@ -467,6 +470,7 @@ def crypto_tab(data: dict):
         try:
             _liq_block(data.get(f"liq_{coin.lower()}"), coin)
         except Exception as e:  # noqa: BLE001
+            __import__("bottomfinder.errlog", fromlist=["note"]).note("{coin} 청산 구역 오류", e)
             st.warning(f"{coin} 청산 구역 오류: {e}")
 
 
@@ -526,7 +530,7 @@ def render():
     st.markdown(_CSS, unsafe_allow_html=True)
     now = datetime.now(KST)
     h1, h2 = st.columns([5, 1])
-    h1.markdown(f"<div class='pi-head'><h2>📊 전문가 지표</h2><span class='s'>금리 확률 · 증시 자금 · 심리 · 청산 · 상대강도 — "
+    h1.markdown(f"<div class='pi-head'><h2>{__import__('bottomfinder.theme', fromlist=['icon']).icon('query_stats', '#64B5F6')} 전문가 지표</h2><span class='s'>금리 확률 · 증시 자금 · 심리 · 청산 · 상대강도 — "
                 f"{now:%m/%d %H:%M} KST</span></div>", unsafe_allow_html=True)
     if h2.button(":material/refresh: 새로고침", key="pi_refresh", width="stretch"):
         P.clear_caches()
@@ -539,6 +543,7 @@ def render():
     try:
         _kpis(data)
     except Exception as e:  # noqa: BLE001
+        __import__("bottomfinder.errlog", fromlist=["note"]).note("요약 카드 오류", e)
         st.warning(f"요약 카드 오류: {e}")
 
     tabs = st.tabs([":material/account_balance: 금리 확률", "한국 증시 자금", ":material/explore: 심리·경기", ":material/currency_bitcoin: 코인 청산", ":material/trending_up: 상대강도 상위"])

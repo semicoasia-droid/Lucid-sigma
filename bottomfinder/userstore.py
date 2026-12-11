@@ -209,10 +209,40 @@ def new_link_code() -> tuple[str, float] | None:
         return None
 
 
+# 연결 코드 맞히기 방지: 한 기기에서 15분 안에 5번 틀리면 15분 잠금, 서버 전체로 10분 안에 30번 틀리면 10분 잠금
+_FAILS: dict = {}            # 기기 → [틀린 시각, ...]
+_FAILS_ALL: list = []
+LOCK_DEV, LOCK_DEV_WIN, LOCK_ALL, LOCK_ALL_WIN = 5, 15 * 60, 30, 10 * 60
+
+
+def link_locked() -> int:
+    """연결 코드 입력이 잠겨 있으면 남은 초, 아니면 0."""
+    now = time.time()
+    u = W.current_user()
+    mine = [t for t in _FAILS.get(u, []) if now - t < LOCK_DEV_WIN]
+    _FAILS[u] = mine
+    _FAILS_ALL[:] = [t for t in _FAILS_ALL if now - t < LOCK_ALL_WIN]
+    left = 0
+    if len(mine) >= LOCK_DEV:
+        left = max(left, int(mine[-LOCK_DEV] + LOCK_DEV_WIN - now))
+    if len(_FAILS_ALL) >= LOCK_ALL:
+        left = max(left, int(_FAILS_ALL[-LOCK_ALL] + LOCK_ALL_WIN - now))
+    return max(0, left)
+
+
+def _fail():
+    now = time.time()
+    _FAILS.setdefault(W.current_user(), []).append(now)
+    _FAILS_ALL.append(now)
+
+
 def resolve_code(code: str) -> str | None:
     """연결 코드 → 그 기기의 ID (dev:... 에서 dev: 를 뗀 값). 쓰고 나면 코드는 사라진다. 없거나 만료면 None."""
+    if link_locked():
+        return None
     code = "".join(ch for ch in (code or "").upper() if ch.isalnum())
     if len(code) != 6:
+        _fail()
         return None
     try:
         with _lock:
@@ -223,5 +253,7 @@ def resolve_code(code: str) -> str | None:
         return None
     u = (v or {}).get("u")
     if not u or not u.startswith("dev:") or u == W.current_user():
+        if not v:
+            _fail()
         return None
     return u[4:]
