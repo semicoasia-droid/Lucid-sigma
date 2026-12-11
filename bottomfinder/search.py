@@ -89,11 +89,76 @@ def coin_base(q: str) -> str | None:
     return s if s in COINS else None
 
 
+# 트레이딩뷰식 표기 → 야후 티커 (BTCUSD · NASDAQ:AAPL · KRX:005930 · EURUSD · XAUUSD · SPX · ES1! …)
+TV_ALIAS = {"SPX": "^GSPC", "SPX500": "^GSPC", "SP500": "^GSPC", "US500": "^GSPC", "NDX": "^NDX", "NAS100": "^NDX", "US100": "^NDX", "IXIC": "^IXIC",
+            "DJI": "^DJI", "US30": "^DJI", "RUT": "^RUT", "US2000": "^RUT", "VIX": "^VIX", "DXY": "DX-Y.NYB", "US10Y": "^TNX", "US30Y": "^TYX",
+            "US05Y": "^FVX", "US02Y": "2YY=F", "US03M": "^IRX", "USOIL": "CL=F", "WTI": "CL=F", "UKOIL": "BZ=F", "BRENT": "BZ=F", "XAUUSD": "GC=F",
+            "GOLD": "GC=F", "XAGUSD": "SI=F", "SILVER": "SI=F", "COPPER": "HG=F", "NATGAS": "NG=F", "NI225": "^N225", "NIKKEI": "^N225",
+            "JP225": "^N225", "KOSPI": "^KS11", "KOSDAQ": "^KQ11", "KOSPI200": "^KS200", "HSI": "^HSI", "HK50": "^HSI", "SHCOMP": "000001.SS",
+            "000001": "000001.SS", "DAX": "^GDAXI", "DE40": "^GDAXI", "UK100": "^FTSE", "FTSE": "^FTSE", "CAC40": "^FCHI", "FR40": "^FCHI",
+            "USDKRW": "KRW=X", "TOTAL": "BTC-USD"}
+_TV_FUT = {"ES": "ES=F", "NQ": "NQ=F", "YM": "YM=F", "RTY": "RTY=F", "GC": "GC=F", "SI": "SI=F", "CL": "CL=F", "NG": "NG=F", "HG": "HG=F",
+           "ZB": "ZB=F", "ZN": "ZN=F", "BTC": "BTC=F", "ETH": "ETH=F", "6E": "6E=F", "6J": "6J=F"}
+_TV_EX = {"KRX": ".KS", "KOSDAQ": ".KQ", "TSE": ".T", "HKEX": ".HK", "SSE": ".SS", "SZSE": ".SZ", "TSX": ".TO", "LSE": ".L", "XETR": ".DE",
+          "ASX": ".AX", "NSE": ".NS", "TWSE": ".TW", "EURONEXT": ".PA", "SIX": ".SW"}
+_FX = {"USD", "EUR", "JPY", "GBP", "AUD", "CAD", "CHF", "NZD", "CNY", "CNH", "HKD", "KRW", "SGD", "SEK", "NOK", "MXN", "TRY", "INR", "ZAR"}
+_COIN_Q = ("USDT", "USDC", "BUSD", "FDUSD", "USD", "KRW", "PERP", "BTC")
+
+
+def tv_symbol(q: str) -> str | None:
+    """트레이딩뷰에서 쓰는 표기를 이 앱(야후) 티커로. 바꿀 게 없으면 None."""
+    raw = q.strip().upper().replace(" ", "")
+    if not raw or re.search(r"[가-힣]", raw):
+        return None
+    ex, sym = (raw.split(":", 1) if ":" in raw else ("", raw))
+    sym = sym.replace(".P", "") if sym.endswith(".P") else sym
+    if sym in TV_ALIAS:
+        return TV_ALIAS[sym]
+    m = re.fullmatch(r"([A-Z0-9]{1,4})[12]!", sym)          # ES1! · GC1! (연속 선물)
+    if m and m.group(1) in _TV_FUT:
+        return _TV_FUT[m.group(1)]
+    if ex in _TV_EX:
+        code = sym
+        if ex == "KRX" and re.fullmatch(r"\d{6}", code):
+            from . import korea as K
+            return K.resolve(code)
+        if ex == "HKEX" and code.isdigit():
+            code = code.zfill(4)
+        return code + _TV_EX[ex]
+    if len(sym) == 6 and sym[:3] in _FX and sym[3:] in _FX:   # EURUSD → EURUSD=X · USDKRW → KRW=X
+        return f"{sym[3:]}=X" if sym[:3] == "USD" else f"{sym}=X"
+    b = coin_base(raw)
+    if b:
+        return f"{b}-USD"
+    if ex in ("BINANCE", "UPBIT", "BYBIT", "COINBASE", "BITHUMB", "OKX", "KRAKEN", "BITGET", "CRYPTO") or re.search(r"[-/]?(USDT|USDC|PERP)$", sym):
+        s2 = re.sub(r"[-/_]", "", sym)
+        if s2.startswith("KRW") and len(s2) > 3:
+            s2 = s2[3:]
+        for suf in _COIN_Q:
+            if s2.endswith(suf) and len(s2) > len(suf):
+                return f"{s2[:-len(suf)]}-USD"
+    if ex in ("NASDAQ", "NYSE", "AMEX", "NYSEARCA", "BATS", "CBOE", "OTC", "ARCA"):
+        return sym.replace(".", "-")
+    if ex and sym:
+        return sym
+    return None
+
+
 @D.ttl_cache(600)
 def search(q: str, limit: int = 15) -> list[dict]:
     q = q.strip()
     if not q:
         return []
+    tv = tv_symbol(q)
+    if tv and tv.upper() != q.upper():   # 트레이딩뷰 표기 → 바꾼 티커로 검색, 그 티커를 맨 위에
+        res = search(tv, limit)
+        if not any(x["symbol"].upper() == tv.upper() for x in res):
+            m = D.market_of(tv)
+            res = [{"symbol": tv, "name": f"{q.upper()} (트레이딩뷰 표기)", "type": "코인" if m == "crypto" else "티커", "exchange": "-",
+                    "flag": {"kr": "🇰🇷", "crypto": "₿"}.get(m, "🌐")}] + res
+        else:
+            res = sorted(res, key=lambda x: x["symbol"].upper() != tv.upper())
+        return res[:limit]
     base = coin_base(q)
     if base:  # 거래소식 코인 표기는 코인 결과를 맨 위에
         res = _coins(base) + [x for x in _yahoo(base) if x["type"] == "코인"]

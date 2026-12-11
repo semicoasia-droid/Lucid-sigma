@@ -165,6 +165,7 @@ def render(series: list[dict], *, title: str = "", height: int = 300, key: str, 
 _HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script src="__LIB__"></script>
 <style>
+#tv-attr-logo, a[href*="tradingview.com"] {display: none !important;}
  html,body{margin:0;padding:0;background:transparent;font-family:'Pretendard Variable',Pretendard,-apple-system,'Segoe UI',sans-serif;color:#D1D4DC;overflow:hidden}
  .wrap{border:1px solid #23283A;border-radius:12px;overflow:hidden;background:#131722;height:__H__px;display:flex;flex-direction:column;box-sizing:border-box}
  .ttl{display:__TTLDISP__;font-size:13px;font-weight:800;color:#E6E8EE;padding:7px 10px 0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}

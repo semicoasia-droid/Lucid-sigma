@@ -202,13 +202,21 @@ const toast2 = document.getElementById('toast2'); let t2t = null;
 const say2 = m => { toast2.textContent = m; toast2.style.display = 'block'; clearTimeout(t2t); t2t = setTimeout(() => toast2.style.display = 'none', 1800); };
 PREF.ind = Array.isArray(PREF.ind) ? PREF.ind : [];
 // 같은 지표가 두 개 생기지 않게: 분석 차트의 버튼 지표를 ƒx 지표 목록으로 합친다 (버튼과 ƒx 가 같은 것을 켜고 끔)
-const BMAP = {ov: {ema20: ['ema', {n: 20}], ema50: ['ema', {n: 50}], ema200: ['ema', {n: 200}], bb: ['bb', {}], vwap: ['vwap', {}]},
+const BMAP = {ov: {ma5: ['ma5', {}], bb: ['bb', {}], vwap: ['vwap', {}]},
               pane: {rsi: ['rsi', {}], macd: ['macd', {}], stoch: ['stoch', {}], atr: ['atr2', {}], vol: ['vol2', {}]}};
 const bKey = (kind, k) => 'b_' + k;
 if (!PREF.mig1) {
   Object.entries(BMAP.ov).forEach(([k, [id, p]]) => { if (PREF.ov[k]) PREF.ind.push({u: bKey('ov', k), id, p}); PREF.ov[k] = false; });
   Object.entries(BMAP.pane).forEach(([k, [id, p]]) => { if ((PREF.panels || []).includes(k)) PREF.ind.push({u: bKey('pane', k), id, p}); });
   PREF.panels = (PREF.panels || []).filter(k => !BMAP.pane[k]); PREF.mig1 = 1; savePref();
+}
+if (!PREF.mig2) {   // EMA 20·50·200 따로 켜던 것 → '이동평균선 5개' 하나로
+  const old = PREF.ind.filter(x => x.id === 'ema' && [20, 50, 200].includes((x.p || {}).n) && !x.c && !x.w);
+  const had = old.length > 0 || ['ema20', 'ema50', 'ema200'].some(k => PREF.ov[k]);
+  PREF.ind = PREF.ind.filter(x => !old.includes(x));
+  ['ema20', 'ema50', 'ema200'].forEach(k => delete PREF.ov[k]);
+  if (had && !PREF.ind.some(x => x.id === 'ma5')) PREF.ind.unshift({u: 'b_ma5', id: 'ma5', p: {}});
+  PREF.ov.ma5 = false; PREF.mig2 = 1; savePref();
 }
 PREF.fav = Array.isArray(PREF.fav) ? PREF.fav : ['rsi', 'macd', 'bb', 'ema'];
 PREF.sets = Array.isArray(PREF.sets) ? PREF.sets : [];
@@ -711,6 +719,10 @@ const IND = {
         calc: p => [{v: ema(C, p.n)}], lab: p => `EMA ${p.n}`},
   wma: {nm: '가중 이동평균 (WMA)', al: 'wma weighted 이평', cat: 'trend', ov: 1, ps: [['n', '기간', 20]], cs: ['#F06292'], desc: '최근일수록 비중을 크게 한 평균',
         calc: p => [{v: wma(C, p.n)}], lab: p => `WMA ${p.n}`},
+  ma5: {nm: '이동평균선 5개 (EMA)', al: 'ma ema 이평 이동평균 이동평균선 5 20 60 120 200 정배열', cat: 'trend', ov: 1, w: 1,
+        ps: [['a', '1번 기간', 5], ['b', '2번 기간', 20], ['c', '3번 기간', 60], ['d', '4번 기간', 120], ['e', '5번 기간', 200]],
+        cs: ['#FFD54F', '#FF5252', '#66BB6A', '#42A5F5', '#AB47BC'], desc: 'EMA 5·20·60·120·200 다섯 줄을 한 번에 — 색이 모두 달라요',
+        calc: p => [{v: ema(C, p.a)}, {v: ema(C, p.b)}, {v: ema(C, p.c)}, {v: ema(C, p.d)}, {v: ema(C, p.e)}], lab: p => `EMA ${p.a}·${p.b}·${p.c}·${p.d}·${p.e}`},
   ma3: {nm: '이동평균 3개 묶음', al: 'ma ribbon 이평 정배열 역배열 5 20 60', cat: 'trend', ov: 1, ps: [['a', '짧은 기간', 5], ['b', '중간 기간', 20], ['c', '긴 기간', 60]], cs: ['#FFD54F', '#26C6DA', '#AB47BC'],
         desc: '짧은·중간·긴 이평 한 번에 — 정배열/역배열 보기', calc: p => [{v: sma(C, p.a)}, {v: sma(C, p.b)}, {v: sma(C, p.c)}], lab: p => `이평 ${p.a}·${p.b}·${p.c}`},
   bb: {nm: '볼린저 밴드', al: 'bollinger bands bb 밴드', cat: 'band', ov: 1, ps: [['n', '기간', 20], ['k', '표준편차 배수', 2]], cs: ['#5B9CFF', '#9AA0B4', '#5B9CFF'], desc: '평균 ± 변동폭 — 밴드 밖은 과열·과매도',
@@ -963,7 +975,10 @@ const PICKS = [
 ];
 const POPULAR = ['rsi', 'macd', 'bb', 'ema', 'sma', 'vol2', 'stoch', 'ma3', 'st', 'adx', 'hma', 'vwma', 'pivot', 'ao', 'tsi', 'vortex'];
 const pOf = inst => { const o = {}; (IND[inst.id].ps || []).forEach(([k, , dv]) => o[k] = inst.p && inst.p[k] != null && isFinite(inst.p[k]) ? +inst.p[k] : dv); return o; };
-const colOf = (inst, j) => (inst.c && inst.c[j]) || IND[inst.id].cs[j] || IND[inst.id].cs[0] || '#9AA0B4';
+const MAPAL = ['#FFD54F', '#FF5252', '#66BB6A', '#42A5F5', '#AB47BC', '#FF9800', '#26C6DA', '#F06292'];
+const colOf = (inst, j) => (inst.c && inst.c[j]) ||
+  (['ema', 'sma', 'wma'].includes(inst.id) ? MAPAL[Math.max(0, PREF.ind.filter(x => x.id === inst.id).indexOf(inst)) % MAPAL.length]   // 같은 EMA 여러 개 = 모두 다른 색
+   : IND[inst.id].cs[j] || IND[inst.id].cs[0] || '#9AA0B4');
 let indSeries = [], indPanes = [];
 function clearInds() { indSeries.forEach(s => { try { main.removeSeries(s); } catch (e) {} }); indSeries = []; indPanes.forEach(k => removePane(k)); indPanes = []; }
 function fmtV(def, v) { return v == null || !isFinite(v) ? '-' : def.fv ? fvol(v) : def.pr ? f(v) : fx(v, def.nd != null ? D.nd + def.nd : Math.abs(v) >= 1000 ? 0 : 2); }
@@ -972,7 +987,7 @@ function applyInds() {
   PREF.ind.filter(x => IND[x.id]).forEach(inst => {
     const def = IND[inst.id], p = pOf(inst), out = def.calc(p);
     if (def.ov) { if (inst.hide) return; out.forEach((o, j) => { if (!o.v) return;
-        const s = main.addLineSeries({...lopt(colOf(inst, j), inst.w || def.w || 1.5, false), ...(def.dots ? {lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5} : {})});
+        const s = main.addLineSeries({...lopt(colOf(inst, j), inst.w || def.w || 1, false), ...(def.dots ? {lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5} : {})});
         s.setData(ser(o.v)); indSeries.push(s); }); return; }
     const k = 'u:' + inst.u; indPanes.push(k);
     mkPane(k, def.fv ? 90 : 105, ch => { let first = null; const vals = [];
@@ -1106,7 +1121,7 @@ function openSet(u) {
   document.getElementById('setT').textContent = def.nm;
   setF.innerHTML = (def.ps || []).map(([k, nm]) => `<label>${nm}<input type="number" step="any" data-k="${k}" value="${p[k]}"></label>`).join('') +
     def.cs.map((c, j) => `<label>선 색 ${def.cs.length > 1 ? j + 1 : ''}<input type="color" data-c="${j}" value="${colOf(inst, j)}"></label>`).join('') +
-    `<label>선 굵기<select data-w="1">${[1, 1.5, 2, 3, 4].map(w => `<option value="${w}" ${(inst.w || 1.5) === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label>` +
+    `<label>선 굵기<select data-w="1">${[1, 1.5, 2, 3, 4].map(w => `<option value="${w}" ${(inst.w || (IND[inst.id].ov ? (IND[inst.id].w || 1) : 1.5)) === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label>` +
     `<div class="hint" style="padding:0">${def.desc}</div>`;
   setm.classList.add('show');
 }
@@ -1206,7 +1221,7 @@ function setOvl(on) {   // 차트를 브라우저 화면 가득 덮기 (원래 �
       if (on) { if (fe.dataset.bfOrig == null) fe.dataset.bfOrig = fe.getAttribute('style') || '';
         const nv = pd.querySelector('.st-key-mnav'), nh = nv && getComputedStyle(nv).display !== 'none' ? Math.round(nv.getBoundingClientRect().height) : 0;
         wrap.classList.toggle('hasnav', nh > 0);
-        fe.setAttribute('style', fe.dataset.bfOrig + `;position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:calc(100vh - ${nh}px)!important;height:calc(100dvh - ${nh}px)!important;max-width:none!important;z-index:1000001!important;border:0!important;background:#131722`);
+        fe.setAttribute('style', fe.dataset.bfOrig + `;position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:calc(100vh - ${nh}px)!important;height:calc(100dvh - ${nh}px)!important;max-width:none!important;z-index:999989!important;border:0!important;background:#131722`);   // 전체메뉴(999991)·하단 메뉴 아래
         pd.documentElement.style.overflow = 'hidden'; }
       else if (fe.dataset.bfOrig != null) { fe.setAttribute('style', fe.dataset.bfOrig); delete fe.dataset.bfOrig; pd.documentElement.style.overflow = ''; }
     } catch (e) {} }

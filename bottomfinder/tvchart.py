@@ -102,6 +102,7 @@ def build(px: pd.DataFrame, bf: pd.DataFrame, tf: pd.DataFrame, plan: dict | Non
 _HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script src="__LIB__"></script>
 <style>
+#tv-attr-logo, a[href*="tradingview.com"] {display: none !important;}
  html,body{margin:0;padding:0;background:#0E1117;font-family:'Pretendard Variable',Pretendard,-apple-system,'Segoe UI',sans-serif;color:#D1D4DC;overflow:hidden}
  .wrap{position:relative;border:1px solid #23283A;border-radius:12px;overflow:hidden;background:#131722;height:__H__px;display:flex;flex-direction:column;box-sizing:border-box}
  .bar{display:flex;gap:3px;align-items:center;padding:5px 6px;border-bottom:1px solid #1E2230;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex:none}
@@ -146,7 +147,7 @@ const MOBILE = window.innerWidth < 640;
 // ---------- 저장 (이 기기 브라우저) ----------
 const LS = {get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
             set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
-const PREF = Object.assign({ov: {ema50: true, ema200: true, plan: true, sig: true, ev: true, trend: true, sr: true}, panels: D.score ? ['score'] : []}, LS.get('ls_chart_prefs', {}));
+const PREF = Object.assign({ov: {ma5: true, plan: true, sig: true, ev: true, trend: true, sr: true}, panels: D.score ? ['score'] : []}, LS.get('ls_chart_prefs', {}));
 if (PREF.ov.buy === undefined) PREF.ov.buy = PREF.ov.plan !== false;     // 예전 '매매선' 설정을 매수·매도에 이어받기
 if (PREF.ov.sell === undefined) PREF.ov.sell = PREF.ov.plan !== false;
 const savePref = () => LS.set('ls_chart_prefs', PREF);
@@ -464,9 +465,7 @@ candle.attachPrimitive(overlay);
 
 // 가격 위 지표 (켤 때 계산)
 const OV = {
-  ema20: {lbl: 'EMA20', make: () => [[ema(C, 20), '#26C6DA', 1]]},
-  ema50: {lbl: 'EMA50', make: () => [[ema(C, 50), '#FF9800', 1]]},
-  ema200: {lbl: 'EMA200', make: () => [[ema(C, 200), '#AB47BC', 2]]},
+  ma5: {lbl: '이동평균', make: () => [[5, '#FFD54F'], [20, '#FF5252'], [60, '#66BB6A'], [120, '#42A5F5'], [200, '#AB47BC']].map(([n, c]) => [ema(C, n), c, 1])},
   bb: {lbl: '볼린저', make: () => { const m = sma(C, 20), s = stdev(C, 20);
        return [[m.map((x, i) => x == null ? null : x + 2 * s[i]), '#5D6378', 1, 1], [m, '#5D6378', 1, 1], [m.map((x, i) => x == null ? null : x - 2 * s[i]), '#5D6378', 1, 1]]; }},
   vwap: {lbl: 'VWAP', only: 'intraday', make: () => [[vwap(), '#FFD54F', 1.5]]},

@@ -86,8 +86,16 @@ export default function (component) {
       .catch(() => []);
     window.__bfIdx.then(rows => { window.__bfRows = rows; });
   }
-  const local = q => {
+  const tvNorm = q => {   // 트레이딩뷰 표기: NASDAQ:AAPL → AAPL · BTCUSDT / BINANCE:BTCUSDT / KRW-BTC → BTC-USD
+    let u = q.trim().toUpperCase().replace(/\s+/g, ''); if (u.includes(':')) u = u.split(':').pop();
+    u = u.replace(/\.P$/, '');
+    const m = u.match(/^(?:KRW-?)?([A-Z0-9]{2,12}?)[-\/_]?(USDT|USDC|BUSD|FDUSD|USD|KRW|PERP)$/);
+    if (m && !/^[A-Z]{3}$/.test(m[1]) || m && ['BTC', 'ETH', 'SOL', 'XRP', 'BNB', 'ADA', 'TRX', 'LTC', 'BCH', 'DOT', 'UNI', 'ETC'].includes(m[1])) return m[1] + '-USD';
+    return u;
+  };
+  const local = q0 => {
     const rows = window.__bfRows || []; if (!rows.length) return [];
+    const q = tvNorm(q0);
     const Q = q.toUpperCase(), ql = q.toLowerCase().replace(/\s+/g, ' '), qn = ql.replace(/\s/g, '');
     const out = [];
     for (const r of rows) {

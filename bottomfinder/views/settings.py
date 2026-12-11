@@ -113,7 +113,22 @@ def _link_section():
         sure = st.checkbox("이 기기를 새로 시작합니다", key="link_reset_ok")
         if st.button("새로 시작", key="link_reset", disabled=not sure):
             st.session_state["_link_msg"] = ("✅ 이 기기를 새로 시작했습니다 (빈 관심종목).", time.time())
+            st.session_state["_wipe_local"] = True
             _switch_device(uuid.uuid4().hex)
+
+    with st.expander(":material/delete_forever: 내 데이터 완전히 지우기"):
+        st.caption("이 기기에 저장된 관심종목 · 알림 · 설정 · 차트 설정(지표·그림)을 서버에서 **모두 지우고** 빈 상태로 새로 시작합니다. 되돌릴 수 없어요. "
+                   "이 기기와 연결 코드로 연결된 기기가 있다면 그 기기의 데이터도 함께 지워집니다.")
+        st.caption("📱 앱을 지웠다가 다시 깔아도 데이터가 남아 있는 건, 앱이 휴대폰의 크롬 저장 공간을 같이 쓰기 때문이에요 "
+                   "(다른 사람에게 보이는 게 아니라 이 휴대폰에만 남은 것). 앱을 지울 때 데이터도 없애려면 먼저 여기서 지우세요.")
+        sure2 = st.checkbox("모두 지우는 것에 동의합니다", key="wipe_ok")
+        if st.button("모두 지우기", key="wipe_go", disabled=not sure2):
+            if US.wipe_current():
+                st.session_state["_link_msg"] = ("✅ 데이터를 모두 지우고 새로 시작했습니다.", time.time())
+                st.session_state["_wipe_local"] = True
+                _switch_device(uuid.uuid4().hex)
+            else:
+                st.error("지우지 못했습니다. 잠시 후 다시 시도해 주세요.")
 
     with st.expander(":material/build: 저장 상태 확인"):
         u = W.current_user()

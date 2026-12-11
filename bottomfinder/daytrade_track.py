@@ -167,9 +167,30 @@ def stats(trades: list[dict]) -> dict:
     pct = {}
     if pc and len(pc) == n:
         p = np.array(pc)
+
         pct = {"avg_pct": round(float(p.mean()), 3),
                "win_pct": round(float(p[p > 0].mean()), 3) if (p > 0).any() else None,
                "loss_pct": round(float(p[p <= 0].mean()), 3) if (p <= 0).any() else None}
+    # 하루 기준: 그날 나온 ✅ 를 같은 돈으로 나눠 모두 샀다면 그날 번 날인지 (거래 1건이 아니라 '하루'를 한 판으로 본다)
+    #   실제 매수·매도가가 있으면 그 수익률, 없으면(1년 재현 기록) R × 손절폭(%) 로 근사
+    byday: dict = {}
+    for t in tr:
+        x = None
+        try:
+            if t.get("entry") is not None and t.get("exit_price") is not None:
+                x = (1 if t.get("side", "long") == "long" else -1) * (float(t["exit_price"]) / float(t["entry"]) - 1) * 100 - COST_PCT.get(t.get("market"), 0.1)
+            elif t.get("risk_pct"):
+                x = t["r_multiple"] * float(t["risk_pct"])
+            elif t.get("stop") is not None and t.get("entry"):
+                x = t["r_multiple"] * abs(float(t["entry"]) - float(t["stop"])) / float(t["entry"]) * 100
+        except Exception:  # noqa: BLE001
+            x = None
+        if x is not None:
+            byday.setdefault(str(t.get("date") or str(t.get("ts", ""))[:10]), []).append(x)
+    if byday:
+        dm = np.array([np.mean(v) for v in byday.values()])
+        pct.update(days=len(dm), day_win=round(float((dm > 0).mean()), 3), day_avg_pct=round(float(dm.mean()), 3),
+                   day_best=round(float(dm.max()), 2), day_worst=round(float(dm.min()), 2))
     return {**pct, "n": n, "signals": allc, "win": round(win, 3), "avg_r": round(float(r.mean()), 3),
             "pf": round(float(pos / neg), 2) if neg > 0 else None, "t2": round(sum(t["outcome"] == "T2" for t in tr) / n, 3),
             "stop": round(sum(t["outcome"] == "STOP" for t in tr) / n, 3),

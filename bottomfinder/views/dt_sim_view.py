@@ -92,19 +92,25 @@ def render():
                 "· 매번 <b>같은 돈</b>으로 삽니다. 번 돈은 따로 빼 두고, 잃어도 다음 거래는 다시 정한 돈으로 시작해요.<br>"
                 "· 주식은 <b>1주 단위</b>로만 사요 (예: 1,000만원으로 400만원짜리는 2주). 1주도 못 사는 비싼 종목은 제외돼요.<br>"
                 "· 코인은 소수점으로 살 수 있어서 정한 돈을 전부 써요.<br>"
-                "· 한 번에 한 종목만 들고 있어요. 들고 있는 동안 나온 신호는 건너뛰어요.<br>"
-                "· <b>미국·코인</b>: 목표가 없이 <b>매도 신호</b>(5분봉 종가가 VWAP 아래, 수익일 때)가 나오면 팔고, 손절가에 닿으면 손절해요. 주식은 장 마감, 코인은 최대 48시간이면 정리.<br>"
-                "· <b>한국</b>: 목표가에 닿으면 목표가에, 손절가에 닿으면 손절가에 팔고, 둘 다 아니면 장 마감에 정리해요. "
+                "· <b>동시에 들고 있을 종목 수</b>를 고를 수 있어요 (투자금을 똑같이 나눠 삼). 자리가 다 차 있으면 그 신호는 건너뛰어요.<br>"
+                "· <b>실시간 누적</b>: 과거 1년 재현 뒤로는 앱이 실제로 낸 ✅ 추천 결과가 정리되는 대로 계속 이어 붙어요.<br>"
+                "· 목표가에 닿으면 목표가에, 손절가에 닿으면 손절가에 팔고, 둘 다 아니면 하루 안에 정리해요 (주식은 장 마감 · 코인은 24시간). "
                 "수수료·세금 포함 · 미국 주식·코인은 그 날 환율로 원화 계산.</div>", unsafe_allow_html=True)
 
-    mk = st.segmented_control("시장", list(MK), default="all", format_func=lambda k: MK[k], key="sim_mk",
-                              label_visibility="collapsed") or "kr"
-    c1, c2 = st.columns([1, 1])
+    c1, c3 = st.columns([1, 1])
     with c1:
         st.session_state.setdefault("sim_cap_txt", "10,000,000")
-        st.text_input("투자금 (원)", key="sim_cap_txt", on_change=_fmt_cap, help="매 거래에 쓰는 돈. 바꾸면 바로 다시 계산돼요.")
+        st.text_input("투자금 (원)", key="sim_cap_txt", on_change=_fmt_cap, help="계좌에 넣어 둔 돈. 바꾸면 바로 다시 계산돼요.")
         cap = _cap_value()
         st.caption(f"= {man(cap)}")
+    with c3:
+        slots = st.selectbox("동시에 들고 있을 종목 수", [1, 2, 3, 5], index=0, key="sim_slots",
+                             format_func=lambda k: f"{k}종목 (한 종목에 {man(cap / k)})" if k > 1 else f"1종목 (한 종목에 {man(cap)})",
+                             help="여러 신호가 동시에 나오면 투자금을 나눠 같이 삽니다. 1이면 한 번에 한 종목만.")
+    _overview(cap, slots)
+    mk = st.segmented_control("시장", list(MK), default="all", format_func=lambda k: MK[k], key="sim_mk",
+                              label_visibility="collapsed") or "kr"
+    c2 = st.container()
     with c2:
         tks = S.tickers(mk)
         opts = ["__all__"] + [t for t, _, _ in tks]
@@ -123,7 +129,7 @@ def render():
     elif isinstance(dsel, dt.date):
         d0 = dsel.isoformat()
 
-    res = S.run(mk, float(cap), d0, d1, None if tk == "__all__" else tk)
+    res = S.run(mk, float(cap), d0, d1, None if tk == "__all__" else tk, slots=slots)
     s = res["summary"]
     if not s["n"]:
         msg = "이 조건에서는 체결된 거래가 없어요."
@@ -137,8 +143,9 @@ def render():
     period = f"{s['from']} ~ {s['to']}"
     cards = [
         ("총 손익", f"<span style='color:{tc}'>{won(s['total'])}</span>", f"투자금 대비 {s['ret_pct']:+.1f}%"),
-        ("거래", f"{s['n']}회", f"승률 {s['win'] * 100:.0f}% · {s['days']}일"),
-        ("이긴 거래 평균", f"<span style='color:{UP}'>{won(s['avg_win'])}</span>", "매도 신호·목표가·마감 정리 수익"),
+        ("거래", f"{s['n']}회", f"승률 {s['win'] * 100:.0f}%" + (f" · 실시간 {s['live_n']}회 포함" if s.get("live_n") else "")),
+        ("하루 기준 승률", f"{(s.get('day_win') or 0) * 100:.0f}%", f"{s['days']}일 중 {round((s.get('day_win') or 0) * s['days'])}일 수익"),
+        ("이긴 거래 평균", f"<span style='color:{UP}'>{won(s['avg_win'])}</span>", "목표가·마감 정리 수익"),
         ("진 거래 평균", f"<span style='color:{DN}'>{won(s['avg_loss'])}</span>", "손절가·마감 정리 손실"),
         ("가장 많이 빠졌을 때", f"<span style='color:{DN}'>{won(s['mdd'])}</span>", "누적 손익 고점에서"),
         ("못 산 · 건너뛴 거래", f"{s['excluded']} · {s['skipped']}건", "비싸서 제외 · 보유 중이라 건너뜀"),
@@ -165,6 +172,34 @@ def render():
         _trades(res["trades"], mk == "all")
     with t4:
         _excluded(res, mk == "all")
+
+
+def _overview(cap: float, slots: int):
+    """전체 성적표 — 시장별 · 전체를 같은 설정으로 한눈에."""
+    rows = []
+    for k in ("kr", "us", "crypto", "all"):
+        s = S.run(k, float(cap), slots=slots)["summary"]
+        if not s["n"]:
+            continue
+        rows.append((k, s))
+    if not rows:
+        return
+    head = "".join(f"<th>{h}</th>" for h in ("", "총 손익", "수익률", "승률", "하루 기준", "거래", "가장 많이 빠졌을 때"))
+    body = ""
+    for k, s in rows:
+        c = _col(s["total"])
+        live = f" <span class=m>(실시간 {s['live_n']})</span>" if s.get("live_n") else ""
+        body += (f"<tr{' class=tot' if k == 'all' else ''}><td>{MK[k]}</td><td style='color:{c}'><b>{won(s['total'])}</b></td>"
+                 f"<td style='color:{c}'>{s['ret_pct']:+.1f}%</td><td>{s['win'] * 100:.0f}%</td><td>{(s.get('day_win') or 0) * 100:.0f}%"
+                 f" <span class=m>({s['days']}일)</span></td><td>{s['n']}회{live}</td>"
+                 f"<td style='color:{DN}'>{won(s['mdd'])}</td></tr>")
+    st.markdown("<div style='font-weight:800;font-size:15px;margin:10px 0 4px'>전체 성적표 <span style='color:#8B90A0;font-size:12px;font-weight:500'>"
+                f"· 위 설정 그대로 · {rows[0][1]['from']} ~ 오늘 · 매일 자동으로 이어 붙음</span></div>"
+                "<div style='overflow-x:auto'><table class='sm-ov'><thead><tr>" + head + "</tr></thead><tbody>" + body + "</tbody></table></div>"
+                "<style>.sm-ov{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}.sm-ov th{color:#8B90A0;font-weight:600;text-align:right;padding:6px 8px;border-bottom:1px solid #23283A}"
+                ".sm-ov td{text-align:right;padding:7px 8px;border-bottom:1px solid #1B2030}.sm-ov td:first-child,.sm-ov th:first-child{text-align:left}"
+                ".sm-ov tr.tot td{background:#151A28;font-weight:700}.sm-ov .m{color:#8B90A0;font-size:11px;font-weight:500}</style>",
+                unsafe_allow_html=True)
 
 
 def _daily(days: list[dict]):

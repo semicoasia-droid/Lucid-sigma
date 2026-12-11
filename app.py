@@ -370,8 +370,7 @@ def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: boo
     if tfsel == "일":
         px, bf, tf = a.px, a.bf, a.tf
     else:
-        with st.spinner(f"{tfsel}봉 불러오는 중…"):
-            fr = chart_frames(a.ticker, tfsel)
+        fr = chart_frames(a.ticker, tfsel)   # 같은 화면 안 · '불러오는 중' 표시 없이 (이전 차트를 그대로 두었다 바꿈)
         if fr is None:
             st.info(f"이 종목은 {tfsel}봉 데이터를 받지 못해 일봉으로 표시합니다. (무료 분봉 제공 범위: {CD.LIMIT_NOTE.get(tfsel, '')})")
             px, bf, tf, tfsel, intraday = a.px, a.bf, a.tf, "일", False
@@ -563,8 +562,7 @@ def page_chart():
                 st.session_state["ticker"] = t
                 st.rerun()
         return
-    with st.spinner(f"{raw} 차트 불러오는 중…"):
-        a = cached_analyze(raw)
+    a = cached_analyze(raw)
     if a is None:
         st.error("데이터를 찾을 수 없습니다. 검색창에서 종목을 다시 선택하세요.")
         return
@@ -2223,7 +2221,14 @@ def mobile_nav():
 
 
 auth_gate()
+if st.session_state.pop("_wipe_local", False):   # '새로 시작' · '모두 지우기' → 이 기기 브라우저에 남은 차트 설정·그림도 지움
+    components.html("<script>try{const L=window.parent.localStorage||localStorage;Object.keys(L).filter(k=>k.startsWith('ls_chart')||k.startsWith('bf_sync_snap:')||k.startsWith('bf_draw_'))"
+                    ".forEach(k=>L.removeItem(k));}catch(e){}</script>", height=0)
+    st.session_state["_skip_sync"] = 2
 try:   # 차트 설정 등 브라우저에만 있던 설정을 서버(내 설정)와 맞춘다 → '기기 연결'한 기기끼리 같은 차트 설정
+    if st.session_state.get("_skip_sync"):
+        st.session_state["_skip_sync"] -= 1
+        raise RuntimeError("skip")
     _ls = US.setting("ls_sync", {}) or {}
     _push = UI.sync_settings(_ls if isinstance(_ls, dict) else {})
     if _push and _ls.get(_push["k"]) != _push["v"]:

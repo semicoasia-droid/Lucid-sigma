@@ -139,6 +139,27 @@ def all_users() -> list[dict]:
              "settings": get("settings", {})}]
 
 
+def wipe_current() -> bool:
+    """지금 기기(사용자)의 서버 데이터를 모두 지운다 — 관심종목·알림·설정·차트 설정·그림 전부. 내 PC(local)는 지우지 않음."""
+    u = W.current_user()
+    if not u.startswith("dev:"):
+        return False
+    try:
+        with _lock:
+            if _sb():
+                r = requests.delete(f"{_sb()['url']}/rest/v1/user_data", params={"email": f"eq.{u}"}, headers=W._headers(), timeout=10)  # noqa: SLF001
+                r.raise_for_status()
+            h = hashlib.sha256(u.encode()).hexdigest()[:24]
+            for f in (ROOT / "users").glob(f"{h}*.json"):
+                f.unlink(missing_ok=True)
+            for k in [k for k in _cache if k[0] == u]:
+                _cache.pop(k, None)
+            W._cache.pop(u, None)  # noqa: SLF001
+        return True
+    except Exception:
+        return False
+
+
 def push_recent(ticker: str, name: str = "", n: int = 10):
     """최근 본 종목 (사용자별 10개)."""
     rec = [r for r in (get("recent", []) or []) if r.get("t") != ticker]

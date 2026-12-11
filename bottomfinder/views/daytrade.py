@@ -37,6 +37,7 @@ REFRESH = [2, 5, 10, 30]
 
 _CSS = f"""
 <style>
+#tv-attr-logo, a[href*="tradingview.com"] {{display: none !important;}}
 .dt-head {{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin:0 0 4px 0;}}
 .dt-head h2 {{margin:0; font-size:26px; font-weight:800; letter-spacing:-.02em; color:#fff;}}
 .dt-head .s {{color:{MUTED}; font-size:13px;}}
@@ -1809,8 +1810,8 @@ GUIDE = """
 3. 진입과 동시에 손절 주문(또는 알림)을 걸고, 손절가에 오면 **망설이지 말고** 정리.
 4. **목표가** 에 닿으면 **전량** 매도 (나눠 팔지 않음). 손절은 셋업 기준폭보다 넓게 잡아 잡음에 덜 털리게 함.
 5. 시간 손절 없음 — 최대 보유 시간(일반 추천: 한국·미국 2시간 · 코인 30분)이 지나면 남은 물량 정리.
-※ ✅ 확실 추천 — **미국·코인은 매도 신호로 팝니다**: 목표가 없이, 산 뒤 5분봉 종가가 **VWAP 아래로 내려가면(수익일 때만)** 매도. 손해 중에는 신호를 무시하고 **손절가만** 지킵니다 (주식은 장 마감에 정리 · 코인 최대 48시간).
-과거 1년 승률 미국 약 66% · 코인 약 64% (거래당 수익은 예전 방식보다 큼). **한국**은 매도 신호 방식이 최근에 더 나빠서 예전처럼 목표는 작게 · 손절은 넓게 · 장 마감까지 (승률 약 82%). 손절가는 반드시 지키세요.
+※ ✅ 확실 추천은 **목표가는 작게 · 손절은 넓게 · 하루 안에 정리**합니다 — 한국·미국은 장 마감까지, 코인은 최대 24시간.
+목표 = 손절폭의 1/4(한국) · 1/2(미국) · 1/3(코인). 성적표의 '하루 기준'은 그날 나온 ✅ 를 같은 돈으로 나눠 다 샀을 때 그날 벌었는지예요. 손절가는 반드시 지키세요.
 6. 하루 손실 한도(예: 계좌의 3%)에 닿으면 그날은 종료.
 
 **데이터 한계** — 한국·코인은 실시간, 미국은 Yahoo 분봉(지연 가능 — 화면 상단 배너에 측정값 표시)이라 미국 신호는 모니터링용입니다.
@@ -2065,8 +2066,11 @@ def _sure_card(label: str, a: dict, sub: str = "", market: str | None = None) ->
         body = f"({n}회{' · 표본 적음' if n < 30 else ''})"
     return (f"<div class='dt-card' style='border-color:{c}55'><div class='l'><span>{esc(label)}</span>"
             f"<span style='color:{c}'>{'수익' if good else '손실'}</span></div>"
-            f"<div class='v'>승률 {w * 100:.0f}%</div>"
-            f"<div class='sub'>{body}{'<br>' + sub if sub else ''}</div></div>")
+            f"<div class='v'>승률 {w * 100:.0f}%" + (f" <span style='font-size:14px;color:#AEB4C6'>· 하루 기준 {a['day_win'] * 100:.0f}%</span>" if a.get("day_win") is not None else "") + "</div>"
+            + (f"<div class='sub' style='margin-bottom:4px'>하루 기준 = 그날 ✅ 를 같은 돈으로 나눠 다 샀을 때 <b>{a['days']}일 중 {round(a['day_win'] * a['days'])}일 수익</b>"
+               f" · 하루 평균 <b style='color:{'#00E676' if a['day_avg_pct'] > 0 else '#FF5252'}'>{a['day_avg_pct']:+.2f}%</b>"
+               f" · 가장 나쁜 날 {a['day_worst']:+.1f}%</div>" if a.get("day_win") is not None else "")
+            + f"<div class='sub'>{body}{'<br>' + sub if sub else ''}</div></div>")
 
 
 def scorecard_body():
@@ -2099,8 +2103,7 @@ def scorecard_body():
     s = TR.live_summary()
     cards.append(_sure_card("📒 실제 확실 추천 기록", s.get("sure") or {}, "배포 이후 앱이 낸 ✅ 추천의 실제 결과"))
     st.markdown("<div class='dt-grid'>" + "".join(cards) + "</div>", unsafe_allow_html=True)
-    st.markdown("<div class='dt-note'>규칙: 진입가 터치 시 매수 → <b>미국·코인 ✅: 매도 신호(5분봉 종가 &lt; VWAP · 수익일 때)에 매도 · 손절가 닿으면 손절 · 장 마감(코인 48시간)에 정리</b> · "
-                "<b>한국 ✅: 목표가(작게) 닿으면 매도 · 손절가 닿으면 손절 · 장 마감까지</b>. 조건은 "
+    st.markdown("<div class='dt-note'>규칙: 진입가 터치 시 매수 → <b>목표가 닿으면 전량 매도 · 손절가 닿으면 전량 손절 · 하루 안에 정리 (한국·미국 장 마감 · 코인 24시간)</b>. 조건은 "
                 "앞 기간(학습)에서 고르고 뒤 기간(검증)과 4개 분기에서 확인했습니다 (카드의 ✔ / ⚠️ 참고). "
                 "과거 성적이 미래 수익을 보장하지 않습니다.</div>", unsafe_allow_html=True)
     with st.expander(":material/menu_book: 성적표 읽는 법", expanded=False):
