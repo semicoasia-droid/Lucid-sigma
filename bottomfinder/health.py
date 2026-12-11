@@ -194,17 +194,22 @@ def _save_state(v: dict):
         pass
 
 
-def recipients() -> list[str]:
-    """'고장 알림 받기'를 켜고 텔레그램을 연결한 사람 + (있으면) TELEGRAM_CHAT_ID."""
+def recipients() -> list[dict]:
+    """'고장 알림 받기'를 켜고 텔레그램 또는 ntfy 를 연결한 사람들의 받는 곳 + (있으면) TELEGRAM_CHAT_ID."""
     from . import userstore as US
-    chats = []
+    out, seen = [], set()
     for u in US.all_users():
         s = u.get("settings") or {}
-        if s.get("health_alerts") and s.get("telegram_chat_id"):
-            chats.append(str(s["telegram_chat_id"]))
-    if os.getenv("TELEGRAM_CHAT_ID"):
-        chats.append(os.getenv("TELEGRAM_CHAT_ID"))
-    return list(dict.fromkeys(chats))
+        if s.get("health_alerts") and (s.get("telegram_chat_id") or s.get("ntfy_topic")):
+            r = {"telegram_chat_id": s.get("telegram_chat_id"), "ntfy_topic": s.get("ntfy_topic")}
+            k = (str(r["telegram_chat_id"]), str(r["ntfy_topic"]))
+            if k not in seen:
+                seen.add(k)
+                out.append(r)
+    env = os.getenv("TELEGRAM_CHAT_ID")
+    if env and not any(str(r.get("telegram_chat_id")) == env for r in out):
+        out.append({"telegram_chat_id": env})
+    return out
 
 
 def notify(res: dict, log=print) -> list[str]:
@@ -240,8 +245,8 @@ def notify(res: dict, log=print) -> list[str]:
         log(f"알림 받을 사람 {len(chats)}명")
         for m in msgs:
             for c in chats:
-                if A.send_telegram(c, m):
-                    sent.append(c)
+                if A.push(c, m):
+                    sent.append(str(c.get("telegram_chat_id") or "ntfy"))
     return sent
 
 

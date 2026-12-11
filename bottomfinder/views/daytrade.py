@@ -1504,17 +1504,17 @@ def _notify_html(events: list[dict]) -> str:
 
 def _telegram(events: list[dict]):
     try:
-        chat = US.setting("telegram_chat_id")
+        cfg = US.get("settings", {}) or {}
     except Exception:  # noqa: BLE001
-        chat = None
-    if not chat or not events:
+        cfg = {}
+    if not (cfg.get("telegram_chat_id") or cfg.get("ntfy_topic")) or not events:
         return
     text = "\n\n".join(e["text"] for e in events)
 
     def run():
         try:
             from .. import alerts as AL
-            AL.send_telegram(chat, text)
+            AL.push(cfg, text)
         except Exception:  # noqa: BLE001
             pass
     import threading as _th

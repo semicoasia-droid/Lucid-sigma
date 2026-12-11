@@ -199,6 +199,54 @@ def test_telegram(chat_id: str | None, text: str) -> tuple[bool, str]:
     return False, f"텔레그램이 거절했어요: {d[:120]}"
 
 
+# ---------------------------------------------------------------------------
+# ntfy — 토큰 없이 휴대폰 푸시 (ntfy 앱에서 '주제(topic)'를 구독하면 끝. 가입 · 봇 · 비밀값 필요 없음)
+#   주제 이름이 곧 받는 주소라 아무도 못 맞히게 무작위로 만든다. 알림 내용은 ntfy.sh 공개 서버를 거쳐 간다.
+# ---------------------------------------------------------------------------
+NTFY = "https://ntfy.sh"
+
+
+def new_ntfy_topic() -> str:
+    import secrets
+    return "lucid-" + secrets.token_urlsafe(12).replace("_", "x").replace("-", "y").lower()
+
+
+def _plain(text: str) -> str:
+    import html as _h
+    import re
+    return _h.unescape(re.sub(r"<[^>]+>", "", text or ""))
+
+
+def ntfy_send(topic: str | None, text: str) -> tuple[bool, str]:
+    topic = (topic or "").strip()
+    if not topic:
+        return False, "알림 주소가 없어요."
+    body = _plain(text).strip()
+    title, _, rest = body.partition("\n")
+    try:
+        r = requests.post(f"{NTFY}/{topic}", data=(rest.strip() or title).encode("utf-8"),
+                          headers={"Title": title.encode("utf-8"), "Tags": "chart_with_upwards_trend", "Priority": "high"}, timeout=10)
+        return (True, "") if r.ok else (False, f"ntfy 가 거절했어요 ({r.status_code})")
+    except Exception as e:  # noqa: BLE001
+        return False, f"ntfy 에 연결하지 못했어요 ({type(e).__name__})"
+
+
+def push(settings: dict | None, text: str) -> bool:
+    """내 알림 받는 곳 모두로 (텔레그램 · ntfy 중 연결된 것). 하나라도 가면 True."""
+    s = settings or {}
+    ok = False
+    if s.get("telegram_chat_id"):
+        ok = send_telegram(str(s["telegram_chat_id"]), text) or ok
+    if s.get("ntfy_topic"):
+        ok = ntfy_send(s["ntfy_topic"], text)[0] or ok
+    return ok
+
+
+def has_push(settings: dict | None) -> bool:
+    s = settings or {}
+    return bool(s.get("ntfy_topic") or (s.get("telegram_chat_id") and bot_token()))
+
+
 def send_telegram(chat_id: str | None, text: str) -> bool:
     tok, chat = bot_token(), chat_id or os.getenv("TELEGRAM_CHAT_ID")
     if not (tok and chat):
@@ -268,7 +316,6 @@ def run_for_current_user(user: dict | None = None, send: bool = True, log=print,
     rules = [r for r in (user.get("alert_rules") if "alert_rules" in user else US.get("alert_rules", [])) or [] if r.get("enabled", True)]
     settings = user.get("settings") if "settings" in user else US.get("settings", {})
     settings = settings or {}
-    chat = settings.get("telegram_chat_id")
     hold = P.holdings(tx or [])
     hold = hold[hold["qty"] > 1e-12] if len(hold) else hold
     wl = [d["ticker"] for d in watch or []]
@@ -283,7 +330,7 @@ def run_for_current_user(user: dict | None = None, send: bool = True, log=print,
         if now - state.get(key, 0) < cooldown_h * 3600:
             return
         state[key] = now
-        ok = send_telegram(chat, f"<b>[{kind}] {ticker}</b>\n{msg}") if send else False
+        ok = push(settings, f"<b>[{kind}] {ticker}</b>\n{msg}") if send else False
         ev = {"time": datetime.now().strftime("%Y-%m-%d %H:%M"), "ticker": ticker, "kind": kind, "msg": msg,
               "price": price, "telegram": ok}
         fired.append(ev)
