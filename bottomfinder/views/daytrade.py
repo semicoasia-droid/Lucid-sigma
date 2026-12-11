@@ -1811,7 +1811,7 @@ GUIDE = """
 4. **목표가** 에 닿으면 **전량** 매도 (나눠 팔지 않음). 손절은 셋업 기준폭보다 넓게 잡아 잡음에 덜 털리게 함.
 5. 시간 손절 없음 — 최대 보유 시간(일반 추천: 한국·미국 2시간 · 코인 30분)이 지나면 남은 물량 정리.
 ※ ✅ 확실 추천은 **목표가는 작게 · 손절은 넓게 · 하루 안에 정리**합니다 — 한국·미국은 장 마감까지, 코인은 최대 24시간.
-목표 = 손절폭의 1/4(한국) · 1/2(미국) · 1/3(코인). 성적표의 '하루 기준'은 그날 나온 ✅ 를 같은 돈으로 나눠 다 샀을 때 그날 벌었는지예요. 손절가는 반드시 지키세요.
+목표 = 손절폭의 1/4(한국) · 1/2(미국) · 1/3(코인). **코인 ✅ 는 여러 코인이 동시에 급등할 때만** (지난 30분 안에 거래량이 평소 3배 이상 터진 코인이 3개 이상) — 혼자 튀는 코인은 과거에 손해였어요. 손절가는 반드시 지키세요.
 6. 하루 손실 한도(예: 계좌의 3%)에 닿으면 그날은 종료.
 
 **데이터 한계** — 한국·코인은 실시간, 미국은 Yahoo 분봉(지연 가능 — 화면 상단 배너에 측정값 표시)이라 미국 신호는 모니터링용입니다.
@@ -2066,10 +2066,9 @@ def _sure_card(label: str, a: dict, sub: str = "", market: str | None = None) ->
         body = f"({n}회{' · 표본 적음' if n < 30 else ''})"
     return (f"<div class='dt-card' style='border-color:{c}55'><div class='l'><span>{esc(label)}</span>"
             f"<span style='color:{c}'>{'수익' if good else '손실'}</span></div>"
-            f"<div class='v'>승률 {w * 100:.0f}%" + (f" <span style='font-size:14px;color:#AEB4C6'>· 하루 기준 {a['day_win'] * 100:.0f}%</span>" if a.get("day_win") is not None else "") + "</div>"
-            + (f"<div class='sub' style='margin-bottom:4px'>하루 기준 = 그날 ✅ 를 같은 돈으로 나눠 다 샀을 때 <b>{a['days']}일 중 {round(a['day_win'] * a['days'])}일 수익</b>"
-               f" · 하루 평균 <b style='color:{'#00E676' if a['day_avg_pct'] > 0 else '#FF5252'}'>{a['day_avg_pct']:+.2f}%</b>"
-               f" · 가장 나쁜 날 {a['day_worst']:+.1f}%</div>" if a.get("day_win") is not None else "")
+            f"<div class='v'>승률 {w * 100:.0f}%</div>"
+            + (f"<div class='sub' style='margin-bottom:4px'>날짜로 보면 <b>{a['days']}일 중 {round(a['day_win'] * a['days'])}일 수익</b>"
+               f" (하루 평균 <b style='color:{'#00E676' if a['day_avg_pct'] > 0 else '#FF5252'}'>{a['day_avg_pct']:+.2f}%</b>)</div>" if a.get("day_win") is not None else "")
             + f"<div class='sub'>{body}{'<br>' + sub if sub else ''}</div></div>")
 
 

@@ -257,7 +257,7 @@ def log_picks(picks: list[dict]) -> int:
                 items.append({"id": pid, "date": str(bt.date()), "time": bt.strftime("%H:%M"), "ts": str(bt),
                               "market": p.get("market"), "ticker": p["ticker"], "name": p.get("name"), "setup": p.get("setup"),
                               "setup_key": key, "side": p.get("side", "long"), "entry": p["entry"], "stop": p["stop"],
-                              "t1": p["t1"], "t2": p["t2"], "hold": p.get("hold"), "score": p.get("score"), "grade": p.get("grade"), "sure": bool(p.get("sure")),
+                              "t1": p["t1"], "t2": p["t2"], "hold": p.get("hold"), "score": p.get("score"), "grade": p.get("grade"), "sure": bool(p.get("sure")), "crowd": p.get("crowd"),
                               "status_at_log": p.get("status"), "triggered": False, "trigger_time": None, "outcome": "open",
                               "exit_price": None, "r_multiple": None, "mfe_r": None, "mae_r": None, "resolved_at": None,
                               "logged_at": DT.now_kst().strftime("%Y-%m-%d %H:%M:%S")})

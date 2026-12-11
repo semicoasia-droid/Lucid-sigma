@@ -78,7 +78,14 @@ def sure_now(t: dict) -> bool:
     """지금의 ✅ 확실 조건으로 다시 판정 (조건을 바꾸면 과거 기록에도 바로 반영)."""
     return t.get("side", "long") == "long" and DT.is_sure(t.get("market"), "long", t.get("rvol"), t.get("bias"), t.get("vw_slope"),
                                                           t.get("status_at_log") or "go", t.get("ext"), t.get("trend"), t.get("chg"),
-                                                          t.get("net_rr"), t.get("setup_key"), _hm(t))
+                                                          t.get("net_rr"), t.get("setup_key"), _hm(t), t.get("crowd"))
+
+
+def annotate_crowd(trades: list[dict]) -> list[dict]:
+    """코인 기록마다 '지난 30분 안 거래량 폭발 코인 수'(crowd)를 붙인다 (그 시각까지의 기록만)."""
+    for t, c in zip(trades, DT.crowd_counts(trades)):
+        t["crowd"] = c
+    return trades
 
 
 # 안전장치: 한국·코인은 그 종목의 '이전' ✅ 거래(체결된 것)가 2번 이상이고 평균이 손해면 ✅ 에서 뺀다 (그 날 이전 기록만 사용).
@@ -133,6 +140,8 @@ def summarize(data: dict | None = None) -> dict:
     data = load() if data is None else data
     res = {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "markets": {}}
     for mk, trades in data.items():
+        if mk == "crypto":
+            annotate_crowd(trades)
         lt = [t for t in trades if t.get("side", "long") == "long"]
         if not lt:
             continue
@@ -174,6 +183,11 @@ def update(days: int = 3, markets=("kr", "us", "crypto"), log=print) -> dict:
                 new += r
         cut = str((datetime.now(timezone.utc) - timedelta(days=days)).date())
         new = [t for t in new if t["date"] >= cut]       # 앞쪽 날은 RVOL·일봉 준비가 덜 돼 버림
+        if mk == "crypto":                               # 코인 ✅ = 여러 코인 동시 급등 — 기록 전체로 세어 다시 판정
+            allc = sorted([t for t in data.get(mk, []) if t["date"] < cut] + new, key=lambda t: str(t.get("ts")))
+            annotate_crowd(allc)
+            for t in new:
+                t["sure"] = sure_now(t)
         try:                                             # 💰 모의 투자 데이터에도 최근 ✅ 거래를 이어 붙인다
             from . import dt_sim as SIM
             SIM.update_from(mk, new, cut, dict(uni), log=log)

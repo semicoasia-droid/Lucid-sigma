@@ -1626,8 +1626,8 @@ SURE_RISK_PCT = {"kr": 4.8, "us": 2.0, "crypto": 3.6}   # 미국 손절 1.5×R0 
 ALLOW_SHORT = False                                      # 숏(공매도) 추천 제외 — 롱(매수)만
 MIN_NET_RR = 1.0                                          # 수수료 뺀 손익비 최소값
 # ✅ 확실 조건 (롱만)
-SURE_RULE = {"crypto": {"text": "거래량 평소의 3배 이상 + 시장 순풍 · 목표는 작게(손절폭의 1/3) · 손절 넓게 · 하루(24시간) 안에 정리",
-                        "win": 0.844, "avg_r": 0.086, "n": 147},
+SURE_RULE = {"crypto": {"text": "거래량 평소의 3배 이상 + 시장 순풍 + 여러 코인 동시 급등(지난 30분 안에 거래량 폭발 코인 3개 이상) · 목표는 작게(손절폭의 1/3) · 하루(24시간) 안에 정리",
+                        "win": 0.944, "avg_r": 0.231, "n": 72},
              "us": {"text": "거래량 평소의 5배 이상 + 시장 순풍 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내) + 뉴욕 오전 10:30 전 · 목표는 손절폭의 1/2 · 장 마감까지 보유",
                     "win": 0.838, "avg_r": 0.224, "n": 68},
              "kr": {"text": "당일 고가 돌파 셋업 + 거래량 평소의 2배 이상 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내) · 목표는 작게(손절폭의 1/4) · 장 마감까지 보유",
@@ -1663,9 +1663,42 @@ def hold_text(market: str, hold: int | None = None) -> str:
     return (f"진입 후 {h // 60}시간이 지나면" if h % 60 == 0 else f"진입 후 {h}분이 지나면")
 
 
+# 코인 ✅ = '여러 코인 동시 급등' 때만: 지난 30분 안에 거래량이 평소 3배 이상 터진 코인이 3개 이상 (2026-12-11 · 하루 기준으로 혼자 튀는 신호는 손해)
+CROWD_MIN, CROWD_WIN_MIN, CROWD_RVOL = 3, 30, 3.0
+_CROWD: dict = {}          # 실시간: {티커: [(봉 시각 epoch초, rvol), ...]} — 코인을 계산할 때마다 쌓임
+
+
+def crowd_note(ts_epoch: float, ticker: str, rvol: float | None) -> int:
+    """실시간 코인 계산 때 호출 → 지난 30분 안에 거래량 폭발(rvol ≥ 3)한 서로 다른 코인 수."""
+    lst = _CROWD.setdefault(ticker, [])
+    lst.append((ts_epoch, float(rvol or 0)))
+    lo = ts_epoch - CROWD_WIN_MIN * 60
+    for k in list(_CROWD):
+        _CROWD[k] = [x for x in _CROWD[k] if x[0] >= lo - 600]
+        if not _CROWD[k]:
+            del _CROWD[k]
+    return sum(1 for v in _CROWD.values() if any(lo <= t <= ts_epoch and r >= CROWD_RVOL for t, r in v))
+
+
+def crowd_counts(recs: list[dict]) -> list[int]:
+    """기록 목록(ts·ticker·rvol) → 각 기록 시각 기준 지난 30분 안 거래량 폭발 코인 수 (그 시각까지의 기록만 = 미래 정보 없음)."""
+    import bisect
+    hot = sorted((pd.Timestamp(r["ts"]).value // 10**9, r["ticker"]) for r in recs if (r.get("rvol") or 0) >= CROWD_RVOL and r.get("ts"))
+    keys = [h[0] for h in hot]
+    out = []
+    for r in recs:
+        t = pd.Timestamp(r["ts"]).value // 10**9 if r.get("ts") else None
+        if t is None:
+            out.append(0)
+            continue
+        a, b = bisect.bisect_left(keys, t - CROWD_WIN_MIN * 60), bisect.bisect_right(keys, t)
+        out.append(len({hot[i][1] for i in range(a, b)}))
+    return out
+
+
 def is_sure(market: str, side: str, rvol: float | None, bias: str | None, vw_slope: float | None, status: str,
             ext: float | None = None, trend: float | None = None, chg: float | None = None, net_rr: float | None = None,
-            setup: str | None = None, hm: int | None = None) -> bool:
+            setup: str | None = None, hm: int | None = None, crowd: int | None = None) -> bool:
     """setup = 셋업 이름(setup_key) · ext = |현재가 − VWAP| ÷ 5분 ATR · trend = 전일 종가 > 20일 평균(1/0) · chg = 진입가 ÷ 전일 종가 − 1 · net_rr = 수수료 뺀 손익비."""
     if status not in ("go", "wait") or not SURE_RULE.get(market) or side != "long":
         return False
@@ -1673,7 +1706,7 @@ def is_sure(market: str, side: str, rvol: float | None, bias: str | None, vw_slo
         return False
     rv = rvol or 0
     if market == "crypto":
-        return rv >= 3 and bias == "tail"
+        return rv >= 3 and bias == "tail" and (crowd or 0) >= CROWD_MIN
     if market == "us":
         return rv >= 5 and bias == "tail" and ext is not None and ext <= 1.5 and hm is not None and hm < 1030
     if market == "kr":
@@ -2197,8 +2230,10 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
         best["net_rr"] = net_rr(market, best["entry"], best["t1"], best["stop"])
         _bt = reg.index[-1]
         best["hm"] = int(_bt.hour * 100 + _bt.minute)
+        if market == "crypto":
+            best["crowd"] = crowd_note(_bt.timestamp(), ticker, rvol)
         best["sure"] = is_sure(market, best["side"], rvol, bias, vw_slope, best["status"], best["ext"], best["trend"], best["chg"],
-                               best["net_rr"], best.get("setup"), best["hm"])
+                               best["net_rr"], best.get("setup"), best["hm"], best.get("crowd"))
         if best["sure"] and _loser(market, ticker):          # 안전장치: 과거 ✅ 신호에서 평균 손해 본 종목은 ✅ 제외
             best["sure"], best["sure_block"] = False, "이 종목은 최근 1년 ✅ 신호에서 평균 손해 → 확실 추천에서 제외"
         if best["sure"] and market in SIG_EXIT:               # ✅ 미국 · 코인: 매도 신호 + 손절 (목표가 없음)

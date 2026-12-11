@@ -90,7 +90,8 @@ def live_rows(data: dict | None = None) -> list[dict]:
         last = {}
         for t in data.get("trades", []):
             last[t["m"]] = max(last.get(t["m"], ""), t["buy_ts"][:10])
-        log = [x for x in TR.load_log() if x.get("sure")]
+        log = [x for x in TR.load_log() if x.get("sure")
+               and (x.get("market") != "crypto" or (x.get("crowd") or 0) >= DT.CROWD_MIN)]   # 코인 = 여러 코인 동시 급등 때만
         names = data.setdefault("names", {})
         for mk in ("kr", "us", "crypto"):
             rows = rows_from_replay(mk, [x for x in log if x.get("market") == mk])

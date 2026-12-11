@@ -94,7 +94,7 @@ def render():
                 "· 코인은 소수점으로 살 수 있어서 정한 돈을 전부 써요.<br>"
                 "· <b>동시에 들고 있을 종목 수</b>를 고를 수 있어요 (투자금을 똑같이 나눠 삼). 자리가 다 차 있으면 그 신호는 건너뛰어요.<br>"
                 "· <b>실시간 누적</b>: 과거 1년 재현 뒤로는 앱이 실제로 낸 ✅ 추천 결과가 정리되는 대로 계속 이어 붙어요.<br>"
-                "· 목표가에 닿으면 목표가에, 손절가에 닿으면 손절가에 팔고, 둘 다 아니면 하루 안에 정리해요 (주식은 장 마감 · 코인은 24시간). "
+                "· 목표가에 닿으면 목표가에, 손절가에 닿으면 손절가에 팔고, 둘 다 아니면 하루 안에 정리해요 (주식은 장 마감 · 코인은 24시간). 코인은 여러 코인이 동시에 급등한 때의 ✅ 만 따라 해요. "
                 "수수료·세금 포함 · 미국 주식·코인은 그 날 환율로 원화 계산.</div>", unsafe_allow_html=True)
 
     c1, c3 = st.columns([1, 1])
@@ -144,7 +144,7 @@ def render():
     cards = [
         ("총 손익", f"<span style='color:{tc}'>{won(s['total'])}</span>", f"투자금 대비 {s['ret_pct']:+.1f}%"),
         ("거래", f"{s['n']}회", f"승률 {s['win'] * 100:.0f}%" + (f" · 실시간 {s['live_n']}회 포함" if s.get("live_n") else "")),
-        ("하루 기준 승률", f"{(s.get('day_win') or 0) * 100:.0f}%", f"{s['days']}일 중 {round((s.get('day_win') or 0) * s['days'])}일 수익"),
+        ("수익 난 날", f"{(s.get('day_win') or 0) * 100:.0f}%", f"{s['days']}일 중 {round((s.get('day_win') or 0) * s['days'])}일 수익"),
         ("이긴 거래 평균", f"<span style='color:{UP}'>{won(s['avg_win'])}</span>", "목표가·마감 정리 수익"),
         ("진 거래 평균", f"<span style='color:{DN}'>{won(s['avg_loss'])}</span>", "손절가·마감 정리 손실"),
         ("가장 많이 빠졌을 때", f"<span style='color:{DN}'>{won(s['mdd'])}</span>", "누적 손익 고점에서"),
@@ -184,7 +184,7 @@ def _overview(cap: float, slots: int):
         rows.append((k, s))
     if not rows:
         return
-    head = "".join(f"<th>{h}</th>" for h in ("", "총 손익", "수익률", "승률", "하루 기준", "거래", "가장 많이 빠졌을 때"))
+    head = "".join(f"<th>{h}</th>" for h in ("", "총 손익", "수익률", "승률", "수익 난 날", "거래", "가장 많이 빠졌을 때"))
     body = ""
     for k, s in rows:
         c = _col(s["total"])
