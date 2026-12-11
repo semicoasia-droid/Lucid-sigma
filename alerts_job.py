@@ -39,13 +39,15 @@ def main(argv=None) -> int:
     for u in users:
         email = u.get("email") or W.LOCAL
         W.set_user(None if email == W.LOCAL else email)
-        chat = (u.get("settings") or {}).get("telegram_chat_id") or os.getenv("TELEGRAM_CHAT_ID")
-        if not chat:
-            print(f"- {email[:3]}***: 텔레그램 chat_id 없음 → 건너뜀")
+        cfg = u.setdefault("settings", {})
+        chat = cfg.get("telegram_chat_id") or (os.getenv("TELEGRAM_CHAT_ID") if not cfg.get("ntfy_topic") else None)
+        if chat:
+            cfg["telegram_chat_id"] = chat
+        if not (chat or cfg.get("ntfy_topic")):
+            print(f"- {email[:3]}***: 받을 곳(ntfy · 텔레그램) 없음 → 건너뜀")
             continue
-        u.setdefault("settings", {})["telegram_chat_id"] = chat
         if args.test:
-            ok = A.send_telegram(chat, "✅ <b>Lucid-sigma 서버 알림 테스트</b>\nGitHub Actions 에서 보낸 메시지입니다. PC 를 꺼도 알림이 옵니다.")
+            ok = A.push(cfg, "✅ <b>Lucid-sigma 서버 알림 테스트</b>\nGitHub Actions 에서 보낸 메시지입니다. PC 를 꺼도 알림이 옵니다.")
             print(f"- {email[:3]}***: 테스트 {'성공' if ok else '실패'}")
             continue
         try:
@@ -59,7 +61,7 @@ def main(argv=None) -> int:
             from bottomfinder import briefing as BR
             stt = US.get("news_state", {}, max_age=0) or {}
             n = BR.run_for_user(u.get("settings") or {}, u.get("watchlist") if "watchlist" in u else W.load(),
-                                lambda text: A.send_telegram(chat, text), stt)
+                                lambda text: A.push(cfg, text), stt)
             US.put("news_state", stt)
             total += n
             print(f"  소식 {n}건")

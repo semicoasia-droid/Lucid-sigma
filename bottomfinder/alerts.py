@@ -199,15 +199,61 @@ def test_telegram(chat_id: str | None, text: str) -> tuple[bool, str]:
     return False, f"텔레그램이 거절했어요: {d[:120]}"
 
 
+# ---------------------------------------------------------------------------
+# ntfy — 토큰 없이 휴대폰 푸시 (ntfy 앱에서 '주제(topic)'를 구독하면 끝. 가입 · 봇 · 비밀값 필요 없음)
+#   주제 이름이 곧 받는 주소라 아무도 못 맞히게 무작위로 만든다. 알림 내용은 ntfy.sh 공개 서버를 거쳐 간다.
+# ---------------------------------------------------------------------------
+NTFY = "https://ntfy.sh"
+
+
+def new_ntfy_topic() -> str:
+    import secrets
+    return "lucid-" + secrets.token_urlsafe(12).replace("_", "x").replace("-", "y").lower()
+
+
+def _plain(text: str) -> str:
+    import html as _h
+    import re
+    return _h.unescape(re.sub(r"<[^>]+>", "", text or ""))
+
+
+def ntfy_send(topic: str | None, text: str) -> tuple[bool, str]:
+    """텔레그램용 HTML 메시지를 ntfy 알림으로. 첫 줄 = 제목, 기사 링크는 '열기' 버튼(최대 3개)."""
+    import html as _h
+    import re
+    topic = (topic or "").strip()
+    if not topic:
+        return False, "알림 주소가 없어요."
+    links = [(_h.unescape(u), _plain(t).strip()) for u, t in re.findall(r'<a href="([^"]+)">(.*?)</a>', text or "")]
+    body = _plain(text).strip()
+    title, _, rest = body.partition("\n")
+    acts = [{"action": "view", "label": (f"{n}. " + t)[:28] if len(links) > 1 else "기사 열기", "url": u, "clear": False}
+            for n, (u, t) in enumerate(links[:3], 1) if u.startswith(("http://", "https://"))]
+    payload = {"topic": topic, "title": title.strip()[:200], "message": (rest.strip() or title.strip())[:3900],
+               "tags": ["chart_with_upwards_trend"], "priority": 4}
+    if acts:
+        payload["actions"] = acts
+    try:
+        r = requests.post(NTFY, json=payload, timeout=10)
+        return (True, "") if r.ok else (False, f"ntfy 가 거절했어요 ({r.status_code})")
+    except Exception as e:  # noqa: BLE001
+        return False, f"ntfy 에 연결하지 못했어요 ({type(e).__name__})"
+
+
 def push(settings: dict | None, text: str) -> bool:
-    """내 텔레그램으로 보낸다 (연결 안 했으면 False)."""
+    """내 알림 받는 곳 모두로 (텔레그램 · ntfy 중 연결된 것). 하나라도 가면 True."""
     s = settings or {}
-    return bool(s.get("telegram_chat_id")) and send_telegram(str(s["telegram_chat_id"]), text)
+    ok = False
+    if s.get("telegram_chat_id"):
+        ok = send_telegram(str(s["telegram_chat_id"]), text) or ok
+    if s.get("ntfy_topic"):
+        ok = ntfy_send(s["ntfy_topic"], text)[0] or ok
+    return ok
 
 
 def has_push(settings: dict | None) -> bool:
     s = settings or {}
-    return bool(s.get("telegram_chat_id") and bot_token())
+    return bool(s.get("ntfy_topic") or (s.get("telegram_chat_id") and bot_token()))
 
 
 def send_telegram(chat_id: str | None, text: str) -> bool:

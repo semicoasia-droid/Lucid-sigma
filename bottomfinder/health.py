@@ -195,14 +195,14 @@ def _save_state(v: dict):
 
 
 def recipients() -> list[dict]:
-    """'고장 알림 받기'를 켜고 텔레그램을 연결한 사람들의 받는 곳 + (있으면) TELEGRAM_CHAT_ID."""
+    """'고장 알림 받기'를 켜고 텔레그램 또는 ntfy 를 연결한 사람들의 받는 곳 + (있으면) TELEGRAM_CHAT_ID."""
     from . import userstore as US
     out, seen = [], set()
     for u in US.all_users():
         s = u.get("settings") or {}
-        if s.get("health_alerts") and s.get("telegram_chat_id"):
-            r = {"telegram_chat_id": s.get("telegram_chat_id")}
-            k = str(r["telegram_chat_id"])
+        if s.get("health_alerts") and (s.get("telegram_chat_id") or s.get("ntfy_topic")):
+            r = {"telegram_chat_id": s.get("telegram_chat_id"), "ntfy_topic": s.get("ntfy_topic")}
+            k = (str(r["telegram_chat_id"]), str(r["ntfy_topic"]))
             if k not in seen:
                 seen.add(k)
                 out.append(r)
@@ -246,7 +246,7 @@ def notify(res: dict, log=print) -> list[str]:
         for m in msgs:
             for c in chats:
                 if A.push(c, m):
-                    sent.append(str(c.get("telegram_chat_id")))
+                    sent.append(str(c.get("telegram_chat_id") or "ntfy"))
     return sent
 
 
