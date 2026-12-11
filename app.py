@@ -182,7 +182,82 @@ def cached_analyze(ticker: str, light: bool = False):
     sent = {"kr": cached_kr_sent, "us": cached_us_sent}.get(m, lambda: None)()
     if m in D.ASIA:
         sent = cached_asia_sent(m)
-    return S.analyze(tk, sentiment_cache=sent, light=light, regime=cached_regime())
+    out = S.analyze(tk, sentiment_cache=sent, light=light, regime=cached_regime())
+    if not light:
+        _READY[("an", ticker)] = time.time()
+    return out
+
+
+# ── 차트를 빨리 띄우기 ─────────────────────────────────────────────
+# 전체 분석(특히 미국 종목의 기관·펀드 보유 자료)은 10초 넘게 걸리지만 차트에는 가격만 있으면 된다.
+# → 처음 보는 종목은 가격 차트부터 바로 그리고, 전체 분석 · 실적/배당 일정은 뒤에서 받아 다 되면 한 번 조용히 바꿔 끼운다.
+@st.cache_resource(show_spinner=False)
+def _bg_store() -> dict:
+    """화면을 다시 그려도 남는 저장소: (종류, 티커) → 계산이 끝난 시각 · 뒤에서 계산 중인 목록."""
+    return {"ready": {}, "run": set()}
+
+
+_READY = _bg_store()["ready"]
+_BG_RUN = _bg_store()["run"]
+_READY_TTL = {"an": 590, "ev": 3600 * 6 - 60}
+
+
+def _is_ready(kind: str, key: str) -> bool:
+    t = _READY.get((kind, key))
+    return bool(t) and time.time() - t < _READY_TTL[kind]
+
+
+def _warm(kind: str, key: str):
+    """전체 분석(an) · 실적/배당 일정(ev) 을 뒤에서 미리 계산해 캐시에 넣는다."""
+    if _is_ready(kind, key) or (kind, key) in _BG_RUN:
+        return
+    _BG_RUN.add((kind, key))
+
+    def job():
+        try:
+            (cached_analyze if kind == "an" else chart_events)(key)
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            _BG_RUN.discard((kind, key))
+    import threading
+    threading.Thread(target=job, daemon=True).start()
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def quick_chart(ticker: str, name: str = ""):
+    """차트에 필요한 것만 (가격 · 바닥/고점 점수) — 1~2초. 매수·손절 선은 전체 분석이 끝나면 붙는다."""
+    from types import SimpleNamespace
+    tk = K.resolve(ticker)
+    market = D.market_of(tk)
+    px = D.history(tk, period="max" if market == "crypto" else "10y")
+    if px is None or px.empty or len(px) < 60:
+        return None
+    px = px.copy()
+    if market == "kr":
+        try:
+            lp = K.live_price(K.code_of(tk))
+            if lp and px.index[-1].date() == pd.Timestamp.today().date():
+                px.iloc[-1, px.columns.get_loc("close")] = lp
+        except Exception:  # noqa: BLE001
+            pass
+    return SimpleNamespace(ticker=tk, name=name or tk, market=market, px=px, bf=T.bottom_finder(px), tf=T.top_finder(px), plan=None)
+
+
+def _wait_full(raw: str | None, tk: str):
+    """뒤에서 계산 중인 전체 분석 · 일정이 끝나면 화면을 한 번만 다시 그린다 (최대 약 60초 기다림)."""
+    st.session_state["_wf_n"] = 0
+
+    @st.fragment(run_every=1.5)
+    def _poll():
+        n = st.session_state.get("_wf_n", 0) + 1
+        st.session_state["_wf_n"] = n
+        if n > 40:
+            return
+        if (raw is None or _is_ready("an", raw)) and _is_ready("ev", tk):
+            st.session_state["_wf_n"] = 0
+            st.rerun(scope="app")
+    _poll()
 
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -304,7 +379,9 @@ def chart_frames(ticker: str, tf: str):
 
 @st.cache_data(ttl=3600 * 6, show_spinner=False)
 def chart_events(ticker: str):
-    return CD.events(ticker)
+    out = CD.events(ticker)
+    _READY[("ev", ticker)] = time.time()
+    return out
 
 
 BENCH = {"us": "SPY", "kr": "^KS11", "jp": "^N225", "cn": "000001.SS", "hk": "^HSI", "crypto": "BTC-USD"}
@@ -359,6 +436,14 @@ CHART_KEY_HTML = """<details class='ck-box'><summary>차트 표시 설명 — <b
 .ck-m{display:block;color:#8B90A0;font-size:12px}</style>"""
 
 
+def _events_now(tk: str) -> list:
+    """실적·배당 일정: 이미 받아 둔 것이 있으면 바로, 없으면 뒤에서 받고 지금은 빈 목록 (차트를 먼저 띄움)."""
+    if _is_ready("ev", tk):
+        return chart_events(tk)
+    _warm("ev", tk)
+    return []
+
+
 def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: bool = False):
     tfs = list(CD.TIMEFRAMES)
     tfsel = st.segmented_control("봉", tfs, default=US.setting("chart_tf", "일") if US.setting("chart_tf", "일") in tfs else "일",
@@ -394,9 +479,11 @@ def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: boo
                 st.session_state[sk] = []
         _extra["alerts"] = st.session_state[sk]
     html = TV.build(px, bf, tf, a.plan, key=a.ticker, tf_name=tfsel, intraday=intraday, bars_per_day=CD.bars_per_day(px, tfsel),
-                    currency=cur, events=chart_events(a.ticker) if not intraday or tfsel in ("1시간", "2시간", "3시간", "4시간") else [],
+                    currency=cur, events=_events_now(a.ticker) if not intraday or tfsel in ("1시간", "2시간", "3시간", "4시간") else [],
                     default_days=TF_DEFAULT_DAYS.get(tfsel), height=height, page=page, name=a.name or "", extra=_extra)
     components.html(html, height=height + 4)
+    if not page and not _is_ready("ev", a.ticker):
+        _wait_full(None, a.ticker)
     st.markdown(CHART_KEY_HTML + (f"<div class='small' style='margin-top:4px'>{note.lstrip(' ·')}</div>" if note else ""), unsafe_allow_html=True)
 
 
@@ -562,11 +649,27 @@ def page_chart():
                 st.session_state["ticker"] = t
                 st.rerun()
         return
-    a = cached_analyze(raw)
+    full = _is_ready("an", raw)
+    if full:
+        a = cached_analyze(raw)
+    else:   # 처음 보는 종목: 가격 차트부터 바로 → 전체 분석은 뒤에서
+        nm = ""
+        try:
+            for r in (US.get("recent", []) or []) + [{"t": d.get("ticker"), "n": d.get("name")} for d in W.load()]:
+                if r.get("t") == raw and r.get("n"):
+                    nm = r["n"]
+                    break
+        except Exception:  # noqa: BLE001
+            pass
+        a = quick_chart(raw, nm)
+        if a is not None:
+            _warm("an", raw)
     if a is None:
         st.error("데이터를 찾을 수 없습니다. 검색창에서 종목을 다시 선택하세요.")
         return
-    if st.session_state.get("_recent_last") != a.ticker:   # 차트에서 본 종목도 '최근 본 종목' 맨 앞으로 → 다음에 차트를 열면 이 종목부터
+    if not full or not _is_ready("ev", a.ticker):
+        _wait_full(raw, a.ticker)
+    if full and st.session_state.get("_recent_last") != a.ticker:   # 차트에서 본 종목도 '최근 본 종목' 맨 앞으로 → 다음에 차트를 열면 이 종목부터
         st.session_state["_recent_last"] = a.ticker
         US.push_recent(a.ticker, a.name)
     px = a.px["close"].dropna()
@@ -713,6 +816,7 @@ def page_analyze():
         st.rerun()
     if b2.button(":material/refresh: 새로고침", width="stretch", key="refresh_an"):
         st.cache_data.clear()
+        _READY.clear()
         for fn in (D.history, D.info, D.cnn_fear_greed, D.crypto_fear_greed, D.funding_rate):
             fn.cache_clear()
         st.rerun()
