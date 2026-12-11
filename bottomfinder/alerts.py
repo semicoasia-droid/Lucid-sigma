@@ -416,3 +416,39 @@ def run_for_current_user(user: dict | None = None, send: bool = True, log=print,
     if fired:
         US.put("alert_log", logbook[:300])
     return fired
+
+
+# ---------------------------------------------------------------------------
+# 텔레그램 '한 번 누르기' 연결 — ID 를 찾아 붙여넣을 필요 없이
+#   1) 앱이 일회용 코드를 만들어 https://t.me/<봇>?start=<코드> 링크를 보여 준다
+#   2) 사용자가 텔레그램에서 '시작'을 누르면 봇에 "/start <코드>" 메시지가 간다
+#   3) 앱이 봇의 받은 메시지(getUpdates)에서 그 코드를 찾아 그 사람의 채팅 ID 를 저장한다
+# ---------------------------------------------------------------------------
+
+def new_link_code() -> str:
+    import secrets
+    return "ls" + secrets.token_hex(6)
+
+
+def link_url(code: str) -> str | None:
+    bot = bot_username()
+    return f"https://t.me/{bot}?start={code}" if bot and code else None
+
+
+def find_link(code: str) -> dict | None:
+    """'/start <code>' 를 보낸 사람을 찾는다 → {"chat_id", "name"} 또는 None (최근 24시간 메시지 안에서)."""
+    tok = bot_token()
+    if not (tok and code):
+        return None
+    try:
+        r = requests.get(f"https://api.telegram.org/bot{tok}/getUpdates", params={"allowed_updates": '["message"]', "timeout": 0}, timeout=10)
+        ups = (r.json() or {}).get("result") or [] if r.ok else []
+    except Exception:  # noqa: BLE001
+        return None
+    for u in reversed(ups):
+        m = u.get("message") or {}
+        if (m.get("text") or "").strip() == f"/start {code}":
+            ch = m.get("chat") or {}
+            if ch.get("id") is not None:
+                return {"chat_id": str(ch["id"]), "name": ch.get("first_name") or ch.get("username") or ""}
+    return None

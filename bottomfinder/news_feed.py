@@ -756,8 +756,25 @@ def _market_compute() -> list[dict]:
         except Exception:
             return []
 
+    def naver_kr(tk):
+        """코스피: 야후는 당일 봉이 하루 늦게 들어오는 경우가 있어(2026-12-11 확인) 네이버 지수 값을 먼저 쓴다."""
+        idx = {"^KS11": "KOSPI", "^KQ11": "KOSDAQ"}.get(tk)
+        if not idx:
+            return None
+        try:
+            from . import korea as K
+            r = D._get(f"{K.NAVER}/index/{idx}/basic")  # noqa: SLF001
+            j = r.json() if r is not None else {}
+            last = float(str(j["closePrice"]).replace(",", ""))
+            return {"last": last, "chg_pct": float(str(j.get("fluctuationsRatio") or "nan").replace(",", ""))}
+        except Exception:  # noqa: BLE001
+            return None
+
     def one(row):
         label, tk, unit = row
+        nv = naver_kr(tk)
+        if nv:
+            return {"label": label, "ticker": tk, "last": nv["last"], "chg_pct": nv["chg_pct"], "unit": unit}
         try:
             c = closes(tk)
             if len(c) < 1:

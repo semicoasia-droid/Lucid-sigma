@@ -1,0 +1,174 @@
+"""📰 텔레그램으로 보내는 소식 — 속보 · 관심종목 뉴스 · 아침 브리핑 · 장 마감 요약.
+
+GitHub Actions 의 알림 작업(alerts_job.py · 30분마다)이 사용자마다 부른다. 뉴스는 '실시간 뉴스' 화면과 같은 자료(news_feed)를 쓴다.
+보낸 뉴스는 사용자 저장소의 news_state 에 기억해 두어 같은 소식을 두 번 보내지 않는다.
+
+설정(⚙️ › 알림 › 받을 소식) — 모두 기본 켜짐:
+  news_breaking  속보 · 중요 뉴스 (중요도 70 이상 또는 '속보' · 1시간 안 · 한 번에 최대 3건)
+  news_watch     내 관심종목이 제목에 나온 뉴스 (중요도 40 이상 · 1시간 30분 안 · 한 번에 최대 3건)
+  brief_morning  아침 브리핑 (평일 07:30~10:00 KST 첫 실행 때 1번)
+  brief_close    장 마감 요약 — 한국장(15:35~17:30) · 미국장(05:30~07:30, 화~토)
+"""
+from __future__ import annotations
+
+import html
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+KST = ZoneInfo("Asia/Seoul")
+ROOT = Path(__file__).resolve().parent.parent
+OPTIONS = {"news_breaking": "속보 · 중요 뉴스", "news_watch": "내 관심종목 뉴스", "brief_morning": "아침 시장 브리핑 (평일 아침)",
+           "brief_close": "장 마감 요약 (한국장 · 미국장)"}
+_FEED: dict = {"t": 0.0, "v": None}
+
+
+def on(settings: dict, key: str) -> bool:
+    v = (settings or {}).get(key)
+    return True if v is None else bool(v)
+
+
+def feed() -> list[dict]:
+    """뉴스 (작업 한 번에 1번만 받음 · 10분 재사용)."""
+    import time
+    if _FEED["v"] is not None and time.time() - _FEED["t"] < 600:
+        return _FEED["v"]
+    from . import news_feed as NF
+    try:
+        items = NF.get_feed(None, translate_limit=60).get("items") or []
+    except Exception:  # noqa: BLE001
+        items = []
+    _FEED.update(t=time.time(), v=items)
+    return items
+
+
+def _title(it: dict) -> str:
+    return (it.get("title_ko") or it.get("title") or "").strip()
+
+
+def _line(it: dict) -> str:
+    t = html.escape(_title(it))
+    src = html.escape(it.get("source") or "")
+    return (f"• <a href=\"{html.escape(it['url'])}\">{t}</a>" if it.get("url") else f"• {t}") + (f" <i>({src})</i>" if src else "")
+
+
+def _age_min(it: dict, now: datetime) -> float:
+    try:
+        return (now - it["time"]).total_seconds() / 60
+    except Exception:  # noqa: BLE001
+        return 1e9
+
+
+def news_messages(settings: dict, watch: list[dict] | None, sent: set, now: datetime | None = None) -> list[tuple[str, list[str]]]:
+    """[(메시지, [보낸 뉴스 id])] — 속보 묶음 1개 + 관심종목 묶음 1개 (없으면 빈 목록)."""
+    from . import news_feed as NF
+    now = now or datetime.now(timezone.utc)
+    items = feed()
+    out = []
+    if on(settings, "news_breaking"):
+        br = [it for it in items if it["id"] not in sent and _age_min(it, now) <= 60
+              and (it.get("breaking") or it.get("importance", 0) >= 70)]
+        br = sorted(br, key=lambda i: -i.get("importance", 0))[:3]
+        if br:
+            out.append(("🚨 <b>속보 · 중요 뉴스</b>\n" + "\n".join(_line(i) for i in br), [i["id"] for i in br]))
+    if on(settings, "news_watch") and watch:
+        pats = NF._watch_patterns(watch)  # noqa: SLF001
+        names = {d.get("ticker"): (d.get("name") or d.get("ticker")) for d in watch}
+        hit = []
+        for it in items:
+            if it["id"] in sent or _age_min(it, now) > 90 or it.get("importance", 0) < 40:
+                continue
+            text = f"{it.get('title', '')} {it.get('title_ko', '')}"
+            tks = [tk for tk, rx in pats if rx.search(text)]
+            if tks:
+                hit.append((it, tks))
+        hit = sorted(hit, key=lambda x: -x[0].get("importance", 0))[:3]
+        if hit:
+            out.append(("⭐ <b>내 관심종목 뉴스</b>\n" + "\n".join(
+                f"{_line(it)}\n   └ {html.escape(', '.join(names.get(t, t) for t in tks))}" for it, tks in hit),
+                [it["id"] for it, _ in hit]))
+    return out
+
+
+def _strip() -> str:
+    from . import news_feed as NF
+    rows = []
+    for x in NF.market_strip(ttl=300, deadline=8.0) or []:
+        c = x.get("chg_pct")
+        arrow = "🔺" if (c or 0) > 0 else "🔻" if (c or 0) < 0 else "▫️"
+        last = x["last"]
+        v = f"{last:,.2f}" if last < 100 else f"{last:,.0f}"
+        rows.append(f"{arrow} {x['label']} {v}{x.get('unit') or ''}" + (f" ({c:+.2f}%)" if c is not None else ""))
+    return "\n".join(rows)
+
+
+def _events(day: str) -> list[str]:
+    try:
+        d = json.loads((ROOT / "data" / "econ_calendar.json").read_text(encoding="utf-8"))
+        return [f"• {e.get('time', '')} {e['title']}" + (" ⭐" if e.get("importance") == "상" else "")
+                for e in d.get("events", []) if e.get("date") == day]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def brief(kind: str, now: datetime | None = None) -> str:
+    """kind = morning | kr_close | us_close."""
+    from . import news_feed as NF
+    now = now or datetime.now(timezone.utc)
+    k = now.astimezone(KST)
+    head = {"morning": f"☀️ <b>아침 시장 브리핑</b> · {k:%m/%d (%a)}",
+            "kr_close": f"🇰🇷 <b>한국장 마감</b> · {k:%m/%d}",
+            "us_close": f"🇺🇸 <b>미국장 마감</b> · {(k - timedelta(days=1)):%m/%d} (뉴욕)"}[kind]
+    parts = [head, _strip()]
+    if kind == "morning":
+        ev = _events(f"{k:%Y-%m-%d}")
+        if ev:
+            parts.append("📅 <b>오늘 일정</b>\n" + "\n".join(ev[:5]))
+    top = NF.top_stories(feed(), n=5, hours=12)
+    if top:
+        parts.append("📰 <b>주요 뉴스</b>\n" + "\n".join(_line(i) for i in top))
+    parts.append("<i>Lucid-sigma · 받을 소식은 ⚙️ 설정 › 알림에서 바꿀 수 있어요</i>")
+    return "\n\n".join(p for p in parts if p)
+
+
+def due_briefs(settings: dict, done: dict, now: datetime | None = None) -> list[str]:
+    """지금 보낼 차례인 브리핑 종류 (이미 오늘 보낸 것은 빼고)."""
+    now = now or datetime.now(timezone.utc)
+    k = now.astimezone(KST)
+    hm, wd, day = k.hour * 100 + k.minute, k.weekday(), f"{k:%Y-%m-%d}"
+    due = []
+    if on(settings, "brief_morning") and wd < 5 and 730 <= hm < 1000:
+        due.append("morning")
+    if on(settings, "brief_close"):
+        if wd < 5 and 1535 <= hm < 1730:
+            due.append("kr_close")
+        if 1 <= wd <= 5 and 530 <= hm < 730:
+            due.append("us_close")
+    return [x for x in due if (done or {}).get(x) != day]
+
+
+def run_for_user(settings: dict, watch: list[dict] | None, send, state: dict, now: datetime | None = None, log=print) -> int:
+    """한 사용자: 보낼 소식을 보내고 state(news_state)를 고친다. send(text) → bool. 보낸 메시지 수."""
+    now = now or datetime.now(timezone.utc)
+    sent_ids = list(state.get("ids") or [])
+    done = dict(state.get("brief") or {})
+    n = 0
+    day = f"{now.astimezone(KST):%Y-%m-%d}"
+    for kind in due_briefs(settings, done, now):
+        try:
+            if send(brief(kind, now)):
+                n += 1
+                done[kind] = day
+        except Exception as e:  # noqa: BLE001
+            log(f"  브리핑 {kind} 실패: {e}")
+    try:
+        for msg, ids in news_messages(settings, watch, set(sent_ids), now):
+            if send(msg):
+                n += 1
+                sent_ids += ids
+    except Exception as e:  # noqa: BLE001
+        log(f"  뉴스 실패: {e}")
+    state["ids"] = sent_ids[-400:]
+    state["brief"] = done
+    return n

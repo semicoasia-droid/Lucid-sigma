@@ -1,4 +1,5 @@
 # 서버 알림: PC 가 꺼져 있어도 30분마다 관심종목·포트폴리오·알림 규칙을 계산해 텔레그램으로 보낸다.
+# + 속보 · 관심종목 뉴스 · 아침 브리핑 · 장 마감 요약 (bottomfinder/briefing.py)
 # 필요한 Secrets: TELEGRAM_BOT_TOKEN, SUPABASE_URL, SUPABASE_KEY  (설정법: 서버알림_설정방법.md)
 name: alerts
 
@@ -8,6 +9,8 @@ on:
     - cron: "*/30 0-7,13-21 * * 1-5"
     # 코인용: 주말 2시간마다
     - cron: "0 */2 * * 0,6"
+    # 아침 브리핑: 평일 08:30 KST (= 일~목 23:30 UTC)
+    - cron: "30 23 * * 0-4"
   workflow_dispatch:
     inputs:
       test:

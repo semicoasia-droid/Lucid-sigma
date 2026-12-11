@@ -55,6 +55,16 @@ def main(argv=None) -> int:
         except Exception as e:  # noqa: BLE001
             print(f"- {email[:3]}***: 오류 {e}")
             traceback.print_exc(limit=2)
+        try:   # 📰 속보 · 관심종목 뉴스 · 아침 브리핑 · 장 마감 요약 (briefing.py)
+            from bottomfinder import briefing as BR
+            stt = US.get("news_state", {}, max_age=0) or {}
+            n = BR.run_for_user(u.get("settings") or {}, u.get("watchlist") if "watchlist" in u else W.load(),
+                                lambda text: A.send_telegram(chat, text), stt)
+            US.put("news_state", stt)
+            total += n
+            print(f"  소식 {n}건")
+        except Exception as e:  # noqa: BLE001
+            print(f"  소식 오류 {e}")
     print(f"[완료] 알림 {total}건 · {time.time() - t0:.0f}초")
     return 0
 
