@@ -1507,7 +1507,7 @@ def _telegram(events: list[dict]):
         cfg = US.get("settings", {}) or {}
     except Exception:  # noqa: BLE001
         cfg = {}
-    if not (cfg.get("telegram_chat_id") or cfg.get("ntfy_topic")) or not events:
+    if not cfg.get("telegram_chat_id") or not events:
         return
     text = "\n\n".join(e["text"] for e in events)
 

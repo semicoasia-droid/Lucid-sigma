@@ -160,13 +160,13 @@ def _health_section(s: dict):
     c1, c2 = st.columns([1, 1])
     run_now = c1.button(":material/search: 지금 점검하기", key="hl_run", width="stretch")
     on = c2.toggle("고장 나면 텔레그램으로 알려 주기", value=bool(s.get("health_alerts")), key="hl_alert",
-                   disabled=not (s.get("telegram_chat_id") or s.get("ntfy_topic")),
+                   disabled=not s.get("telegram_chat_id"),
                    help="2번 연속(약 1시간) 실패한 것만 알려요. 고쳐지면 '복구' 알림도 와요. 위에 텔레그램 ID 가 있어야 켤 수 있어요.")
     if on != bool(s.get("health_alerts")):
         s["health_alerts"] = on
         if US.put("settings", s):
             st.toast("🩺 고장 알림을 켰어요" if on else "고장 알림을 껐어요")
-    if not (s.get("telegram_chat_id") or s.get("ntfy_topic")):
+    if not s.get("telegram_chat_id"):
         st.caption("아래 '텔레그램 알림 · 소식'에서 텔레그램을 먼저 연결하면 고장 알림을 켤 수 있어요.")
     if run_now:
         with st.spinner("11개 항목을 동시에 점검하는 중… (10초 안팎)"):
