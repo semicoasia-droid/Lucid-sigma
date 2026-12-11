@@ -1269,7 +1269,7 @@ def pick_card(p: dict, rank: int, selected: bool) -> str:
                 f"<div><span>그 밖에</span>{'장 마감에 정리' if mk != 'crypto' else '최대 48시간'}</div>") if p.get("exit") else
                (f"<div><span>목표 {'+' if p.get('side') == 'long' else '-'}{abs(p['t1'] / p['entry'] - 1) * 100:.1f}% (전량)</span>{px(p['t1'], cur)}</div>"
                 f"<div><span>최대 보유</span>{DT.hold_short(mk, p.get('hold'))}</div>"
-                f"<div><span>손익비 (수수료 뺀)</span>1 : {(p.get('net_rr') if p.get('net_rr') is not None else p['rr']):.2f}</div>")))
+                f"<div><span>손익비 (비용 뺀)</span>1 : {_nrr(p):.2f}</div>")))
     why = " · ".join(esc(x) for x in (p.get("reasons") or [])[:3])
     chg = p.get("chg")
     return (f"<div class='pk-card{' sel' if selected else ''}'><div class='pk-top'><span class='rk'>{rank}</span>"
@@ -1312,7 +1312,7 @@ def plan_box(p: dict) -> str:
         ("목표가", f"<b style='color:{PLAN_COLORS['t1']}'>{px(p['t1'], cur)}</b> — 닿으면 <b>전량</b> 매도"),
         ("청산", esc(p.get("trail", ""))),
         ("보유 시간", esc(p.get("time_stop", ""))),
-        ("손익비(수수료 뺀) · 점수" if not p.get("exit") else "점수", ("" if p.get("exit") else f"1 : {(p.get('net_rr') if p.get('net_rr') is not None else p['rr']):.2f} · ") + f"<b style='color:{_grade_color(p['score'])}'>{p['grade']} {p['score']}점</b>"),
+        ("손익비(비용 뺀) · 점수" if not p.get("exit") else "점수", ("" if p.get("exit") else f"1 : {_nrr(p):.2f} · ") + f"<b style='color:{_grade_color(p['score'])}'>{p['grade']} {p['score']}점</b>"),
         ("근거", "<br>".join("• " + esc(x) for x in p.get("reasons") or [])),
     ]
     if p.get("fails"):
@@ -1694,8 +1694,22 @@ def picks_body(market: str, paused: bool, every: int | None):
     rule = DT.SURE_RULE.get(market)
     show_all = False   # 확실 종목만 (검증 안 된 후보는 표시하지 않음)
     if rule:
-        st.markdown(f"<div class='pk-banner info'>✅ 확실 조건을 통과한 종목만 보여 드려요 · "
-                    f"<b>과거 1년 승률 {rule['win'] * 100:.0f}%</b> ({rule['n']}회, 수수료 포함)</div>", unsafe_allow_html=True)
+        rs = None
+        try:   # 1년 ✅ 거래에 '내 실제 비용'을 다시 적용 (미국: 수수료 · SEC · 미끄러짐 · 환전 — ⚙️ 설정)
+            from bottomfinder import dt_sim as _SIM
+            rs = _SIM.rule_stats(market)
+        except Exception:  # noqa: BLE001
+            rs = None
+        if rs:
+            ac = TH.UP if rs["avg_pct"] > 0 else TH.DOWN
+            thin = (" · <span style='color:#FFD54F'>비용을 빼면 남는 게 거의 없어요 — ⚙️ 설정에서 내 수수료를 확인하세요</span>"
+                    if rs["avg_pct"] < 0.1 else "")
+            st.markdown(f"<div class='pk-banner info'>✅ 확실 조건을 통과한 종목만 보여 드려요 · "
+                        f"<b>과거 1년 승률 {rs['win'] * 100:.0f}%</b> · 거래당 <b style='color:{ac}'>{rs['avg_pct']:+.2f}%</b> "
+                        f"({rs['n']}회 · {_cost_txt(market)}){thin}</div>", unsafe_allow_html=True)
+        else:
+            st.markdown(f"<div class='pk-banner info'>✅ 확실 조건을 통과한 종목만 보여 드려요 · "
+                        f"<b>과거 1년 승률 {rule['win'] * 100:.0f}%</b> ({rule['n']}회, 수수료 포함)</div>", unsafe_allow_html=True)
     else:
         st.markdown("<div class='pk-banner warn'>🇰🇷 한국은 과거 검증에서 <b>꾸준히 수익이 난 조건을 찾지 못해</b> ✅ 확실 추천을 내지 않습니다. "
                     "</div>", unsafe_allow_html=True)
@@ -2014,12 +2028,29 @@ def _money(a: dict, market: str | None = None, sure: bool = True) -> dict | None
     rp = (DT.SURE_RISK_PCT if sure else _ALL_RISK_PCT).get(market or "")
     if rp is None or a.get("avg_r") is None:
         return None
-    cost = DT.COST_PCT.get(market, 0.1)
+    cost = __import__("bottomfinder.costs", fromlist=["pct"]).pct(market)
     per = a["avg_r"] * rp / 100 * STAKE                 # 1번 평균
     loss = -(rp + cost) / 100 * STAKE                   # 손절가에 팔면 (손절폭 + 수수료)
     w = a.get("win")
     win = (per - (1 - w) * loss) / w if w else None     # 평균과 맞도록 거꾸로 계산 → 세 숫자가 항상 서로 맞는다
     return {"total": per * 100, "exact": False, "win": win, "loss": loss}
+
+
+def _nrr(p: dict) -> float:
+    """손익비(내 실제 비용 뺀) = (목표폭 − 비용) ÷ (손절폭 + 비용) — 미국은 ⚙️ 설정의 수수료·미끄러짐·환전 기준."""
+    try:
+        e, t1, sp = float(p["entry"]), float(p["t1"]), float(p["stop"])
+        c = __import__("bottomfinder.costs", fromlist=["pct"]).pct(p.get("market")) / 100 * e
+        return max(0.0, (abs(t1 - e) - c) / (abs(e - sp) + c))
+    except Exception:  # noqa: BLE001
+        return p.get("net_rr") if p.get("net_rr") is not None else (p.get("rr") or 0)
+
+
+def _cost_txt(market: str | None) -> str:
+    """'비용 0.60% 포함' — 미국은 ⚙️ 설정의 수수료·미끄러짐·환전을 합친 실제 왕복 비용."""
+    if not market:
+        return "수수료 포함"
+    return __import__("bottomfinder.costs", fromlist=["label"]).label(market)
 
 
 def _won(v: float) -> str:
@@ -2049,10 +2080,10 @@ def _verdict(a: dict, what: str, market: str | None = None, sure: bool = True) -
     if m:
         txt = (f"<b>{esc(what)}: {'수익 구조' if good else '손실 구조'}</b> — 한 번에 100만원씩 사서 목표가 또는 손절가에 팔았다면, "
                f"100번에 <b style='color:{col_}'>{'' if m['exact'] else '약 '}{_won(m['total'])}</b> "
-               f"(100번 중 약 {round((w or 0) * 100)}번 이김 · {_money_line(m)} · 수수료 포함)")
+               f"(100번 중 약 {round((w or 0) * 100)}번 이김 · {_money_line(m)} · {_cost_txt(market)})")
     else:
         txt = (f"<b>{esc(what)}: {'수익 구조' if good else '손실 구조'}</b> — 100번 중 약 {round((w or 0) * 100)}번 이김 · "
-               f"1번 평균 손절폭의 {r * 100:+.0f}% (수수료 포함)")
+               f"1번 평균 손절폭의 {r * 100:+.0f}% ({_cost_txt(market)})")
     if n < 30:
         txt += " · <span style='color:#FFD54F'>아직 거래 수가 적어 우연일 수 있음</span>"
     return f"<div class='pk-banner' style='background:{bg};border:1px solid {col_}55;color:{TEXT}'>{txt}</div>"
@@ -2069,7 +2100,7 @@ def _sure_card(label: str, a: dict, sub: str = "", market: str | None = None) ->
     c = TH.UP if good else TH.DOWN
     if m:
         body = (f"100만원씩 100번 샀다면 <b style='color:{c}'>{'' if m['exact'] else '약 '}{_won(m['total'])}</b><br>"
-                f"({_money_line(m)} · 수수료 포함 · {n}회{' · 표본 적음' if n < 30 else ''})")
+                f"({_money_line(m)} · {_cost_txt(market)} · {n}회{' · 표본 적음' if n < 30 else ''})")
     else:
         body = f"({n}회{' · 표본 적음' if n < 30 else ''})"
     return (f"<div class='dt-card' style='border-color:{c}55'><div class='l'><span>{esc(label)}</span>"
@@ -2099,7 +2130,7 @@ def scorecard_body():
         __import__("bottomfinder.errlog", fromlist=["note"]).note("성적표 모듈 오류", e)
         st.warning(f"성적표 모듈 오류: {e}")
         return
-    st.markdown("<div class='dt-sec'>✅ 확실 추천만 따랐다면? <span class='src'>빨강 = 벌었음 · 파랑 = 잃었음 · 수수료 포함</span></div>",
+    st.markdown("<div class='dt-sec'>✅ 확실 추천만 따랐다면? <span class='src'>빨강 = 벌었음 · 파랑 = 잃었음 · 수수료·미끄러짐 포함 (미국은 ⚙️ 설정의 내 비용)</span></div>",
                 unsafe_allow_html=True)
     _health_banner(TR)
     mks = (DT.backtest_stats().get("markets") or {})

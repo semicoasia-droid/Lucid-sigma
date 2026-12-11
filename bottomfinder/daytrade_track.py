@@ -143,15 +143,39 @@ def simulate(plan: dict, bars: pd.DataFrame, t0: pd.Timestamp, market: str, end_
     return done("TIME", sgn * last, (last - fill) / R, b.index[-1])
 
 
+def _risk_pct(t: dict) -> float | None:
+    try:
+        if t.get("risk_pct"):
+            return float(t["risk_pct"])
+        if t.get("stop") is not None and t.get("entry"):
+            return abs(float(t["entry"]) - float(t["stop"])) / float(t["entry"]) * 100
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def net_r(t: dict, cs: dict | None = None) -> float:
+    """기록된 R(신호용 기준 비용 COST_PCT 를 뺀 값)을 '내 실제 비용'(costs.py · ⚙️ 설정) 기준으로 다시 계산."""
+    from . import costs as CS
+    r = float(t["r_multiple"])
+    mk = t.get("market")
+    rp = _risk_pct(t)
+    if rp:
+        r -= (CS.pct(mk, cs) - COST_PCT.get(mk, 0.1)) / rp
+    return r
+
+
 def stats(trades: list[dict]) -> dict:
-    """n(체결), win(T1 이상 도달 비율), avg_r(=기대값), pf, t2, nofill, maxdd(R), total_r."""
+    """n(체결), win(T1 이상 도달 비율), avg_r(=기대값), pf, t2, nofill, maxdd(R), total_r — 모두 '내 실제 비용'(⚙️ 설정)을 뺀 값."""
+    from . import costs as CS
+    cs = CS.settings()
     allc = len(trades)
     tr = [t for t in trades if t.get("triggered") and t.get("r_multiple") is not None]
     n = len(tr)
     if not n:
         return {"n": 0, "signals": allc, "nofill": (sum(t.get("outcome") == "NOFILL" for t in trades) / allc) if allc else None}
-    r = np.array([t["r_multiple"] for t in tr], dtype=float)
-    win = sum(t["r_multiple"] > 0 for t in tr) / n          # 수수료 빼고 수익으로 끝난 비율
+    r = np.array([net_r(t, cs) for t in tr], dtype=float)
+    win = float((r > 0).sum()) / n                          # 비용 빼고 수익으로 끝난 비율
     pos, neg = r[r > 0].sum(), -r[r < 0].sum()
     eq = np.cumsum(r)
     dd = float((np.maximum.accumulate(np.concatenate([[0], eq])) - np.concatenate([[0], eq])).max())
@@ -161,7 +185,7 @@ def stats(trades: list[dict]) -> dict:
         try:
             e, x = float(t["entry"]), float(t["exit_price"])
             sg = 1 if t.get("side", "long") == "long" else -1
-            pc.append(sg * (x / e - 1) * 100 - COST_PCT.get(t.get("market"), 0.1))
+            pc.append(sg * (x / e - 1) * 100 - CS.pct(t.get("market"), cs))
         except Exception:  # noqa: BLE001
             pass
     pct = {}
@@ -178,11 +202,9 @@ def stats(trades: list[dict]) -> dict:
         x = None
         try:
             if t.get("entry") is not None and t.get("exit_price") is not None:
-                x = (1 if t.get("side", "long") == "long" else -1) * (float(t["exit_price"]) / float(t["entry"]) - 1) * 100 - COST_PCT.get(t.get("market"), 0.1)
-            elif t.get("risk_pct"):
-                x = t["r_multiple"] * float(t["risk_pct"])
-            elif t.get("stop") is not None and t.get("entry"):
-                x = t["r_multiple"] * abs(float(t["entry"]) - float(t["stop"])) / float(t["entry"]) * 100
+                x = (1 if t.get("side", "long") == "long" else -1) * (float(t["exit_price"]) / float(t["entry"]) - 1) * 100 - CS.pct(t.get("market"), cs)
+            elif _risk_pct(t):
+                x = net_r(t, cs) * _risk_pct(t)
         except Exception:  # noqa: BLE001
             x = None
         if x is not None:
@@ -240,12 +262,48 @@ def _save(items: list[dict]) -> bool:
         return False
 
 
+FEATURES = ("rvol", "ext", "trend", "chg", "gap", "vw_slope", "bias", "hm", "risk_pct", "rr", "atr5", "vwap", "price", "hod", "lod",
+            "value", "crowd", "n_setups", "net_rr")
+
+
+def _features(p: dict) -> dict:
+    """신호 순간의 특징 — 나중에 조건을 다시 찾거나 자동매매 규칙을 검증할 때 쓴다 (숫자는 소수 4자리)."""
+    out = {}
+    for k in FEATURES:
+        v = p.get(k)
+        if isinstance(v, bool) or v is None or isinstance(v, str):
+            out[k] = v
+        else:
+            try:
+                out[k] = round(float(v), 4)
+            except (TypeError, ValueError):
+                pass
+    return out
+
+
+def _lag_s(bt: pd.Timestamp, market: str | None) -> float | None:
+    """봉 시각(시장 현지 · 봉 시작) → 지금까지 초. 1분봉이면 60초는 봉이 닫히는 데 걸린 시간."""
+    try:
+        tz = {"kr": "Asia/Seoul", "us": "America/New_York"}.get(market or "", "Asia/Seoul")
+        b = pd.Timestamp(bt)
+        b = b.tz_localize(tz) if b.tzinfo is None else b
+        return round((pd.Timestamp.now(tz="UTC") - b.tz_convert("UTC")).total_seconds(), 1)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def log_picks(picks: list[dict]) -> int:
     """🟢/🟡 계획을 (날짜, 종목, 셋업) 당 1번 기록. 추가된 개수."""
     try:
         with _lock:
             items = load_log(0)
             have = {x.get("id") for x in items}
+            seen_day = {(x.get("date"), x.get("ticker")) for x in items}           # 같은 날 같은 종목이 이미 기록됐는지
+            seen_sure = {(x.get("date"), x.get("ticker")) for x in items if x.get("sure")}
+            fx = None
+            if any(p.get("market") == "us" for p in picks):
+                from . import costs as CS
+                fx = CS.usdkrw()
             add = 0
             for p in picks:
                 if p.get("status") not in ("go", "wait") or "entry" not in p:
@@ -257,13 +315,23 @@ def log_picks(picks: list[dict]) -> int:
                     continue
                 have.add(pid)
                 add += 1
+                dk = (str(bt.date()), p["ticker"])
+                first, first_sure = dk not in seen_day, bool(p.get("sure")) and dk not in seen_sure
+                seen_day.add(dk)
+                if p.get("sure"):
+                    seen_sure.add(dk)
                 items.append({"id": pid, "date": str(bt.date()), "time": bt.strftime("%H:%M"), "ts": str(bt),
                               "market": p.get("market"), "ticker": p["ticker"], "name": p.get("name"), "setup": p.get("setup"),
                               "setup_key": key, "side": p.get("side", "long"), "entry": p["entry"], "stop": p["stop"],
                               "t1": p["t1"], "t2": p["t2"], "hold": p.get("hold"), "score": p.get("score"), "grade": p.get("grade"), "sure": bool(p.get("sure")), "crowd": p.get("crowd"),
                               "status_at_log": p.get("status"), "triggered": False, "trigger_time": None, "outcome": "open",
                               "exit_price": None, "r_multiple": None, "mfe_r": None, "mae_r": None, "resolved_at": None,
-                              "logged_at": DT.now_kst().strftime("%Y-%m-%d %H:%M:%S")})
+                              "logged_at": DT.now_kst().strftime("%Y-%m-%d %H:%M:%S"),
+                              # ↓ 자동매매용 데이터 (2026-12-12~): 신호 순간의 특징 · 지연 · 중복 · 환율
+                              "first": first, "first_sure": first_sure,     # 같은 날 같은 종목의 첫 기록인지 (실제로는 한 번만 삼)
+                              "lag_s": _lag_s(bt, p.get("market")),         # 봉 시각 → 기록까지 걸린 초 (데이터 지연 + 계산 시간)
+                              "fx": fx if p.get("market") == "us" else None,  # 기록 순간 원/달러
+                              "f": _features(p)})
             if add:
                 _save(items)
             return add
@@ -320,6 +388,12 @@ def resolve_open(force: bool = False, min_gap: float = 60) -> int:
                 for x in xs:
                     res = simulate(x, bars, pd.Timestamp(x["ts"]), mk, end, final=final)
                     x.update(res)
+                    try:   # 비용 빼기 전 수익률 (%) — 비용은 볼 때 적용 (costs.py)
+                        if x.get("triggered") and x.get("exit_price") is not None:
+                            sg = 1 if x.get("side", "long") == "long" else -1
+                            x["gross_pct"] = round(sg * (float(x["exit_price"]) / float(x["entry"]) - 1) * 100, 4)
+                    except Exception:  # noqa: BLE001
+                        pass
                     if res["outcome"] != "open":
                         x["resolved_at"] = DT.now_kst().strftime("%Y-%m-%d %H:%M:%S")
                         done += 1
@@ -347,7 +421,14 @@ def live_health(items: list[dict] | None = None) -> list[dict]:
     items = [x for x in items if str(x.get("date") or "") >= SURE_SINCE.get(x.get("market"), "9999")]
     out = []
     for mk, a in (live_summary(items).get("sure_by_market") or {}).items():
-        rule = DT.SURE_RULE.get(mk) or {}
+        rule = dict(DT.SURE_RULE.get(mk) or {})
+        try:   # 과거 성적도 같은 비용(내 실제 비용) 기준으로 맞춰 비교 — 비용 설정만 바꿨는데 경고가 뜨지 않게
+            from . import dt_sim as _SIM
+            rs = _SIM.rule_stats(mk)
+            if rs and rule:
+                rule["win"] = rs["win"]
+        except Exception:  # noqa: BLE001
+            pass
         n, w, ar = a.get("n") or 0, a.get("win"), a.get("avg_r")
         days = len({x.get("date") for x in items if x.get("market") == mk and x.get("sure") and x.get("triggered")})
         if n < HEALTH_MIN_N or days < HEALTH_MIN_DAYS or w is None or not rule:
@@ -393,18 +474,34 @@ def resolve_async():
     threading.Thread(target=resolve_open, daemon=True).start()
 
 
+def sure_once(xs: list[dict]) -> list[dict]:
+    """✅ 기록 중 '같은 날 같은 종목은 처음 1번만' — 실제 계좌는 이미 산 종목을 셋업이 달라도 또 사지 않는다
+    (2026-12-09 CHWY 가 셋업만 바꿔 5번 기록돼 성적이 부풀려진 문제)."""
+    seen, out = set(), []
+    for x in sorted(xs, key=lambda x: str(x.get("ts", ""))):
+        k = (x.get("date"), x.get("ticker"))
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(x)
+    return out
+
+
 def live_summary(items: list[dict] | None = None) -> dict:
     items = load_log() if items is None else items
     res = [x for x in items if x.get("outcome") not in (None, "open")]
-    out = {"all": stats(res), "sure": stats([x for x in res if x.get("sure")]), "n_logged": len(items), "n_open": sum(x.get("outcome") == "open" for x in items),
+    _sr = [x for x in res if x.get("sure")]
+    sure = [x for x in _sr if not x.get("triggered")] + sure_once([x for x in _sr if x.get("triggered")])   # 체결된 것 중 종목·날짜당 첫 번째만
+    out = {"all": stats(res), "sure": stats(sure), "n_logged": len(items), "n_open": sum(x.get("outcome") == "open" for x in items),
+           "n_sure_dup": sum(1 for x in res if x.get("sure")) - len(sure),
            "by_setup": {}, "by_market": {}, "by_grade": {},
-           "sure_by_market": {mk: stats([x for x in res if x.get("sure") and x.get("market") == mk])
+           "sure_by_market": {mk: stats([x for x in sure if x.get("market") == mk])
                               for mk in sorted({x.get("market") for x in res if x.get("sure") and x.get("market")})}}
     for k, f in (("by_setup", "setup_key"), ("by_market", "market"), ("by_grade", "grade")):
         keys = sorted({x.get(f) for x in res if x.get(f)})
         out[k] = {kk: stats([x for x in res if x.get(f) == kk]) for kk in keys}
     tr = sorted([x for x in res if x.get("triggered") and x.get("r_multiple") is not None], key=lambda x: x.get("ts", ""))
-    out["equity"] = list(np.round(np.cumsum([x["r_multiple"] for x in tr]), 2)) if tr else []
+    out["equity"] = list(np.round(np.cumsum([net_r(x) for x in tr]), 2)) if tr else []
     return out
 
 
@@ -684,6 +781,43 @@ def backtest(markets=("kr", "us", "crypto"), days: int = 28, workers: int = 6, o
     return result
 
 
+ARCHIVE_PATH = ROOT / "data" / "dt_live_log.jsonl.gz"
+
+
+def archive(path: Path = ARCHIVE_PATH) -> dict:
+    """끝난(결과가 나온) 실시간 기록을 파일에 영구 보관 — 저장소 기록은 3,000건이 넘으면 오래된 🟢/🟡 부터 지워지므로.
+    id 로 합친다 (같은 id 는 새 값으로). 한 줄에 기록 1건(JSON). 반환 {before, added, updated, total}."""
+    import gzip
+    old: dict = {}
+    if path.exists():
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    x = json.loads(line)
+                    old[x.get("id")] = x
+    before = len(old)
+    items = _raw_read()
+    if not items:                                   # 저장소를 못 읽으면 파일을 건드리지 않는다
+        return {"before": before, "added": 0, "updated": 0, "total": before, "note": "저장소 기록 없음/읽기 실패"}
+    added = updated = 0
+    for x in items:
+        if x.get("outcome") in (None, "open") or not x.get("id"):
+            continue
+        if x["id"] not in old:
+            added += 1
+        elif old[x["id"]] != x:
+            updated += 1
+        old[x["id"]] = x
+    if added or updated:
+        rows = sorted(old.values(), key=lambda x: str(x.get("ts", "")))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with gzip.open(path, "wt", encoding="utf-8") as f:
+            for x in rows:
+                f.write(json.dumps(x, ensure_ascii=False, default=str) + chr(10))
+    return {"before": before, "added": added, "updated": updated, "total": len(old)}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="단타 성적표 — 과거 재현 / 라이브 결과 판정")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -694,12 +828,19 @@ def main(argv=None):
     b.add_argument("--out", default=str(BT_PATH))
     b.add_argument("--trades", default=None, help="거래 단위 결과를 <경로>.<시장>.json 으로 저장 (분석용)")
     sub.add_parser("resolve")
+    sub.add_parser("archive", help="끝난 실시간 기록을 data/dt_live_log.jsonl.gz 에 영구 보관 (자동매매용 데이터)")
     a = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     if a.cmd == "backtest":
         backtest(tuple(m.strip() for m in a.markets.split(",") if m.strip()), a.days, a.workers, Path(a.out),
                  trades_out=Path(a.trades) if a.trades else None)
+    elif a.cmd == "archive":
+        import os
+        from . import watchlist as W
+        W.configure_supabase(os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY"))
+        print("판정 완료:", resolve_open(force=True))
+        print("보관:", archive())
     else:
         print("판정 완료:", resolve_open(force=True))
 

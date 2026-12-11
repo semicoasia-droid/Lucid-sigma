@@ -72,8 +72,9 @@ def touch():
 _warm_started = [False]
 
 
-def warm(jobs: dict, every: float = 60, idle_stop: float = 300, delay: float = 25):
-    """jobs: {key: (fn, fresh, stale)}. 프로세스당 1번만 시작. delay 초 뒤에 첫 계산 (서버가 막 켜졌을 때 첫 화면을 먼저)."""
+def warm(jobs: dict, every: float = 60, idle_stop: float = 300, delay: float = 25, always=None):
+    """jobs: {key: (fn, fresh, stale)}. 프로세스당 1번만 시작. delay 초 뒤에 첫 계산 (서버가 막 켜졌을 때 첫 화면을 먼저).
+    always(key) 가 True 인 일은 아무도 안 쓰고 있어도 계속 돈다 (예: 장중 단타 추천 기록 — 자동매매용 데이터가 끊기지 않게)."""
     with _lock:
         if _warm_started[0]:
             return
@@ -82,15 +83,21 @@ def warm(jobs: dict, every: float = 60, idle_stop: float = 300, delay: float = 2
     def loop():
         time.sleep(delay)
         while True:
-            if time.time() - _last_use[0] < idle_stop:
-                for key, (fn, fresh, stale) in jobs.items():
-                    hit = _store.get(key)
-                    if hit is None or time.time() - hit[0] >= fresh:
-                        with _lock:
-                            if key in _busy:
-                                continue
-                            _busy.add(key)
-                        _refresh(key, fn)
+            busy_now = time.time() - _last_use[0] < idle_stop
+            for key, (fn, fresh, stale) in jobs.items():
+                if not busy_now:
+                    try:
+                        if not (always and always(key)):
+                            continue
+                    except Exception:  # noqa: BLE001
+                        continue
+                hit = _store.get(key)
+                if hit is None or time.time() - hit[0] >= fresh:
+                    with _lock:
+                        if key in _busy:
+                            continue
+                        _busy.add(key)
+                    _refresh(key, fn)
             time.sleep(every)
 
     threading.Thread(target=loop, daemon=True, name="swr-warm").start()

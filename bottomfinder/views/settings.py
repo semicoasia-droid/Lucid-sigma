@@ -33,6 +33,8 @@ def render(pages: list[str], labels: dict):
         else:
             st.rerun()
     st.divider()
+    _cost_section(s)
+    st.divider()
     _alerts_section()
     st.divider()
     _health_section(s)
@@ -243,3 +245,54 @@ def _alerts_section():
             st.rerun()
     st.caption("앱이 열려 있으면 1분마다 확인해 화면 · 소리 · 휴대폰 알림으로, 앱을 닫아도 텔레그램을 연결해 두면 서버가 확인해 보내 드려요.")
     _setup(False)
+
+
+def _cost_section(s: dict):
+    """💸 미국주식 거래 비용 — 단타 성적 · 모의 투자 · 추천 카드의 손익에 그대로 쓰인다."""
+    from .. import costs as CS
+    from .. import dt_sim as SIM
+    st.markdown("### :material/payments: 미국주식 거래 비용")
+    st.caption("단타 성적표 · 모의 투자 · 추천 카드의 수익은 여기 비용을 빼고 계산해요. 증권사 앱의 '해외주식 수수료'와 '환율 우대'를 보고 맞춰 주세요.")
+    cur = {**CS.DEFAULTS, **((s.get("cost") or {}))}
+    c1, c2 = st.columns(2)
+    fee = c1.selectbox("매매 수수료 (한 번 사거나 팔 때)", CS.FEE_CHOICES,
+                       index=CS.FEE_CHOICES.index(cur["us_fee"]) if cur["us_fee"] in CS.FEE_CHOICES else 0,
+                       format_func=lambda x: f"{x:.2f}%" + (" · 기본 요율 (모르면 이것)" if x == 0.25 else " · 이벤트 우대" if x in (0.07, 0.09) else ""),
+                       key="cs_fee")
+    slip = c2.selectbox("미끄러짐 (원하는 값보다 불리하게 체결 · 한쪽)", CS.SLIP_CHOICES,
+                        index=CS.SLIP_CHOICES.index(cur["us_slip"]) if cur["us_slip"] in CS.SLIP_CHOICES else 2,
+                        format_func=lambda x: f"{x:.2f}%" + (" · 권장" if x == 0.05 else ""), key="cs_slip",
+                        help="가격에 닿으면 사는 돌파 주문은 보통 조금 비싸게 체결돼요. 거래가 많은 종목 기준 0.05%를 권해요.")
+    modes = {"hold": "판 돈을 달러로 두고 다시 씀 (환전 비용은 처음 한 번만)", "each": "거래마다 원화로 되돌림 (환전 비용이 매번 두 번)"}
+    fxm = st.radio("환전", list(modes), index=list(modes).index(cur["fx_mode"]) if cur["fx_mode"] in modes else 0,
+                   format_func=modes.get, key="cs_fxm",
+                   help="통합증거금(원화로 주문)은 살 때 원→달러로 자동 환전돼요. 판 돈이 달러로 남으면 다음 매수에 그대로 쓰여 거래마다 환전 비용이 붙지 않아요. "
+                        "판 돈이 원화로 자동으로 돌아오게 설정했다면 아래쪽을 고르세요.")
+    spread = st.selectbox("환전 비용 (한 번 환전할 때)", CS.FX_SPREAD_CHOICES,
+                          index=CS.FX_SPREAD_CHOICES.index(cur["fx_spread"]) if cur["fx_spread"] in CS.FX_SPREAD_CHOICES else 0,
+                          format_func=lambda x: f"{x:.2f}%" + (" · 우대 없음 가정" if x == 1.0 else " · 우대 90%" if x == 0.1 else " · 우대 95%" if x == 0.05 else ""),
+                          key="cs_spread", disabled=(fxm != "each"))
+    new = {"us_fee": float(fee), "us_slip": float(slip), "fx_mode": fxm, "fx_spread": float(spread)}
+    parts = CS.us_parts(new)
+    rs = SIM.rule_stats("us", new)
+    line = " + ".join(f"{k} {v:.3f}%" for k, v in parts.items() if k != "합계" and v)
+    st.markdown(f"**한 번 사고팔 때 비용: {parts['합계']:.2f}%**<br><span style='color:#8C92A6;font-size:13px'>{line}</span>", unsafe_allow_html=True)
+    if rs:
+        col = "#EF5350" if rs["avg_pct"] > 0 else "#5B9CFF"
+        st.markdown(f"<div style='font-size:14px;margin:4px 0 8px'>이 비용이면 미국 ✅ 과거 1년({rs['n']}회): 승률 <b>{rs['win'] * 100:.0f}%</b> · "
+                    f"거래당 <b style='color:{col}'>{rs['avg_pct']:+.2f}%</b> · 비용 전 평균 {rs['gross_avg']:+.2f}% → "
+                    f"<b>왕복 비용이 {rs['breakeven']:.2f}%를 넘으면 손해</b></div>", unsafe_allow_html=True)
+        with st.expander("비용별로 비교하면 (미국 ✅ 과거 1년)"):
+            rows = CS.scenarios(rs["gross"])
+            st.dataframe([{"경우": r["name"], "왕복 비용": f"{r['cost']:.2f}%", "승률": f"{r['win'] * 100:.0f}%",
+                           "거래당": f"{r['avg']:+.2f}%", "1년 합계": f"{r['total']:+.1f}%"} for r in rows],
+                         hide_index=True, width="stretch")
+            st.caption("같은 종목을 들고 있는 동안 또 산 거래는 뺐어요. SEC 수수료는 2026-04-04부터 매도 금액의 0.00206%. "
+                       "FINRA 수수료는 100만원 거래에 0.001달러 수준이라 뺐어요. 양도소득세(연 250만원 넘는 이익의 22%)는 1년 합계로 따로 매겨져 여기엔 없어요.")
+    if st.button(":material/save: 비용 저장", key="cs_save"):
+        s2 = US.get("settings", {}) or {}
+        s2["cost"] = new
+        if US.put("settings", s2):
+            st.success("✅ 저장했어요. 단타 성적 · 모의 투자에 바로 반영돼요.")
+        else:
+            st.error("저장에 실패했습니다. 잠시 후 다시 시도해 주세요.")

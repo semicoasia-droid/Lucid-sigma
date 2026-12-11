@@ -17,6 +17,7 @@ import math
 from bisect import bisect_right
 from pathlib import Path
 
+from . import costs as CS
 from . import daytrade_data as DT
 
 PATH = Path(__file__).resolve().parent.parent / "data" / "dt_sim_trades.json"
@@ -34,6 +35,30 @@ def load() -> dict:
         _CACHE["data"] = json.loads(PATH.read_text(encoding="utf-8"))
         _CACHE["mtime"] = mt
     return _CACHE["data"]
+
+
+def no_overlap(trades: list[dict]) -> list[dict]:
+    """같은 종목을 아직 들고 있는데 또 산 거래는 뺀다 (실제 계좌는 불가능 — 1년 재현에 미국 11건 · 코인 15건 있었음).
+    판 뒤 다시 사는 것(순차 재진입)은 그대로 둔다."""
+    last, out = {}, []
+    for t in sorted(trades, key=lambda t: t["buy_ts"]):
+        k = t.get("t")
+        if k in last and t["buy_ts"] < last[k]:
+            continue
+        last[k] = t["sell_ts"]
+        out.append(t)
+    return out
+
+
+def rule_stats(market: str, cs: dict | None = None) -> dict | None:
+    """✅ 1년 재현 거래(비용 전 매수·매도가)에 '내 실제 비용'을 적용한 성적 {n, win, avg_pct, gross_avg, cost, breakeven}."""
+    g = [(t["sell"] / t["buy"] - 1) * 100 for t in no_overlap([t for t in load().get("trades", []) if t.get("m") == market and t.get("buy")])]
+    if not g:
+        return None
+    c = CS.pct(market, cs)
+    n = [x - c for x in g]
+    return {"n": len(n), "win": sum(x > 0 for x in n) / len(n), "avg_pct": sum(n) / len(n), "gross_avg": sum(g) / len(g),
+            "cost": c, "breakeven": sum(g) / len(g), "gross": g}
 
 
 def _fx_at(fx_days: list[str], fx: dict, day: str) -> float:
@@ -124,12 +149,13 @@ def run(market: str, capital: float, d0: str | None = None, d1: str | None = Non
     rows = [t for t in rows if (not d0 or t["day"] >= d0) and (not d1 or t["day"] <= d1)]
     rows.sort(key=lambda t: t["kb"])
     done, excluded, skipped = [], [], []
+    cs = CS.settings()
     slots = max(1, int(slots or 1))
     per = capital / slots                                # 한 번에 slots 종목까지 · 돈은 똑같이 나눔
     active: list[str] = []
     for t in rows:
         mk = t["m"]
-        cost = DT.COST_PCT.get(mk, 0.1) / 100
+        cost = CS.pct(mk, cs) / 100                      # 내 실제 비용 (⚙️ 설정 · 미국은 수수료+SEC+미끄러짐+환전)
         rate = 1.0 if mk == "kr" else _fx_at(fx_days, fx, t["buy_ts"][:10])
         px_krw = t["buy"] * rate
         base = {**t, "name": names.get(t["t"], t["t"]), "rate": rate, "px_krw": px_krw}

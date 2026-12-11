@@ -1967,7 +1967,17 @@ try:   # 서버가 켜져 있고 누가 쓰고 있는 동안 단타 추천을 �
     # 공모주 · 신규 상장도 뒤에서 미리 (📅 일정 화면을 처음 열 때 기다리지 않게)
     _jobs["ipo"] = ((lambda: _il.import_module("bottomfinder.ipo_data").prefetch_all() or 1), 600, 86400)
     _jobs["health"] = ((lambda: _il.import_module("bottomfinder.health").run_all()), 600, 3600)
-    _SWR.warm(_jobs, every=30)
+    _jobs["dt_resolve"] = ((lambda: _il.import_module("bottomfinder.daytrade_track").resolve_open() or 1), 300, 3600)   # 추천 결과 판정 (5분마다)
+    def _always(key: str) -> bool:
+        """장중엔 아무도 안 봐도 단타 추천을 계속 계산 → 기록(자동매매용 데이터)이 끊기지 않게.
+        예전엔 누가 앱을 연 동안에만 계산돼 미국 12/8 · 12/10 기록이 통째로 빠졌다."""
+        if key == "dt_resolve":
+            return True
+        if not key.startswith("picks|"):
+            return False
+        _mk = key.split("|", 1)[1]
+        return _il.import_module("bottomfinder.daytrade_data").trade_window(_mk).get("session") in ("reg", "24h")
+    _SWR.warm(_jobs, every=30, always=_always)
 except Exception:  # noqa: BLE001
     pass
 try:   # 중요한 바깥 데이터가 끊겼을 때만 맨 위에 안내 띠 (점검은 뒤에서 10분마다 · 기다리지 않음)
