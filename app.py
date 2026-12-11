@@ -1351,38 +1351,10 @@ def page_live():
 
     board()
 
-    tabs = st.tabs([":material/notifications: 가격 알림 · 편집", ":material/history: 알림 기록"] + ([":material/settings: 백그라운드 모니터"] if local else []))
-    t1, t2 = tabs[0], tabs[1]
-    t3 = tabs[2] if local else None
-    with t1:
-        st.caption("매수 희망가(이하로 내려오면) · 목표가(이상 올라가면)를 적어 두면 그 가격에 닿을 때 알려 드려요. "
-                   "'삭제'를 체크하고 저장하면 관심종목에서 빠집니다.")
-        ed = pd.DataFrame([{"티커": d["ticker"], "이름": d.get("name", ""), "매수 희망가 ↓": d.get("alert_below"),
-                            "목표가 ↑": d.get("alert_above"), "삭제": False} for d in items])
-        new = st.data_editor(ed, hide_index=True, width="stretch", disabled=["티커", "이름"], key="watch_edit",
-                             column_config={"매수 희망가 ↓": st.column_config.NumberColumn(format="%.4f", min_value=0),
-                                            "목표가 ↑": st.column_config.NumberColumn(format="%.4f", min_value=0),
-                                            "삭제": st.column_config.CheckboxColumn()})
-        if st.button(":material/save: 저장", type="primary"):
-            dels, ch = set(), {}
-            for (_, r), d in zip(new.iterrows(), items):
-                if r["삭제"]:
-                    dels.add(d["ticker"])
-                    continue
-                ch[d["ticker"]] = {"alert_below": None if pd.isna(r["매수 희망가 ↓"]) else float(r["매수 희망가 ↓"]),
-                                   "alert_above": None if pd.isna(r["목표가 ↑"]) else float(r["목표가 ↑"])}
-            if W.update(ch, dels):   # 저장된 최신 목록 기준으로 고친다 (그 사이 다른 기기에서 추가한 종목은 지켜짐)
-                st.toast("저장했습니다")
-            st.rerun()
-    with t2:
-        log = ROOT / "signals_log.csv"
-        if log.exists():
-            st.dataframe(pd.read_csv(log, encoding="utf-8-sig").iloc[::-1].head(100), hide_index=True, width="stretch")
-        else:
-            st.write("아직 알림이 없습니다.")
-    if t3 is None:
+    # 가격 알림 편집 · 알림 기록은 차트 안의 '알림'에서만 (관심종목 화면에서는 뺌)
+    if not local:
         return
-    with t3:
+    with st.expander(":material/settings: 백그라운드 모니터 (이 컴퓨터에서만)"):
         st.markdown("""
 **monitor.bat** 을 켜 두면 대시보드를 닫아도 5분마다 관심종목을 다시 계산해 **새로 생긴 신호만** 알려줍니다.
 - 일봉·1시간봉 BOTTOM / TOP 신호 · 바닥/고점 점수 70 돌파 · 추세 전환/이탈
@@ -1455,9 +1427,14 @@ def page_market():
     c3, c4 = st.columns(2)
     js = us.extra.get("cnn")
     if js:
-        c3.plotly_chart(gauge(100 - js["fear_and_greed"]["score"], f"CNN 공포 (원지수 {js['fear_and_greed']['score']:.0f})"), width="stretch")
+        _v = float(js["fear_and_greed"]["score"])
+        c3.plotly_chart(gauge(_v, f"CNN 공포·탐욕 — {fng_label(_v)}", color=fng_color(_v)), width="stretch")
     if not cfg.empty:
-        c4.plotly_chart(gauge(100 - cfg.iloc[-1], f"크립토 공포 (원지수 {cfg.iloc[-1]:.0f})"), width="stretch")
+        _v = float(cfg.iloc[-1])
+        c4.plotly_chart(gauge(_v, f"크립토 공포·탐욕 — {fng_label(_v)}", color=fng_color(_v)), width="stretch")
+    if js or not cfg.empty:
+        st.markdown("<div class='small'>공포·탐욕 지수는 원래 숫자 그대로예요: <b>0 = 극단적 공포 · 50 = 중립 · 100 = 극단적 탐욕</b> "
+                    "(위의 '시장별 공포 점수'와는 방향이 반대 — 그쪽은 높을수록 공포).</div>", unsafe_allow_html=True)
     caps = us.extra.get("capitulation", [])
     if caps:
         st.error("🚨 공포가 갑자기 커졌어요 — 과거엔 바닥 근처에서 자주 나온 신호입니다. (" + " · ".join(caps) + ")")
@@ -1721,9 +1698,19 @@ def sidebar_quotes():
 
 @st.cache_data(ttl=900, show_spinner=False)
 def sidebar_fng():
+    """(지금, 어제, 1주 전) — CNN·크립토 각각. 0 = 극단적 공포 · 100 = 극단적 탐욕 (원래 지수 그대로)."""
     js, cf = D.cnn_fear_greed(), D.crypto_fear_greed()
-    return (float(js["fear_and_greed"]["score"]) if js and "fear_and_greed" in js else None,
-            float(cf.iloc[-1]) if not cf.empty else None)
+    cnn = None
+    if js and "fear_and_greed" in js:
+        f = js["fear_and_greed"]
+        cnn = (float(f["score"]), f.get("previous_close"), f.get("previous_1_week"))
+    cfg = (float(cf.iloc[-1]), float(cf.iloc[-2]) if len(cf) > 1 else None, float(cf.iloc[-8]) if len(cf) > 7 else None) if not cf.empty else None
+    return cnn, cfg
+
+
+def fng_label(v):
+    """CNN · alternative.me 와 같은 구간 이름."""
+    return "극단적 공포" if v < 25 else "공포" if v < 45 else "중립" if v <= 55 else "탐욕" if v <= 75 else "극단적 탐욕"
 
 
 def fng_color(v):
@@ -1771,6 +1758,11 @@ a.sb-brand .tt, a.sb-brand .tt * {text-decoration:none !important;} a.sb-brand .
 .sb-fg {margin: 6px 0 2px 0;} .sb-fg .l {display:flex; justify-content:space-between; font-size: 12px; color:#8C92A6; font-weight:600;}
 .sb-track {height:6px; background:#1B2030; border-radius: 3px; margin-top: 4px; position: relative;}
 .sb-track > div {height:100%; border-radius:3px;}
+.sb-fg .l i {font-style:normal; color:#5C6378; font-weight:500; font-size:11px;}
+.sb-fgp {display:flex; justify-content:space-between; font-size:10.5px; color:#5C6378; margin-top:3px;}
+.sb-fgn {font-size:11px; color:#7C8296; line-height:1.5; margin-top:8px;}
+@media (max-width: 640px) {section[data-testid="stSidebar"] {width: min(88vw, 360px) !important; min-width: min(88vw, 360px) !important;}
+  [data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {padding-bottom: 96px !important;}}
 .sb-w {display:flex; height: 8px; border-radius: 4px; overflow: hidden; margin: 4px 0 2px 0;}
 .sb-wl {font-size: 11.5px; color:#8C92A6; font-weight: 700; margin-top: 7px;}
 .sb-leg {display:flex; flex-wrap: wrap; gap: 5px; font-size: 11px; font-weight: 700; color:#C6CAD6;}
@@ -1825,12 +1817,17 @@ def render_sidebar_rest():
         reg = cached_regime()
         cnn, cfg = sidebar_fng()
         fg_html = ""
-        for nm, v in (("CNN 공포·탐욕", cnn), ("크립토 공포·탐욕", cfg)):
-            if v is None:
+        for nm, sub, x in (("CNN 공포·탐욕", "미국 주식", cnn), ("크립토 공포·탐욕", "코인", cfg)):
+            if x is None:
                 continue
+            v, y, wk = x
             col = fng_color(v)
-            fg_html += (f"<div class='sb-fg'><div class='l'><span>{nm}</span><span style='color:{col}'>{v:.0f}</span></div>"
-                        f"<div class='sb-track'><div style='width:{v:.0f}%;background:{col}'></div></div></div>")
+            past = " · ".join(t for t in (f"어제 {y:.0f}" if y is not None else "", f"1주 전 {wk:.0f}" if wk is not None else "") if t)
+            fg_html += (f"<div class='sb-fg'><div class='l'><span>{nm} <i>{sub}</i></span><span style='color:{col}'>{v:.0f} · {fng_label(v)}</span></div>"
+                        f"<div class='sb-track'><div style='width:{max(v, 2):.0f}%;background:{col}'></div></div>"
+                        f"<div class='sb-fgp'><span>공포 0</span><span>{past}</span><span>탐욕 100</span></div></div>")
+        if fg_html:
+            fg_html += "<div class='sb-fgn'>숫자가 낮을수록 사람들이 겁먹은 상태예요. 극단적 공포는 과거에 바닥 근처에서 자주 나왔어요.</div>"
         st.markdown(f"<div class='sb-sec'>시장 심리</div><div class='sb-card'>"
                     f"<div class='sb-reg' style='color:{reg.color}'><span class='sb-dot' style='background:{reg.color}'></span>{reg.label}"
                     f"</div><div class='small' style='margin:2px 0 6px 17px'>금리 · 달러 · 유동성으로 본 시장 환경"
@@ -2090,9 +2087,8 @@ APP_JS = """<script>
       const more = t.closest('.st-key-mnav button');
       if (more && more.innerText.trim() === '더보기') { const ex = doc.querySelector('[data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapsedControl"] button, button[aria-label="Expand sidebar"]'); if (ex) setTimeout(() => ex.click(), 0); }
       const isNav = !!t.closest('[data-testid="stSidebar"] [role="radiogroup"], .st-key-mnav, a[href^="?home"]');
-      start(isNav);
+      if (isNav) start(true);   // 같은 메뉴 안의 버튼(차트 주봉·일봉 등)은 위 로딩 막대를 띄우지 않음
     }, true);
-    document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT' && !e.target.closest('.st-key-chart_alert_bus')) start(false); }, true);
   }
   // 금액 입력칸(UI.money_input): 입력하는 동안 천 단위 쉼표를 자동으로 (1000 → 1,000). 칸 이름 끝의 보이지 않는 표시(U+2060)로 찾는다.
   if (!window.__bfMoney) {
