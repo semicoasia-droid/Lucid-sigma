@@ -128,6 +128,9 @@ def _setup(is_local: bool):
     bot = A.bot_username()
     step1 = (f"1. [**@{bot}** 알림 봇 열기](https://t.me/{bot}) → 텔레그램에서 **시작(Start)** 을 누릅니다." if bot else
              "1. 텔레그램에서 Lucid-sigma 알림 봇을 열고 **시작(Start)** 을 누릅니다.")
+    if not bot:
+        st.warning("서버에 텔레그램 알림 봇이 아직 연결되지 않았어요 — 지금은 ID 를 저장해도 알림이 가지 않아요. "
+                   "(관리자: @BotFather 로 봇을 만들고 토큰을 Streamlit Secrets 의 [telegram] bot_token 에 넣으면 바로 됩니다.)", icon="⚠️")
     st.markdown(step1 + "\n2. [**@userinfobot**](https://t.me/userinfobot) 에게 아무 말이나 보내면 내 **ID**(숫자)를 알려 줍니다."
                 "\n3. 그 숫자를 아래에 붙여넣고 **저장 → 테스트**.")
     c1, c2, c3 = st.columns([2, 1, 1], vertical_alignment="bottom")
@@ -136,9 +139,8 @@ def _setup(is_local: bool):
         US.set_setting("telegram_chat_id", v.strip())
         st.toast("저장했습니다")
     if c3.button("📨 테스트", width="stretch", key="tg_test"):
-        ok = A.send_telegram(v.strip() or None, "✅ Lucid-sigma 알림 테스트 — 연결되었습니다.")
-        (st.success if ok else st.error)("보냈습니다. 텔레그램을 확인하세요." if ok else
-                                         "보내지 못했습니다 — ID 숫자가 맞는지, 알림 봇에서 '시작'을 눌렀는지 확인해 주세요.")
+        ok, why = A.test_telegram(v.strip(), "✅ Lucid-sigma 알림 테스트 — 연결되었습니다.")
+        (st.success if ok else st.error)("보냈습니다. 텔레그램을 확인하세요." if ok else f"보내지 못했어요 — {why}")
     ea = st.toggle("관심종목 실적 발표 2일 전 알림", value=US.setting("earn_alerts", True))
     if ea != US.setting("earn_alerts", True):
         US.set_setting("earn_alerts", ea)

@@ -164,7 +164,23 @@ def info(ticker: str) -> dict:
         return {}
 
 
-@ttl_cache(3600)
+def _eps_live(ticker: str, period: str, s: pd.Series) -> pd.Series:
+    """미국 종목: 야후 EPS 에 SEC 공식 보고서 · 실적 발표 속보의 더 새로운 기간 EPS 를 이어 붙인다 (fundamentals_live)."""
+    if not ticker or any(ch in ticker for ch in ".^=") or ticker.endswith("-USD"):
+        return s
+    try:
+        from . import fundamentals_live as FL
+        base = pd.DataFrame({"eps": s.values, "date": s.index}) if len(s) else pd.DataFrame()
+        df = FL.latest(ticker, period, base)
+        if df is None or df.empty or "eps" not in df:
+            return s
+        out = pd.Series(df["eps"].values, index=pd.to_datetime(df["date"].values), dtype=float).dropna()
+        return out.sort_index() if len(out) >= len(s) else s
+    except Exception:  # noqa: BLE001
+        return s
+
+
+@ttl_cache(1800)
 def annual_eps(ticker: str) -> pd.Series:
     """연간 희석 EPS (회계연도 말 기준). 최근 4~5년."""
     try:
@@ -177,7 +193,7 @@ def annual_eps(ticker: str) -> pd.Series:
         if row in inc.index:
             s = inc.loc[row].dropna().astype(float)
             s.index = pd.to_datetime(s.index)
-            return s.sort_index()
+            return _eps_live(ticker, "annual", s.sort_index())
     # 일본·중국·홍콩 종목은 EPS 행이 없는 경우가 많다 → 순이익 ÷ 발행주식수, 재무통화가 거래통화와 다르면 환산
     for row in ("Net Income Common Stockholders", "Net Income"):
         if row in inc.index:
@@ -207,20 +223,20 @@ def fx_rate(src: str | None, dst: str | None) -> float | None:
     return None
 
 
-@ttl_cache(3600)
+@ttl_cache(1800)
 def quarterly_eps(ticker: str) -> pd.Series:
     try:
         inc = yf.Ticker(ticker).quarterly_income_stmt
     except Exception:
-        return pd.Series(dtype=float)
+        inc = None
     if inc is None or inc.empty:
-        return pd.Series(dtype=float)
+        return _eps_live(ticker, "quarter", pd.Series(dtype=float))
     for row in ("Diluted EPS", "Basic EPS"):
         if row in inc.index:
             s = inc.loc[row].dropna().astype(float)
             s.index = pd.to_datetime(s.index)
-            return s.sort_index()
-    return pd.Series(dtype=float)
+            return _eps_live(ticker, "quarter", s.sort_index())
+    return _eps_live(ticker, "quarter", pd.Series(dtype=float))   # 야후 표에 EPS 행이 없을 때 (2026-12 확인) → SEC · 속보
 
 
 @ttl_cache(3600)

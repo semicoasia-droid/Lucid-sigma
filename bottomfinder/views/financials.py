@@ -207,12 +207,27 @@ def _kr_income(code: str, period: str) -> pd.DataFrame:
     return df
 
 
+@st.cache_data(ttl=900, show_spinner=False)
+def _us_income_live(ticker: str, period: str) -> pd.DataFrame:
+    """미국 종목: 야후 재무제표 + SEC 공식 보고서 + 실적 발표 속보 (15분마다 다시 확인)."""
+    from .. import fundamentals_live as FL
+    base = _yf_income(ticker, period)
+    try:
+        return FL.latest(ticker, period, base)
+    except Exception as e:  # noqa: BLE001
+        __import__("bottomfinder.errlog", fromlist=["note"]).note("실적 최신화(SEC·속보)", e)
+        return base
+
+
 def income(ticker: str, period: str) -> tuple[pd.DataFrame, str]:
     """(표준 손익표, 통화). period = 'quarter' | 'annual'."""
     if _is_kr(ticker):
         return _kr_income(K.code_of(ticker), period), "KRW"
     inf = D.info(ticker)
-    return _yf_income(ticker, period), (inf.get("financialCurrency") or inf.get("currency") or "")
+    cur = inf.get("financialCurrency") or inf.get("currency") or ""
+    if cur == "USD" and "." not in ticker:
+        return _us_income_live(ticker, period), cur
+    return _yf_income(ticker, period), cur
 
 
 # ---------------------------------------------------------------------------
@@ -596,12 +611,20 @@ def _sec_income(a):
         cap += " 흐린 막대는 컨센서스(추정치)."
     if _is_kr(a.ticker):
         cap += " 출처: 네이버 증권(지배주주 순이익)."
+    elif "src" in df.columns:
+        from .. import fundamentals_live as FL
+        cap += f" 출처: SEC 공식 보고서 + 야후 · 15분마다 확인. {FL.asof_text(df, period)}."
+        if df.get("flash", pd.Series(dtype=bool)).any():
+            cap += " 마지막 분기는 실적 발표 속보라 매출 · 순이익만 있고 EPS 는 순이익 ÷ 주식 수(약)예요 — 공식 보고서가 나오면 자동으로 채워져요."
     else:
         cap += f" 출처: yfinance · 재무통화 {cur or '-'}."
     st.caption(cap)
     with st.expander("표로 보기"):
         show = df.drop(columns=["date"], errors="ignore").copy()
         show["est"] = show["est"].map({True: "추정", False: ""})
+        if "src" in show.columns:
+            show["est"] = [("속보" if s_ == "flash" else "SEC" if s_ == "sec" else "") or e_ for s_, e_ in zip(show["src"], show["est"])]
+            show = show.drop(columns=["src", "flash", "filed"], errors="ignore")
         show = show.rename(columns={"revenue": "매출", "gross": "매출총이익", "op": "영업이익", "net": "순이익", "eps": "EPS",
                                     "est": "구분"})
         st.dataframe(show, width="stretch")

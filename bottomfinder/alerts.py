@@ -173,6 +173,32 @@ def bot_username() -> str | None:
     return name
 
 
+def test_telegram(chat_id: str | None, text: str) -> tuple[bool, str]:
+    """설정 화면 '테스트' 용 — (성공, 실패 이유를 사람 말로)."""
+    tok = bot_token()
+    if not tok:
+        return False, ("서버에 알림 봇이 아직 설정되지 않았어요 (봇 토큰 없음). 관리자가 텔레그램 @BotFather 로 봇을 만들고 "
+                       "그 토큰을 Streamlit Secrets 에 [telegram] bot_token 으로 넣어야 해요.")
+    chat = (chat_id or "").strip()
+    if not chat.lstrip("-").isdigit():
+        return False, "ID 는 숫자만 넣어 주세요 (@아이디가 아니라 @userinfobot 이 알려 주는 숫자)."
+    try:
+        r = requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
+                          json={"chat_id": chat, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True}, timeout=15)
+        if r.ok:
+            return True, ""
+        d = str((r.json() or {}).get("description", ""))
+    except Exception as e:  # noqa: BLE001
+        return False, f"텔레그램에 연결하지 못했어요 ({type(e).__name__}). 잠시 뒤 다시 해 보세요."
+    if "chat not found" in d:
+        return False, "알림 봇이 아직 나를 몰라요 — 텔레그램에서 알림 봇을 열고 '시작(Start)'을 먼저 누른 뒤 다시 테스트하세요. ID 숫자도 확인해 주세요."
+    if "blocked" in d:
+        return False, "텔레그램에서 알림 봇을 차단해 두었어요 — 봇 대화방에서 차단을 풀고 '시작'을 눌러 주세요."
+    if "Unauthorized" in d or "401" in d:
+        return False, "서버의 봇 토큰이 맞지 않아요 (관리자: @BotFather 에서 토큰을 다시 확인해 Secrets 에 넣어 주세요)."
+    return False, f"텔레그램이 거절했어요: {d[:120]}"
+
+
 def send_telegram(chat_id: str | None, text: str) -> bool:
     tok, chat = bot_token(), chat_id or os.getenv("TELEGRAM_CHAT_ID")
     if not (tok and chat):
