@@ -484,7 +484,7 @@ _OI_DOWN_UNTIL = [0.0]  # OpenInsider 가 느릴 때 10분간 건너뛰는 서�
 def _openinsider_table(url: str) -> pd.DataFrame:
     if time.time() < _OI_DOWN_UNTIL[0]:
         return pd.DataFrame()
-    r = _get(url, timeout=8, headers={"User-Agent": "Mozilla/5.0"})
+    r = _get(url, timeout=4, headers={"User-Agent": "Mozilla/5.0"})   # 느리면 4초에 포기 (야후 자료로 대체)
     if r is None:
         _OI_DOWN_UNTIL[0] = time.time() + 1800
         return pd.DataFrame()
@@ -510,11 +510,15 @@ def _openinsider_table(url: str) -> pd.DataFrame:
 @ttl_cache(1800)
 def openinsider(ticker: str, days: int = 365) -> pd.DataFrame:
     """해당 종목의 내부자 장내 매수(P)·매도(S) 내역. OpenInsider 실패 시 야후(SEC Form 4)로 대체."""
-    df = _openinsider_table(f"http://openinsider.com/screener?s={ticker}&fd={days}&xp=1&xs=1&cnt=200")
-    if not df.empty:
-        df.attrs["source"] = "OpenInsider"
-        return df
-    yt = insider_transactions(ticker)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(2) as ex:   # OpenInsider 와 야후를 동시에 받아, OpenInsider 가 느리거나 막혀도 기다리지 않게
+        f_oi = ex.submit(_openinsider_table, f"http://openinsider.com/screener?s={ticker}&fd={days}&xp=1&xs=1&cnt=200")
+        f_yt = ex.submit(insider_transactions, ticker)
+        df = f_oi.result()
+        if not df.empty:
+            df.attrs["source"] = "OpenInsider"
+            return df
+        yt = f_yt.result()
     if yt is None or yt.empty or "Text" not in yt.columns:
         return pd.DataFrame()
     txt = yt["Text"].fillna("")

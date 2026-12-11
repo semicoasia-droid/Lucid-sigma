@@ -1860,6 +1860,7 @@ def render_picks():
     try:                                                # 성적표용 기록 결과 판정 (백그라운드, 60초 간격 제한)
         from .. import daytrade_track as TR
         TR.resolve_async()
+        _health_banner(TR, market)
     except Exception:  # noqa: BLE001
         pass
 
@@ -2072,6 +2073,18 @@ def _sure_card(label: str, a: dict, sub: str = "", market: str | None = None) ->
             + f"<div class='sub'>{body}{'<br>' + sub if sub else ''}</div></div>")
 
 
+def _health_banner(TR, market: str | None = None):
+    """✅ 실제 성적이 과거 1년보다 크게 나쁘면 숨기지 않고 빨간 경고."""
+    try:
+        bad = [b for b in TR.live_health() if market is None or b["market"] == market]
+    except Exception:  # noqa: BLE001
+        return
+    for b in bad:
+        st.markdown(f"<div class='pk-banner warn'>⚠️ {TR.MK_NAME.get(b['market'], b['market'])} ✅ 확실 추천의 <b>실제 성적이 과거보다 크게 나빠요</b> — "
+                    f"실제 {b['n']}번 거래 · {esc(b['why'])}. 시장 분위기가 바뀌었을 수 있어요. 다시 좋아지기 전까지는 투자금을 줄이거나 쉬세요.</div>",
+                    unsafe_allow_html=True)
+
+
 def scorecard_body():
     try:
         from .. import daytrade_track as TR
@@ -2080,6 +2093,7 @@ def scorecard_body():
         return
     st.markdown("<div class='dt-sec'>✅ 확실 추천만 따랐다면? <span class='src'>초록 = 벌었음 · 빨강 = 잃었음 · 수수료 포함</span></div>",
                 unsafe_allow_html=True)
+    _health_banner(TR)
     mks = (DT.backtest_stats().get("markets") or {})
     lmk = (DT.backtest_long().get("markets") or {})   # 긴 기간(코인·한국·미국 1년) 결과가 있으면 그것을 우선
     cards = []

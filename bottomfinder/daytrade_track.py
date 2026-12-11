@@ -228,7 +228,10 @@ def load_log(max_age: float = 30) -> list[dict]:
 
 
 def _save(items: list[dict]) -> bool:
-    items = items[-CAP:]
+    if len(items) > CAP:   # ✅ 확실 추천 기록은 실제 성적 누적이라 절대 버리지 않고, 나머지(🟢/🟡)만 오래된 것부터 줄인다
+        others = [i for i, x in enumerate(items) if not x.get("sure")]
+        drop = set(others[:max(0, len(items) - CAP)])
+        items = [x for i, x in enumerate(items) if i not in drop]
     try:
         _raw_write(items)
         _cache.update(t=time.time(), v=items)
@@ -324,9 +327,63 @@ def resolve_open(force: bool = False, min_gap: float = 60) -> int:
                         x.update(outcome="NOFILL", resolved_at=DT.now_kst().strftime("%Y-%m-%d %H:%M:%S"))
                         done += 1
             _save(items)
-            return done
+        if done:
+            _health_notify()
+        return done
     except Exception:  # noqa: BLE001
         return 0
+
+
+# ✅ 실제 성적 감시: 실제 기록이 과거 1년 성적보다 크게 나쁘면 화면에 경고 + 텔레그램(설정돼 있으면 시장마다 1주일에 1번)
+HEALTH_MIN_N, HEALTH_MIN_DAYS, HEALTH_DROP, HEALTH_GAP_DAYS = 10, 5, 0.15, 7
+# 시장별 지금 ✅ 규칙을 쓰기 시작한 날 — 그 전 기록(다른 규칙)으로는 판단하지 않는다. 규칙을 바꾸면 이 날짜도 바꿀 것.
+SURE_SINCE = {"kr": "2026-12-05", "us": "2026-12-11", "crypto": "2026-12-11"}
+MK_NAME = {"kr": "한국", "us": "미국", "crypto": "코인"}
+
+
+def live_health(items: list[dict] | None = None) -> list[dict]:
+    """시장별 ✅ 실제 성적이 과거 성적보다 크게 나쁜지. [{market, n, win, avg_r, bt_win, why}]"""
+    items = load_log() if items is None else items
+    items = [x for x in items if str(x.get("date") or "") >= SURE_SINCE.get(x.get("market"), "9999")]
+    out = []
+    for mk, a in (live_summary(items).get("sure_by_market") or {}).items():
+        rule = DT.SURE_RULE.get(mk) or {}
+        n, w, ar = a.get("n") or 0, a.get("win"), a.get("avg_r")
+        days = len({x.get("date") for x in items if x.get("market") == mk and x.get("sure") and x.get("triggered")})
+        if n < HEALTH_MIN_N or days < HEALTH_MIN_DAYS or w is None or not rule:
+            continue
+        why = []
+        if w < rule["win"] - HEALTH_DROP:
+            why.append(f"승률 {w * 100:.0f}% (과거 1년 {rule['win'] * 100:.0f}%)")
+        if n >= 15 and ar is not None and ar < 0:
+            why.append(f"평균 손익이 손해 ({ar:+.2f}R)")
+        if why:
+            out.append({"market": mk, "n": n, "win": w, "avg_r": ar, "bt_win": rule["win"], "why": " · ".join(why)})
+    return out
+
+
+def _health_notify():
+    try:
+        bad = live_health()
+        if not bad:
+            return
+        sent = US._read(SYS_USER, "dt_health_sent", {}) or {}  # noqa: SLF001
+        sent = sent if isinstance(sent, dict) else {}
+        now = time.time()
+        from . import notify as NT
+        changed = False
+        for b in bad:
+            if now - float(sent.get(b["market"]) or 0) < HEALTH_GAP_DAYS * 86400:
+                continue
+            msg = (f"⚠️ <b>단타 ✅ {MK_NAME.get(b['market'], b['market'])} 성적 경고</b>\n실제 {b['n']}번 거래 · {b['why']}\n"
+                   "과거 1년 성적보다 크게 나빠요. 조건을 다시 점검하기 전까지는 투자금을 줄이세요.")
+            if NT.telegram(msg):
+                sent[b["market"]] = now
+                changed = True
+        if changed:
+            US._write(SYS_USER, "dt_health_sent", sent)  # noqa: SLF001
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def resolve_async():

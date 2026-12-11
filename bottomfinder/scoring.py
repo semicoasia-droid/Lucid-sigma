@@ -378,6 +378,10 @@ _EXEC = ("CEO", "CFO", "Pres", "COB", "Chairman", "COO", "Dir")
 
 def smart_money_block_us(ticker: str) -> Block:
     b = Block("스마트머니 (13F 대가 + Form 4 내부자)")
+    from concurrent.futures import ThreadPoolExecutor
+    _ex = ThreadPoolExecutor(3)   # 대가 보유 · 내부자 매매 · 클러스터 목록을 동시에 받는다
+    _f_oi, _f_cl = _ex.submit(D.openinsider, ticker, 365), _ex.submit(D.openinsider_cluster_buys)
+    _ex.shutdown(wait=False)
     dr = D.dataroma_stock(ticker)
     h = dr["holders"]
     b.extra["holders"] = h
@@ -389,7 +393,7 @@ def smart_money_block_us(ticker: str) -> Block:
         net = (buys - sells) / max(buys + sells, 1)
         b.items.append(Item("최근 분기 대가 매매", f"매수/추가 {buys} · 매도/축소 {sells}", lin1(net, -0.5, 0.8), 20))
 
-    oi = D.openinsider(ticker, 365)
+    oi = _f_oi.result()
     b.extra["openinsider"] = oi
     if not oi.empty and "Trade Type" in oi.columns:
         recent = oi[oi["Trade Date"] >= pd.Timestamp.today() - pd.Timedelta(days=90)]
@@ -406,7 +410,7 @@ def smart_money_block_us(ticker: str) -> Block:
         b.extra["insider_cluster"] = n_ins >= 2
     else:
         b.items.append(Item("내부자 장내 매수 (Form 4)", "조회 실패/없음", None, 40))
-    cl = D.openinsider_cluster_buys()
+    cl = _f_cl.result()
     if not cl.empty and "Ticker" in cl and ticker in set(cl["Ticker"]):
         b.items.append(Item("🔥 OpenInsider 최신 클러스터 매수 목록", "포함됨", 1.0, 10))
     inst = f(D.info(ticker).get("heldPercentInstitutions"))

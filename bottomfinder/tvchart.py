@@ -728,6 +728,25 @@ const dd = D.days || (D.intraday ? 5 : 366);
 range(dd > span ? 0 : dd);
 const rb = [...document.querySelectorAll('[data-r]')].find(b => +b.dataset.r === dd); if (rb) rb.classList.add('on');
 legends();
+// 같은 종목·봉을 곧바로 다시 그릴 때(뒤에서 받은 매수선·일정을 붙이는 등) 보던 구간을 그대로 (3분 안)
+(function () {
+  let SS = null; try { SS = window.sessionStorage; } catch (e) {}
+  if (!SS) return;
+  const VK = 'bf_vr:' + D.key + ':' + D.tf;
+  try {
+    const v = JSON.parse(SS.getItem(VK) || 'null');
+    if (v && Date.now() - v.at < 180000) {
+      let i = D.t.findIndex(t => t >= v.t0); if (i < 0) i = 0;
+      main.timeScale().setVisibleLogicalRange({from: i + (v.f0 || 0), to: (N - 1) + v.tr});
+    }
+  } catch (e) {}
+  let tm = null;
+  main.timeScale().subscribeVisibleLogicalRangeChange(r => {
+    if (!r) return; clearTimeout(tm);
+    tm = setTimeout(() => { try { const i = Math.max(0, Math.min(N - 1, Math.round(r.from)));
+      SS.setItem(VK, JSON.stringify({t0: D.t[i], f0: r.from - i, tr: r.to - (N - 1), at: Date.now()})); } catch (e) {} }, 250);
+  });
+})();
 mainEl.addEventListener('dblclick', () => { if (!FULL) main.timeScale().fitContent(); });
 // 버튼 줄도 마우스로 끌어서 가로 이동
 [bar0, bar1, bar2].forEach(el => { let d = false, x0 = 0, s0 = 0;
