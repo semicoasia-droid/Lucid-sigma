@@ -334,7 +334,14 @@ def _today(lights: dict):
                 calm += 1
         flagged = sorted(flagged, key=lambda x: x[0])[:8]
         if flagged:
-            with st.container(border=True):
+            # 모바일에서도 '분석 ›' 버튼이 종목·문구 오른쪽에 붙도록 (기본은 세로로 쌓임)
+            st.markdown("<style>.st-key-td_wl_box [data-testid='stHorizontalBlock']{flex-wrap:nowrap !important;gap:.6rem !important}"
+                        ".st-key-td_wl_box [data-testid='stColumn']{min-width:0 !important}"
+                        ".st-key-td_wl_box [data-testid='stColumn']:first-child{flex:1 1 auto !important;width:auto !important}"
+                        ".st-key-td_wl_box [data-testid='stColumn']:last-child{flex:0 0 76px !important;width:76px !important}"
+                        ".st-key-td_wl_box [data-testid='stColumn']:last-child button{padding:4px 6px;white-space:nowrap}</style>",
+                        unsafe_allow_html=True)
+            with st.container(border=True, key="td_wl_box"):
                 for n, (_, tk, nm, col, msg) in enumerate(flagged):
                     c1, c2 = st.columns([5, 1.3], vertical_alignment="center")
                     c1.markdown(f"<div style='font-size:14px;line-height:1.35'><b style='color:#E6E8EE'>{html.escape(nm)}</b><br>"
