@@ -4,7 +4,7 @@
 → note() 로 기록하면 ⚙️ 설정 › 앱 상태 점검 › '최근 문제 기록' 에서 볼 수 있다.
 
 - 서버 메모리에만 최근 300건 (서버가 다시 켜지면 비워짐 · 개인 데이터는 남기지 않음)
-- 주소에 섞인 열쇠(apikey= · token= · 텔레그램 봇 토큰 등)는 *** 로 가려서 저장
+- 주소에 섞인 열쇠(apikey= · token= · 비밀 키 등)는 *** 로 가려서 저장
 - 같은 곳의 같은 오류가 1분 안에 또 나면 한 줄로 묶고 횟수만 늘린다 (도배 방지)
 """
 from __future__ import annotations
@@ -19,7 +19,6 @@ _COUNT: Counter = Counter()
 _LOCK = threading.Lock()
 _SECRET = [
     (re.compile(r"(?i)\b(api[_-]?key|apikey|access[_-]?token|token|key|secret|password|appkey|appsecret|serviceKey|auth)=([^&\s'\"]+)"), r"\1=***"),
-    (re.compile(r"bot\d{5,}:[\w-]{20,}"), "bot***"),
     (re.compile(r"(?i)(bearer\s+)[\w.\-]{12,}"), r"\1***"),
     (re.compile(r"eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,}"), "***jwt***"),
 ]

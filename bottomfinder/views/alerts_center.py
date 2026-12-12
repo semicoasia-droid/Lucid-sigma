@@ -118,7 +118,8 @@ def _log():
     if not log:
         st.write("아직 울린 알림이 없습니다. 규칙에 맞는 일이 생기면 여기에 쌓입니다.")
         return
-    df = pd.DataFrame(log).drop(columns=["telegram"], errors="ignore")
+    df = pd.DataFrame(log)
+    df = df[[c for c in ("time", "ticker", "kind", "msg", "price", "sent") if c in df.columns]]
     st.dataframe(df.rename(columns={"time": "시각", "ticker": "종목", "kind": "종류", "msg": "내용", "price": "가격", "sent": "휴대폰"}),
                  hide_index=True, width="stretch", height=480)
 
