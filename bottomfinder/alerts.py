@@ -236,8 +236,11 @@ def _ipo_alerts(settings: dict, fire) -> None:
                      f"{r['title']}\n⚠️ 최근 신규 상장 코인은 대부분 첫날 고점 아래로 떨어졌어요 — 추격 매수 조심\n{r['url']}", 24 * 7)
 
 
-def run_for_current_user(user: dict | None = None, send: bool = True, log=print, price_alerts: bool = True) -> list[dict]:
-    """현재 사용자의 관심종목·포트폴리오·규칙을 계산해 새 알림만 보낸다. 반환 = 이번에 울린 알림 목록."""
+def run_for_current_user(user: dict | None = None, send: bool = True, log=print, price_alerts: bool = True,
+                         live: dict | None = None, snap_fn=None, extras: bool = True) -> list[dict]:
+    """현재 사용자의 관심종목·포트폴리오·규칙을 계산해 새 알림만 보낸다. 반환 = 이번에 울린 알림 목록.
+    live = {티커: (현재가, 등락%)} 실시간 시세로 가격을 덮어씀 (realtime.py · 1분마다). snap_fn = 지표 계산(캐시) 함수.
+    extras=False 면 실적 발표 · 공모주 확인은 건너뜀 (자주 돌 때)."""
     from . import portfolio as P
     user = user or {}
     watch = user.get("watchlist") if "watchlist" in user else W.load()
@@ -251,6 +254,7 @@ def run_for_current_user(user: dict | None = None, send: bool = True, log=print,
     pf = list(hold["ticker"]) if len(hold) else []
     tickers = list(dict.fromkeys(wl + pf + [t for r in rules for t in r.get("tickers", []) if t not in ("*", "@pf")]))
     state = US.get("alert_state", {}, max_age=0) or {}
+    state0 = dict(state)
     logbook = US.get("alert_log", [], max_age=0) or []
     now = time.time()
     fired: list[dict] = []
@@ -269,7 +273,12 @@ def run_for_current_user(user: dict | None = None, send: bool = True, log=print,
     snaps: dict[str, dict] = {}
     for t in tickers:
         try:
-            s = snapshot(t)
+            s = (snap_fn or snapshot)(t)
+            if s and live and live.get(t) and live[t][0]:
+                s = dict(s)
+                s["price"] = float(live[t][0])
+                if live[t][1] is not None:
+                    s["chg"] = float(live[t][1])
             if s:
                 snaps[t] = s
         except Exception as e:  # noqa: BLE001
@@ -322,7 +331,7 @@ def run_for_current_user(user: dict | None = None, send: bool = True, log=print,
                      f"{ln['action']}\n현재가 {_p(s['price'])} · 평단 {_p(h['avg'])} ({(s['price'] / h['avg'] - 1) * 100:+.1f}%)"
                      f"\n손절 {_p(ln['stop'])} · 추세선 {_p(ln['ema200'])} · 목표 {_p(ln['target'])}", 24 * 3, s["price"])
     # 4) 실적 발표 2일 전 (관심종목 + 보유)
-    if settings.get("earn_alerts", True):
+    if extras and settings.get("earn_alerts", True):
         try:
             from .views import financials as F
             for t in dict.fromkeys(wl + pf):
@@ -335,13 +344,15 @@ def run_for_current_user(user: dict | None = None, send: bool = True, log=print,
         except Exception:
             pass
     # 5) 공모주 · 신규 상장
-    try:
-        _ipo_alerts(settings, fire)
-    except Exception as e:  # noqa: BLE001
-        log(f"  공모주 알림 실패 {e}")
+    if extras:
+        try:
+            _ipo_alerts(settings, fire)
+        except Exception as e:  # noqa: BLE001
+            log(f"  공모주 알림 실패 {e}")
     # 오래된 상태 정리 · 저장
-    state = {k: v for k, v in state.items() if now - v < 30 * 86400}
-    US.put("alert_state", state)
+    state = {k: v for k, v in state.items() if not isinstance(v, (int, float)) or now - v < 30 * 86400}
+    if state != state0:
+        US.put("alert_state", state)
     if fired:
         US.put("alert_log", logbook[:300])
     return fired

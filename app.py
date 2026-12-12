@@ -1722,6 +1722,20 @@ if not _is_local() or os.environ.get("BF_WARM") == "1":   # 내 PC 에서는 끔
         EL.note("미리 데우기 시작", e)
 
 
+@st.cache_resource(show_spinner=False)
+def _start_realtime() -> bool:
+    """⚡ 실시간 알림 감시 (1분마다 · 서버당 1개). 사용자 저장소(Supabase)가 있을 때만."""
+    from bottomfinder import realtime as RT
+    return RT.start()
+
+
+if (not _is_local() and W._cfg) or os.environ.get("BF_RT") == "1":   # noqa: SLF001 — 내 PC 는 monitor.bat 이 대신 (켜려면 BF_RT=1)
+    try:
+        _start_realtime()
+    except Exception as e:  # noqa: BLE001
+        EL.note("실시간 감시 시작", e)
+
+
 if "home" in st.query_params:            # 왼쪽 위 Lucid-sigma 로고를 누르면 홈으로
     st.session_state["page"] = "🏠 홈"
     try:

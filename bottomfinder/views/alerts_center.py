@@ -1,6 +1,9 @@
 """🔔 알림 센터 — 알림 규칙 만들기 · 알림 기록 · 휴대폰(ntfy)/서버 알림 설정."""
 from __future__ import annotations
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import pandas as pd
 import streamlit as st
 
@@ -8,6 +11,8 @@ from .. import alerts as A
 from .. import portfolio as P
 from .. import userstore as US
 from .. import watchlist as W
+
+KST = ZoneInfo("Asia/Seoul")
 
 
 def _targets() -> dict[str, str]:
@@ -200,8 +205,17 @@ def _setup(is_local: bool):
     ea = st.toggle("관심종목 실적 발표 2일 전 알림", value=US.setting("earn_alerts", True))
     if ea != US.setting("earn_alerts", True):
         US.set_setting("earn_alerts", ea)
-    st.markdown("#### ☁️ 앱을 닫아도 오는 알림")
-    st.markdown("휴대폰 알림을 연결해 두면 서버가 **평일 장 시간 30분마다 · 주말 2시간마다** 내 알림 규칙과 소식을 확인해 보내 드립니다." +
+    st.markdown("#### ⚡ 앱을 닫아도 오는 실시간 알림")
+    from .. import realtime as RT
+    on = RT.alive()
+    beat = RT.status().get("beat")
+    st.markdown(("<span style='color:#00E676;font-weight:700'>● 실시간 감시 켜짐</span>" if on else
+                 "<span style='color:#FF9100;font-weight:700'>● 실시간 감시 쉬는 중</span>") +
+                (f" <span class='small'>(이 서버 마지막 확인 {datetime.fromtimestamp(beat, KST):%H:%M:%S})</span>" if beat else ""),
+                unsafe_allow_html=True)
+    st.markdown("휴대폰 알림을 연결해 두면 사이트 서버가 **1분마다** 실시간 시세로 가격 알림 · 차트 가격선 · 보유 종목 관리선 · 알림 규칙을 확인하고, "
+                "**3분마다** 속보와 브리핑을 확인해 바로 보내 드려요. 앱을 닫아도 돼요.\n\n"
+                "서버가 잠깐 재시작 중일 때는 GitHub 예약 작업(30분~1시간 간격)이 대신 보내요." +
                 ("\n\n(내 PC: `monitor.bat` 을 켜 두면 5분마다 같은 규칙으로 알림)" if is_local else ""))
 
 

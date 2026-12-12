@@ -32,6 +32,11 @@ def main(argv=None) -> int:
     except Exception:
         pass
     W.configure_supabase(os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY"))
+    if not args.test and os.getenv("SUPABASE_URL"):
+        from bottomfinder import realtime as RT
+        if RT.alive():
+            print("[알림 작업] 사이트 서버의 실시간 감시(1분마다)가 돌고 있어 이번 차례는 건너뜀 (중복 방지)")
+            return 0
     users = US.all_users()
     print(f"[알림 작업] 사용자 {len(users)}명 · 휴대폰 알림 연결 {sum(1 for u in users if (u.get('settings') or {}).get('ntfy_topic'))}명")
     t0, total = time.time(), 0
