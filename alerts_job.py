@@ -70,7 +70,7 @@ def main(argv=None) -> int:
             print(f"  소식 {n}건")
         except Exception as e:  # noqa: BLE001
             print(f"  소식 오류 {e}")
-        try:   # 📅 며칠 보유 ✅ — 한국 K1 신호 · 비트코인 200일선 (multiday.py)
+        try:   # 📅 며칠 보유 — 한국 K1 신호 · 비트코인 200일선 (multiday.py)
             from bottomfinder import multiday as MD
             stt = US.get("md_state", {}, max_age=0) or {}
             n = MD.run_for_user(u.get("settings") or {}, lambda text: A.push(cfg, text), stt)

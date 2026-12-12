@@ -2248,7 +2248,7 @@ def render_scorecard():
     scorecard_body()
 
 
-TABS = [":material/track_changes: 지금 단타 추천", ":material/date_range: 며칠 보유 ✅", ":material/bar_chart: 단타 성적표", ":material/payments: 모의 투자"]
+TABS = [":material/track_changes: 지금 단타 추천", ":material/date_range: 며칠 보유", ":material/bar_chart: 단타 성적표", ":material/payments: 모의 투자"]
 
 
 def render_sim():

@@ -1,4 +1,4 @@
-"""📅 며칠 보유 ✅ — 2026-12-12 '20년 일봉 · 실제 계좌처럼' 모의 투자로 고른 규칙 (Streamlit 없음).
+"""📅 며칠 보유 — 2026-12-12 '20년 일봉 · 실제 계좌처럼' 모의 투자로 고른 규칙 (Streamlit 없음).
 
 근거: data_raw/scripts/wide_search.py · wide_rank.py · wide_port.py (로컬 전용)
   · 동시 보유 최대 5종목 · 한 종목에 계좌의 1/5 · 신호 다음 날 시가 매수 · 수수료·세금 포함 · 복리.
@@ -211,7 +211,7 @@ def alert_messages(settings: dict, state: dict, now=None) -> list[tuple[str, str
                     else:
                         msg = (f"₿ <b>비트코인 → ⚪ 현금 구간</b>\n{b['asof']:%m/%d} 종가 ${b['close']:,.0f} 가 200일 평균 ${b['sma']:,.0f} 아래로 내려갔어요.\n"
                                f"이 규칙대로면 지금 팔고, 다시 평균 위로 올라올 때까지 기다려요.")
-                    out.append((key, msg + "\n<i>⚡ 단타 › 📅 며칠 보유 ✅</i>"))
+                    out.append((key, msg + "\n<i>⚡ 단타 › 📅 며칠 보유</i>"))
                 out.append(("btc_on", int(b["on"])))       # 상태 기억용 (보내지 않음)
         except Exception:  # noqa: BLE001
             pass
@@ -229,7 +229,7 @@ def alert_messages(settings: dict, state: dict, now=None) -> list[tuple[str, str
                                      for s in r["today"][:K1["slots"]]]
                             more = f"\n(그 밖에 {len(r['today']) - K1['slots']}개 — 자리 5칸이 차면 건너뛰어요)" if len(r["today"]) > K1["slots"] else ""
                             out.append((key, f"📅 <b>한국 K1 신호</b> · {r['asof']:%m/%d} 코스피 {r['kospi_ret1']:+.1f}%\n" + "\n".join(lines) + more
-                                        + "\n\n내일 아침 시가에 계좌의 1/5씩 사고, 목표가에 매도 주문 · 안 닿으면 5거래일째 종가에 정리.\n<i>⚡ 단타 › 📅 며칠 보유 ✅</i>"))
+                                        + "\n\n내일 아침 시가에 계좌의 1/5씩 사고, 목표가에 매도 주문 · 안 닿으면 5거래일째 종가에 정리.\n<i>⚡ 단타 › 📅 며칠 보유</i>"))
                     if 800 <= hm < 1520:
                         for s in r["open"]:
                             if s["status"] == "hold" and s.get("day") == K1["hold"] - 1 and r["asof"].date() < today:

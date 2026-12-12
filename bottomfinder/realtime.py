@@ -6,7 +6,7 @@ GitHub 예약 작업(alerts_job.py)은 최소 5분 · 실제로는 30분~1시간
   매 1분   : 휴대폰 알림(ntfy)을 연결한 사람마다 실시간 시세로 가격 알림 · 차트 가격선 · 보유 종목 관리선 · 알림 규칙 확인
              (지표 점수는 10분마다 다시 계산, 가격은 매번 새로)
   매 3분   : 속보 · 관심종목 뉴스 · 아침 브리핑 · 장 마감 요약 (briefing.py)
-  매 10분  : 실적 발표 · 공모주 · 신규 상장 · 📅 며칠 보유 ✅ (한국 K1 신호 · 비트코인 200일선 — multiday.py)
+  매 10분  : 실적 발표 · 공모주 · 신규 상장 · 📅 며칠 보유 (한국 K1 신호 · 비트코인 200일선 — multiday.py)
 감시가 도는 동안 시스템 사용자 "sys:rt" 의 rt_beat 에 시각을 남긴다 → alerts_job.py 는 이게 5분 안이면 건너뛴다(중복 방지).
 서버가 잠들거나 재시작 중이면 박동이 끊기고, 그때는 GitHub 작업이 대신 보낸다.
 """
@@ -144,7 +144,7 @@ def once(news: bool, extras: bool, log=lambda *_: None) -> int:
             except Exception as e:  # noqa: BLE001
                 EL.note("실시간 감시 · 소식", e)
                 _status["last_err"] = f"{datetime.now():%H:%M} 소식: {e}"[:200]
-        if extras:   # 📅 며칠 보유 ✅ (한국 K1 · 비트코인 200일선) — 10분마다
+        if extras:   # 📅 며칠 보유 (한국 K1 · 비트코인 200일선) — 10분마다
             try:
                 from . import multiday as MD
                 stt = US.get("md_state", {}, max_age=0) or {}

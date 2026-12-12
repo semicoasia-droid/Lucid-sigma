@@ -1,4 +1,4 @@
-"""⚡ 단타 → 📅 며칠 보유 ✅ 탭 — 한국 K1 · 비트코인 200일선 (계산은 bottomfinder/multiday.py)."""
+"""⚡ 단타 → 📅 며칠 보유 탭 — 한국 K1 · 비트코인 200일선 (계산은 bottomfinder/multiday.py)."""
 from __future__ import annotations
 
 import html
