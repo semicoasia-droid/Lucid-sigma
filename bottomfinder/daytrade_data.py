@@ -1619,10 +1619,14 @@ SIG_EXIT: dict = {}
 SIG_TEXT = "5분봉 종가가 VWAP 아래로 내려가면 매도 (수익일 때만) · 손해 중엔 손절가만 지킴"
 SURE_EXIT = {"us": {"tgt": 0.75, "sw": 1.5, "hold": 390},       # 미국: 목표 = 손절폭의 1/2 · 장 마감까지
              "crypto": {"tgt": 1.0, "sw": 3.0, "hold": 1440},   # 코인: 목표 = 손절폭의 1/3 · 하루(24시간) 안에 정리
-             "kr": {"tgt": 0.5, "sw": 2.0, "hold": 390}}        # 한국: 장 마감까지
+             "kr": {"tgt": 0.5, "sw": 2.0, "hold": 390},        # 한국 ① 당일 고가 돌파: 장 마감까지
+             # 한국 ② VWAP 눌림 (2026-12-12 수익 우선 탐색 · data_raw/scripts/profit_search.py · profit_rank.py):
+             #   목표 3×R0 · 손절 3×R0 · 최대 4시간. 1년 91회 · 승률 53% · 비용(0.25%) 뺀 거래당 +0.61%
+             #   (학습 8개월 +0.57% · 검증 4개월 +0.70% · 목표 2~6R · 손절 2~3R · 2~4시간 이웃 조합 모두 +).
+             "kr_vw": {"tgt": 3.0, "sw": 3.0, "hold": 240}}
 # ✅ 손절폭(매수가 대비 %) 대표값 — 1년 재현 거래의 기본 손절폭 중앙값 × sw (한국 2.39% · 미국 1.36% · 코인 1.19%).
 #    과거 성적(R 단위)을 '100만원씩 샀다면 몇 원'으로 바꿀 때만 쓴다 (실제 기록은 실제 매수·매도가로 계산).
-SURE_RISK_PCT = {"kr": 4.8, "us": 2.0, "crypto": 3.6}   # 미국 손절 1.5×R0 · 코인 3×R0
+SURE_RISK_PCT = {"kr": 5.5, "us": 2.0, "crypto": 3.6}   # 한국 ①2×R0 · ②3×R0 섞임(1년 ✅ 중앙값) · 미국 1.5×R0 · 코인 3×R0
 ALLOW_SHORT = False                                      # 숏(공매도) 추천 제외 — 롱(매수)만
 MIN_NET_RR = 1.0                                          # 수수료 뺀 손익비 최소값
 # ✅ 확실 조건 (롱만)
@@ -1630,17 +1634,18 @@ SURE_RULE = {"crypto": {"text": "거래량 평소의 3배 이상 + 시장 순풍
                         "win": 0.944, "avg_r": 0.231, "n": 72},
              "us": {"text": "거래량 평소의 5배 이상 + 시장 순풍 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내) + 뉴욕 오전 10:30 전 · 목표는 손절폭의 1/2 · 장 마감까지 보유",
                     "win": 0.838, "avg_r": 0.224, "n": 68},
-             "kr": {"text": "당일 고가 돌파 셋업 + 거래량 평소의 2배 이상 + VWAP에서 너무 멀지 않음(5분 ATR 1.5배 이내) · 목표는 작게(손절폭의 1/4) · 장 마감까지 보유",
-                    "win": 0.818, "avg_r": 0.064, "n": 44}}
+             "kr": {"text": "거래량 평소의 2배 이상 + ① 당일 고가 돌파(VWAP에서 5분 ATR 1.5배 이내) → 목표 작게(손절폭의 1/4) · 장 마감까지, "
+                          "또는 ② 상승 추세 VWAP 눌림 지지 + 시장 순풍 → 목표 = 손절폭과 같게 · 최대 4시간",
+                    "win": 0.625, "avg_r": 0.078, "n": 136}}
 
 
-def sure_plan(market: str, entry: float, r0: float) -> dict:
-    """✅ 확실 추천의 청산 계획 (앱 추천 · 1년 재현 · 모의 투자가 같은 것을 쓴다)."""
+def sure_plan(market: str, entry: float, r0: float, kind: str | None = None) -> dict:
+    """✅ 확실 추천의 청산 계획 (앱 추천 · 1년 재현 · 모의 투자가 같은 것을 쓴다). kind = sure_kind() (한국은 셋업마다 청산이 다름)."""
     if market in SIG_EXIT:
         sx = SIG_EXIT[market]
         return {"entry": entry, "stop": round_px(entry - r0 * sx["sw"], market, up=False), "t1": None, "t2": None,
                 "side": "long", "hold": sx["hold"], "exit": sx["sig"]}
-    sx = SURE_EXIT[market]
+    sx = SURE_EXIT.get(kind or market) or SURE_EXIT[market]
     t = round_px(entry + r0 * sx["tgt"], market, up=True)
     return {"entry": entry, "stop": round_px(entry - r0 * sx["sw"], market, up=False), "t1": t, "t2": t, "side": "long", "hold": sx["hold"]}
 
@@ -1699,19 +1704,30 @@ def crowd_counts(recs: list[dict]) -> list[int]:
 def is_sure(market: str, side: str, rvol: float | None, bias: str | None, vw_slope: float | None, status: str,
             ext: float | None = None, trend: float | None = None, chg: float | None = None, net_rr: float | None = None,
             setup: str | None = None, hm: int | None = None, crowd: int | None = None) -> bool:
+    return sure_kind(market, side, rvol, bias, vw_slope, status, ext, trend, chg, net_rr, setup, hm, crowd) is not None
+
+
+def sure_kind(market: str, side: str, rvol: float | None, bias: str | None, vw_slope: float | None, status: str,
+              ext: float | None = None, trend: float | None = None, chg: float | None = None, net_rr: float | None = None,
+              setup: str | None = None, hm: int | None = None, crowd: int | None = None) -> str | None:
+    """✅ 이면 그 청산 규칙 이름(SURE_EXIT 의 키), 아니면 None."""
     """setup = 셋업 이름(setup_key) · ext = |현재가 − VWAP| ÷ 5분 ATR · trend = 전일 종가 > 20일 평균(1/0) · chg = 진입가 ÷ 전일 종가 − 1 · net_rr = 수수료 뺀 손익비."""
     if status not in ("go", "wait") or not SURE_RULE.get(market) or side != "long":
-        return False
+        return None
     if market not in SURE_EXIT and net_rr is not None and net_rr < MIN_NET_RR:
-        return False
+        return None
     rv = rvol or 0
     if market == "crypto":
-        return rv >= 3 and bias == "tail" and (crowd or 0) >= CROWD_MIN
+        return "crypto" if rv >= 3 and bias == "tail" and (crowd or 0) >= CROWD_MIN else None
     if market == "us":
-        return rv >= 5 and bias == "tail" and ext is not None and ext <= 1.5 and hm is not None and hm < 1030
+        return "us" if rv >= 5 and bias == "tail" and ext is not None and ext <= 1.5 and hm is not None and hm < 1030 else None
     if market == "kr":
-        return rv >= 2 and setup_key(setup) == "당일 고가(HOD) 돌파" and ext is not None and ext <= 1.5
-    return False
+        k = setup_key(setup)
+        if rv >= 2 and k == "당일 고가(HOD) 돌파" and ext is not None and ext <= 1.5:
+            return "kr"
+        if rv >= 2 and bias == "tail" and k == "VWAP 눌림 지지 (상승 추세)":
+            return "kr_vw"
+    return None
 
 
 _LOSER_CACHE: dict = {"t": 0.0, "data": None}
@@ -2232,8 +2248,9 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
         best["hm"] = int(_bt.hour * 100 + _bt.minute)
         if market == "crypto":
             best["crowd"] = crowd_note(_bt.timestamp(), ticker, rvol)
-        best["sure"] = is_sure(market, best["side"], rvol, bias, vw_slope, best["status"], best["ext"], best["trend"], best["chg"],
-                               best["net_rr"], best.get("setup"), best["hm"], best.get("crowd"))
+        best["sure_kind"] = sure_kind(market, best["side"], rvol, bias, vw_slope, best["status"], best["ext"], best["trend"], best["chg"],
+                                      best["net_rr"], best.get("setup"), best["hm"], best.get("crowd"))
+        best["sure"] = best["sure_kind"] is not None
         if best["sure"] and _loser(market, ticker):          # 안전장치: 과거 ✅ 신호에서 평균 손해 본 종목은 ✅ 제외
             best["sure"], best["sure_block"] = False, "이 종목은 최근 1년 ✅ 신호에서 평균 손해 → 확실 추천에서 제외"
         if best["sure"] and market in SIG_EXIT:               # ✅ 미국 · 코인: 매도 신호 + 손절 (목표가 없음)
@@ -2244,8 +2261,8 @@ def evaluate(ticker: str, name: str, market: str, tb: dict, daily_df: pd.DataFra
             best["risk"] = abs(best["entry"] - best["stop"])
             best["risk_pct"] = best["risk"] / best["entry"] * 100
             best["rr"], best["net_rr"] = 0, None
-        elif best["sure"] and market in SURE_EXIT:            # ✅ 한국: 승률 우선 청산: 목표 작게 · 손절 넓게 · 오래
-            sx = SURE_EXIT[market]
+        elif best["sure"] and market in SURE_EXIT:            # ✅ 청산: 규칙마다 (한국 ① 돌파 = 작게 먹기 · ② 눌림 = 3R 목표 · 4시간)
+            sx = SURE_EXIT.get(best["sure_kind"]) or SURE_EXIT[market]
             best["stop"] = round_px(best["entry"] - r0 * sx["sw"], market, up=False)
             best["t1"] = best["t2"] = round_px(best["entry"] + r0 * sx["tgt"], market, up=True)
             best["hold"] = sx["hold"]
