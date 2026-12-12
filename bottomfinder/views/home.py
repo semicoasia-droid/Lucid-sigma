@@ -322,22 +322,33 @@ def _today(lights: dict):
             if not s:
                 wait += 1
                 continue
-            nm = html.escape(UI.short_name(s.get("name") or d.get("name") or d["ticker"], 22))
+            nm = UI.short_name(s.get("name") or d.get("name") or d["ticker"], 22)
             top, bot = s.get("top"), s.get("bottom")
             if top is not None and top >= 70:
-                flagged.append((0, f"<div class='td-chk'><span class='n'>{nm}</span><span style='color:#FF8A80'>🔴 고점 신호 {top:.0f}점 — 일부 익절 검토</span></div>"))
+                flagged.append((0, d["ticker"], nm, "#FF8A80", f"🔴 고점 신호 {top:.0f}점 — 일부 익절 검토"))
             elif bot is not None and bot >= 70:
-                flagged.append((1, f"<div class='td-chk'><span class='n'>{nm}</span><span style='color:#00E676'>🟢 바닥권 {bot:.0f}점 — 나눠 사기 검토</span></div>"))
+                flagged.append((1, d["ticker"], nm, "#00E676", f"🟢 바닥권 {bot:.0f}점 — 나눠 사기 검토"))
             elif s.get("dd52") is not None and s["dd52"] <= -30:
-                flagged.append((2, f"<div class='td-chk'><span class='n'>{nm}</span><span style='color:#FFB74D'>⚠️ 고점 {s['dd52']:.0f}% · 손절가 확인</span></div>"))
+                flagged.append((2, d["ticker"], nm, "#FFB74D", f"⚠️ 1년 최고가보다 {s['dd52']:.0f}% · 손절가 확인"))
             else:
                 calm += 1
-        body = "".join(h for _, h in sorted(flagged, key=lambda x: x[0])[:8])
+        flagged = sorted(flagged, key=lambda x: x[0])[:8]
+        if flagged:
+            with st.container(border=True):
+                for n, (_, tk, nm, col, msg) in enumerate(flagged):
+                    c1, c2 = st.columns([5, 1.3], vertical_alignment="center")
+                    c1.markdown(f"<div style='font-size:14px;line-height:1.35'><b style='color:#E6E8EE'>{html.escape(nm)}</b><br>"
+                                f"<span style='color:{col}'>{html.escape(msg)}</span></div>", unsafe_allow_html=True)
+                    if c2.button("분석 ›", key=f"td_wl_{n}_{tk}", width="stretch", help="차트 · 손절가 · 목표가 보기"):
+                        _go("종목 분석", tk)
+                        st.rerun(scope="app")
+        body = ""
         if calm:
             body += f"<div class='td-chk'><span class='n' style='color:#8B90A0'>그 밖의 {calm}종목</span><span style='color:#8B90A0'>➖ 특별한 신호 없음</span></div>"
         if wait:
             body += f"<div class='td-chk'><span class='n' style='color:#8B90A0'>{wait}종목</span><span style='color:#8B90A0'>⏳ 점수 계산 중</span></div>"
-        st.markdown(f"<div class='hm-card td-tab'>{body}</div>", unsafe_allow_html=True)
+        if body:
+            st.markdown(f"<div class='hm-card td-tab'>{body}</div>", unsafe_allow_html=True)
     _ipo_today()
     c1, c2 = st.columns(2)
     if c1.button(":material/bar_chart: 이 신호들이 실제로 맞았는지 보기", key="td_score", width="stretch"):
