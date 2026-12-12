@@ -180,3 +180,86 @@ def btc_state() -> dict:
     return {"on": last, "close": float(c.iloc[-1]), "sma": float(sma.iloc[-1]), "dist": (float(c.iloc[-1]) / float(sma.iloc[-1]) - 1) * 100,
             "since": since, "since_px": float(c.iloc[since_i]), "live": live, "live_dist": (live / float(sma.iloc[-1]) - 1) * 100,
             "asof": c.index[-1], "flips": flips[::-1]}
+
+
+# ---------------------------------------------------------------------------
+# 📱 휴대폰 알림 (ntfy) — 실시간 감시(realtime.py · 10분마다)와 GitHub 알림 작업(alerts_job.py)이 사용자마다 부른다.
+#   md_k1  : 장 마감 뒤(15:35~) 확정된 K1 신호 · 5거래일째 아침 '오늘 종가에 정리' 안내
+#   md_btc : 비트코인 200일선 상태가 바뀐 날 (처음 실행 때는 지금 상태만 기억하고 보내지 않음)
+# 보낸 것은 사용자 저장소 md_state 에 기억 → 같은 알림을 두 번 보내지 않음.
+# ---------------------------------------------------------------------------
+def _fmt_won(x: float) -> str:
+    return f"{x:,.0f}원"
+
+
+def alert_messages(settings: dict, state: dict, now=None) -> list[tuple[str, str]]:
+    """[(키, 메시지)] — 아직 안 보낸 것만. state 는 읽기만 (보낸 뒤 run_for_user 가 고침)."""
+    from . import briefing as BR
+    now = now or DT.now_kst()
+    sent = set(state.get("sent") or [])
+    out: list[tuple[str, str]] = []
+    if BR.on(settings, "md_btc"):
+        try:
+            b = btc_state()
+            if not b.get("error"):
+                key = f"btc:{b['asof']:%Y-%m-%d}:{int(b['on'])}"
+                prev = state.get("btc_on")
+                if prev is not None and bool(prev) != b["on"] and key not in sent:
+                    if b["on"]:
+                        msg = (f"₿ <b>비트코인 → 🟢 보유 구간</b>\n{b['asof']:%m/%d} 종가 ${b['close']:,.0f} 가 200일 평균 ${b['sma']:,.0f} 위로 올라왔어요.\n"
+                               f"이 규칙대로면 지금 사서, 종가가 다시 평균 아래로 내려갈 때까지 들고 있어요.")
+                    else:
+                        msg = (f"₿ <b>비트코인 → ⚪ 현금 구간</b>\n{b['asof']:%m/%d} 종가 ${b['close']:,.0f} 가 200일 평균 ${b['sma']:,.0f} 아래로 내려갔어요.\n"
+                               f"이 규칙대로면 지금 팔고, 다시 평균 위로 올라올 때까지 기다려요.")
+                    out.append((key, msg + "\n<i>⚡ 단타 › 📅 며칠 보유 ✅</i>"))
+                out.append(("btc_on", int(b["on"])))       # 상태 기억용 (보내지 않음)
+        except Exception:  # noqa: BLE001
+            pass
+    if BR.on(settings, "md_k1") and now.weekday() < 5:
+        hm = now.hour * 100 + now.minute
+        try:
+            if hm >= 1535 or 800 <= hm < 1520:
+                r = k1_scan()
+                if not r.get("error"):
+                    today = now.date()
+                    if hm >= 1535 and not r["provisional"] and r["asof"].date() == today and r["today"]:
+                        key = f"k1:{r['asof']:%Y-%m-%d}"
+                        if key not in sent:
+                            lines = [f"• <b>{esc(s['name'])}</b> 종가 {_fmt_won(s['close'])} ({s['ret1']:+.1f}%) · 목표 = 내일 시가 + {_fmt_won(3 * s['atr'])}"
+                                     for s in r["today"][:K1["slots"]]]
+                            more = f"\n(그 밖에 {len(r['today']) - K1['slots']}개 — 자리 5칸이 차면 건너뛰어요)" if len(r["today"]) > K1["slots"] else ""
+                            out.append((key, f"📅 <b>한국 K1 신호</b> · {r['asof']:%m/%d} 코스피 {r['kospi_ret1']:+.1f}%\n" + "\n".join(lines) + more
+                                        + "\n\n내일 아침 시가에 계좌의 1/5씩 사고, 목표가에 매도 주문 · 안 닿으면 5거래일째 종가에 정리.\n<i>⚡ 단타 › 📅 며칠 보유 ✅</i>"))
+                    if 800 <= hm < 1520:
+                        for s in r["open"]:
+                            if s["status"] == "hold" and s.get("day") == K1["hold"] - 1 and r["asof"].date() < today:
+                                key = f"k1x:{s['ticker']}:{s['date']:%Y-%m-%d}"
+                                if key not in sent:
+                                    out.append((key, f"📅 <b>K1 정리하는 날</b> · {esc(s['name'])}\n오늘이 5거래일째예요. 목표가 {_fmt_won(s['target'])} 에 안 닿으면 "
+                                                     f"<b>오늘 종가</b>에 팔아요. (매수 {_fmt_won(s['entry'])} · 어제 종가 기준 {s['pnl']:+.1f}%)"))
+        except Exception:  # noqa: BLE001
+            pass
+    return out
+
+
+def esc(x) -> str:
+    import html
+    return html.escape(str(x))
+
+
+def run_for_user(settings: dict, send, state: dict, now=None, log=print) -> int:
+    """한 사용자: 보낼 알림을 보내고 state(md_state)를 고친다. send(text) → bool. 보낸 수."""
+    sent = list(state.get("sent") or [])
+    n = 0
+    for key, msg in alert_messages(settings, state, now):
+        if key == "btc_on":
+            state["btc_on"] = msg
+            continue
+        try:
+            if send(msg):
+                n += 1
+                sent.append(key)
+        except Exception as e:  # noqa: BLE001
+            log(f"  며칠 보유 알림 실패: {e}")
+    state["sent"] = sent[-200:]
+    return n

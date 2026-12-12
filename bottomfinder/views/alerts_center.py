@@ -201,7 +201,9 @@ def _setup(is_local: bool):
     if changed:
         US.put("settings", cfg)
     st.caption("속보는 1시간 안 · 중요도 높은 것만, 한 번에 최대 3건 · 같은 뉴스는 두 번 보내지 않아요. "
-               "아침 브리핑은 평일 08:30 무렵, 장 마감 요약은 한국장 16:00 · 미국장 06:30 무렵에 와요.")
+               "아침 브리핑은 평일 08:30 무렵, 장 마감 요약은 한국장 16:00 · 미국장 06:30 무렵에 와요. "
+               "📅 한국 K1 신호는 장 마감 뒤(15:35~) 신호가 있는 날만 · 5거래일째 아침엔 '오늘 종가에 정리' 안내, "
+               "₿ 비트코인은 200일선 위·아래가 바뀐 날에만 와요.")
     ea = st.toggle("관심종목 실적 발표 2일 전 알림", value=US.setting("earn_alerts", True))
     if ea != US.setting("earn_alerts", True):
         US.set_setting("earn_alerts", ea)

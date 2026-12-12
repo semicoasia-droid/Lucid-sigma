@@ -20,7 +20,8 @@ from zoneinfo import ZoneInfo
 KST = ZoneInfo("Asia/Seoul")
 ROOT = Path(__file__).resolve().parent.parent
 OPTIONS = {"news_breaking": "속보 · 중요 뉴스", "news_watch": "내 관심종목 뉴스", "brief_morning": "아침 시장 브리핑 (평일 아침)",
-           "brief_close": "장 마감 요약 (한국장 · 미국장)"}
+           "brief_close": "장 마감 요약 (한국장 · 미국장)",
+           "md_k1": "📅 한국 K1 신호 (며칠 보유)", "md_btc": "₿ 비트코인 200일선 바뀔 때"}
 _FEED: dict = {"t": 0.0, "v": None}
 
 
