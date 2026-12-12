@@ -1,6 +1,6 @@
-# 서버 알림: PC 가 꺼져 있어도 30분마다 관심종목·포트폴리오·알림 규칙을 계산해 텔레그램으로 보낸다.
+# 서버 알림: PC 가 꺼져 있어도 30분마다 관심종목·포트폴리오·알림 규칙을 계산해 휴대폰(ntfy)으로 보낸다.
 # + 속보 · 관심종목 뉴스 · 아침 브리핑 · 장 마감 요약 (bottomfinder/briefing.py)
-# 필요한 Secrets: TELEGRAM_BOT_TOKEN, SUPABASE_URL, SUPABASE_KEY  (설정법: 서버알림_설정방법.md)
+# 필요한 Secrets: SUPABASE_URL, SUPABASE_KEY  (설정법: 서버알림_설정방법.md)
 name: alerts
 
 on:
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       test:
-        description: "텔레그램 테스트 메시지만 보내기"
+        description: "휴대폰 테스트 메시지만 보내기"
         type: boolean
         default: false
 
@@ -35,9 +35,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: 알림 계산 · 전송
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           PYTHONIOENCODING: utf-8
         run: python alerts_job.py ${{ inputs.test && '--test' || '' }}

@@ -1,7 +1,7 @@
 # 사이트 깨워 두기 + 고장 점검: 30분마다 진짜 브라우저로 사이트를 열어 잠들지 않게 하고(첫 화면이 늦지 않게),
 # 무거운 화면을 미리 데운 뒤, 바깥 데이터(시세·수급·공모주·뉴스 …)가 들어오는지 점검한다.
-# 2번 연속 실패한 항목은 ⚙️ 설정에서 '고장 알림 받기'를 켠 사람에게 텔레그램으로 알리고, 고쳐지면 '복구' 알림.
-# 필요한 Secrets: TELEGRAM_BOT_TOKEN, SUPABASE_URL, SUPABASE_KEY (alerts.yml 과 같음)
+# 2번 연속 실패한 항목은 ⚙️ 설정에서 '고장 알림 받기'를 켠 사람에게 휴대폰(ntfy)으로 알리고, 고쳐지면 '복구' 알림.
+# 필요한 Secrets: SUPABASE_URL, SUPABASE_KEY (alerts.yml 과 같음)
 name: keepalive
 
 on:
@@ -32,9 +32,7 @@ jobs:
         run: python keepalive.py --out site_status.json
       - name: 데이터 점검 · 고장 알림
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           PYTHONIOENCODING: utf-8
         run: python -m bottomfinder.health --notify --site site_status.json

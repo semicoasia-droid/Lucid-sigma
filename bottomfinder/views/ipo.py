@@ -61,7 +61,7 @@ def _settings():
                               placeholder="증권사를 고르면 그 증권사로 청약할 수 있는 공모주를 파랗게 표시해요", key="ipo_br")
         c1, c2, c3 = st.columns(3)
         a = c1.toggle("한국 공모주 청약 알림", value=US.setting("ipo_alerts", True), key="ipo_al",
-                      help="청약 첫날 · 마감날 · 상장날 아침에 텔레그램으로 알려 드려요")
+                      help="청약 첫날 · 마감날 · 상장날 아침에 휴대폰으로 알려 드려요")
         g = c1.toggle(":material/thumb_up: 추천만 알림", value=US.setting("ipo_only_good", False), key="ipo_og")
         u = c2.toggle("미국 IPO 알림", value=US.setting("us_ipo_alerts", False), key="ipo_us")
         c = c3.toggle(":material/currency_bitcoin: 업비트 신규 상장 알림", value=US.setting("coin_listing_alerts", False), key="ipo_coin")
@@ -70,7 +70,7 @@ def _settings():
                 US.set_setting(k, v)
             st.toast("저장했어요")
             st.rerun()
-        st.caption("알림은 ⚙️ 설정에서 텔레그램을 연결해 두면 앱을 닫아도 와요. 내 증권사를 고르면 그 증권사 공모주만 알려 드려요 (안 고르면 전부).")
+        st.caption("알림은 ⚙️ 설정에서 휴대폰 알림을 연결해 두면 앱을 닫아도 와요. 내 증권사를 고르면 그 증권사 공모주만 알려 드려요 (안 고르면 전부).")
 
 
 def _kr_card(r: dict, mine: list[str]) -> str:

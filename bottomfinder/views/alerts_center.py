@@ -1,4 +1,4 @@
-"""🔔 알림 센터 — 알림 규칙 만들기 · 알림 기록 · 텔레그램/서버 알림 설정."""
+"""🔔 알림 센터 — 알림 규칙 만들기 · 알림 기록 · 휴대폰(ntfy)/서버 알림 설정."""
 from __future__ import annotations
 
 import pandas as pd
@@ -118,8 +118,22 @@ def _log():
     if not log:
         st.write("아직 울린 알림이 없습니다. 규칙에 맞는 일이 생기면 여기에 쌓입니다.")
         return
-    st.dataframe(pd.DataFrame(log).rename(columns={"time": "시각", "ticker": "종목", "kind": "종류", "msg": "내용", "price": "가격",
-                                                   "telegram": "텔레그램"}), hide_index=True, width="stretch", height=480)
+    df = pd.DataFrame(log).drop(columns=["telegram"], errors="ignore")
+    st.dataframe(df.rename(columns={"time": "시각", "ticker": "종목", "kind": "종류", "msg": "내용", "price": "가격", "sent": "휴대폰"}),
+                 hide_index=True, width="stretch", height=480)
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def _ntfy_recent(topic: str) -> list[dict] | None:
+    """ntfy 서버에 최근 24시간 동안 이 주소로 간 알림 (서버가 보냈는지 / 휴대폰이 못 받았는지 가려 보기)."""
+    import json as _j
+    import requests
+    try:
+        r = requests.get(f"{A.NTFY}/{topic}/json", params={"poll": "1", "since": "24h"}, timeout=10)
+        rows = [_j.loads(x) for x in r.text.splitlines() if x.strip()]
+        return [m for m in rows if m.get("event") == "message"]
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _ntfy_setup():
@@ -134,87 +148,42 @@ def _ntfy_setup():
         return
     st.markdown("1. 휴대폰에 **ntfy** 앱 설치 — [안드로이드](https://play.google.com/store/apps/details?id=io.heckel.ntfy) · "
                 "[아이폰](https://apps.apple.com/app/ntfy/id1625396347)\n"
-                "2. 앱에서 **＋ (구독)** → 아래 **주제 이름**을 그대로 붙여넣고 구독\n"
+                "2. 앱에서 **＋ (구독)** → 아래 **주제 이름**을 그대로 붙여넣고 구독 (서버 주소는 바꾸지 말고 기본 ntfy.sh 그대로)\n"
                 "3. 여기서 **테스트** → 휴대폰에 알림이 오면 끝")
     st.code(topic, language=None)
     st.caption(f"휴대폰에서 [ntfy.sh/{topic}](https://ntfy.sh/{topic}) 를 열어도 돼요. 주제 이름이 곧 받는 주소라 다른 사람에게 알려 주지 마세요 "
-               "(알림 내용은 ntfy.sh 공개 서버를 거쳐 가요 — 종목 · 가격 정도만 담겨요).")
+               "(알림 내용은 ntfy.sh 공개 서버를 거쳐 가요 — 종목 · 가격 · 뉴스 제목 정도만 담겨요).")
     c1, c2, c3 = st.columns(3)
     if c1.button("📨 테스트", key="nt_test", width="stretch"):
         ok, why = A.ntfy_send(topic, "✅ Lucid-sigma 알림 테스트" + chr(10) + "휴대폰 알림이 연결되었습니다.")
-        (st.success if ok else st.error)("보냈어요. 휴대폰을 확인하세요 (안 오면 ntfy 앱에서 주제를 구독했는지 확인)." if ok else f"보내지 못했어요 — {why}")
+        _ntfy_recent.clear()
+        (st.success if ok else st.error)("보냈어요. 휴대폰을 확인하세요 (안 오면 아래 '안 올 때' 참고)." if ok else f"보내지 못했어요 — {why}")
     if c2.button(":material/refresh: 주소 새로 만들기", key="nt_re", width="stretch", help="주소가 남에게 알려졌을 때. 휴대폰에서 새 주제로 다시 구독해야 해요."):
         US.set_setting("ntfy_topic", A.new_ntfy_topic())
         st.rerun()
     if c3.button(":material/notifications_off: 끄기", key="nt_off", width="stretch"):
         US.set_setting("ntfy_topic", "")
         st.rerun()
-
-
-def _tg_connected(chat: str, bot: str | None):
-    st.success("✅ 텔레그램 연결됨 — 알림과 소식이 텔레그램으로도 와요.", icon=":material/check_circle:")
-    c1, c2 = st.columns(2)
-    if c1.button("📨 테스트 메시지", key="tg_test", width="stretch"):
-        ok, why = A.test_telegram(chat, "✅ <b>Lucid-sigma 알림 테스트</b>\n연결되었습니다. 알림과 주요 소식이 여기로 와요.")
-        (st.success if ok else st.error)("보냈어요. 텔레그램을 확인하세요." if ok else f"보내지 못했어요 — {why}")
-    if c2.button(":material/link_off: 연결 끊기", key="tg_off", width="stretch"):
-        US.set_setting("telegram_chat_id", "")
-        st.rerun()
-
-
-@st.fragment(run_every=4)
-def _tg_wait(code: str):
-    """'시작'을 누를 때까지 4초마다 확인 → 찾으면 저장하고 환영 메시지."""
-    hit = A.find_link(code)
-    if not hit:
-        st.caption("⏳ 텔레그램에서 **시작**을 누르면 여기서 자동으로 연결돼요…")
-        return
-    US.set_setting("telegram_chat_id", hit["chat_id"])
-    st.session_state.pop("tg_code", None)
-    A.send_telegram(hit["chat_id"], "✅ <b>Lucid-sigma 와 연결되었어요</b>\n가격 알림 · 단타 알림 · 주요 뉴스 · 아침 브리핑이 여기로 와요. "
-                    "받을 소식은 앱의 ⚙️ 설정 › 알림에서 바꿀 수 있어요.")
-    st.rerun(scope="app")
+    recent = _ntfy_recent(topic)
+    with st.expander(f"최근 24시간 보낸 알림 {len(recent) if recent is not None else '?'}건 · 안 올 때"):
+        if recent:
+            st.dataframe(pd.DataFrame([{"시각": pd.Timestamp(m["time"], unit="s", tz="UTC").tz_convert("Asia/Seoul").strftime("%m-%d %H:%M"),
+                                        "제목": m.get("title") or "", "내용": (m.get("message") or "")[:80]} for m in reversed(recent)]),
+                         hide_index=True, width="stretch")
+        elif recent is not None:
+            st.caption("최근 24시간 동안 보낸 알림이 없어요. 알림 규칙 · 가격 알림에 걸린 일이 없었거나, 서버 작업이 아직 돌지 않았을 수 있어요.")
+        st.markdown("**여기엔 있는데 휴대폰에 안 왔다면** — 휴대폰 쪽 문제예요.\n"
+                    "- ntfy 앱에서 위 **주제 이름이 정확히** 구독돼 있는지 (한 글자라도 다르면 안 와요)\n"
+                    "- 휴대폰 설정 › 알림에서 ntfy 알림이 켜져 있는지\n"
+                    "- 안드로이드: ntfy 앱 설정 › **배터리 최적화 해제**(또는 '즉시 전달' 켜기)\n"
+                    "- 아이폰: 처음 열 때 나온 **알림 허용**을 눌렀는지\n\n"
+                    "**여기에도 없다면** — 보낼 일이 아직 없었던 거예요. 서버는 평일 장 시간 30분마다 · 주말 2시간마다 확인해요.")
 
 
 def _setup(is_local: bool):
     from .. import briefing as BR
     _ntfy_setup()
-    st.markdown("#### :material/send: 텔레그램 알림 (선택 · 봇 토큰 필요)")
-    chat = US.setting("telegram_chat_id", "") or ""
-    bot = A.bot_username()
-    if not bot:
-        st.caption("텔레그램은 관리자가 알림 봇을 한 번 만들어 넣어야 써요. 위의 휴대폰 알림(ntfy)만으로도 모든 알림 · 소식을 받을 수 있어요.")
-        with st.expander("관리자: 알림 봇 만들기 (한 번만 · 약 2분)"):
-            st.markdown("1. 텔레그램에서 **@BotFather** 열기 → `/newbot` → 봇 이름 · 아이디(…bot 으로 끝남) 입력 → **토큰**을 받음\n"
-                        "2. Streamlit Cloud → 앱 → **Settings › Secrets** 에 아래처럼 넣고 저장\n"
-                        "```\n[telegram]\nbot_token = \"받은 토큰\"\n```\n"
-                        "3. 앱을 닫아도 알림 · 브리핑이 오게 하려면 GitHub 저장소 → Settings › Secrets › Actions 에도 "
-                        "`TELEGRAM_BOT_TOKEN` 으로 같은 토큰을 넣기\n\n"
-                        "토큰은 비밀번호와 같아요 — 채팅이나 다른 곳에 붙여넣지 마세요.")
-    if chat and bot:
-        _tg_connected(chat, bot)
-    elif bot:
-        code = st.session_state.get("tg_code")
-        if not code:
-            st.markdown("버튼 한 번이면 연결돼요. ID 를 찾아 붙여넣을 필요 없어요.")
-            if st.button(":material/send: 텔레그램 연결하기", key="tg_link", type="primary"):
-                st.session_state["tg_code"] = A.new_link_code()
-                st.rerun()
-        else:
-            url = A.link_url(code)
-            st.link_button(f":material/open_in_new: 텔레그램 열기 (@{bot})", url, type="primary")
-            st.markdown("열린 텔레그램 대화방에서 아래 **시작(START)** 을 누르세요. 휴대폰에서 이 화면을 보고 있다면 바로 텔레그램 앱이 열려요.")
-            _tg_wait(code)
-            if st.button("취소", key="tg_cancel"):
-                st.session_state.pop("tg_code", None)
-                st.rerun()
-    with st.expander("ID 를 직접 넣기 (예전 방식)"):
-        c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
-        v = c1.text_input("내 텔레그램 ID (숫자)", value=chat, placeholder="예: 123456789")
-        if c2.button(":material/save: 저장", width="stretch", key="tg_save"):
-            US.set_setting("telegram_chat_id", v.strip())
-            st.rerun()
-    st.markdown("##### 받을 소식 (휴대폰 · 텔레그램 공통)")
+    st.markdown("##### 받을 소식")
     cfg = US.get("settings", {}) or {}
     changed = False
     cols = st.columns(2)
@@ -231,18 +200,18 @@ def _setup(is_local: bool):
     if ea != US.setting("earn_alerts", True):
         US.set_setting("earn_alerts", ea)
     st.markdown("#### ☁️ 앱을 닫아도 오는 알림")
-    st.markdown("텔레그램을 연결해 두면 서버가 **평일 장 시간 30분마다 · 주말 2시간마다** 내 알림 규칙을 확인해 보내 드립니다." +
+    st.markdown("휴대폰 알림을 연결해 두면 서버가 **평일 장 시간 30분마다 · 주말 2시간마다** 내 알림 규칙과 소식을 확인해 보내 드립니다." +
                 ("\n\n(내 PC: `monitor.bat` 을 켜 두면 5분마다 같은 규칙으로 알림)" if is_local else ""))
 
 
 def render(is_local: bool = True):
     st.markdown("## :material/notifications: 알림 센터")
     rules = US.get("alert_rules", []) or []
-    chat = US.setting("telegram_chat_id")
-    st.markdown(f"<div class='small'>규칙 {len(rules)}개 · 텔레그램 "
-                f"{'<b style=\"color:#00E676\">연결됨</b>' if chat or US.setting("ntfy_topic") or (is_local and A.bot_token()) else '<b style=\"color:#FF9100\">미연결</b> — 📱 텔레그램 탭에서 연결하세요'}"
+    on = bool(US.setting("ntfy_topic"))
+    st.markdown(f"<div class='small'>규칙 {len(rules)}개 · 휴대폰 알림 "
+                f"{'<b style=\"color:#00E676\">연결됨</b>' if on else '<b style=\"color:#FF9100\">미연결</b> — 📱 휴대폰 알림 탭에서 연결하세요'}"
                 f"</div>", unsafe_allow_html=True)
-    t1, t2, t3 = st.tabs([":material/settings: 알림 규칙", ":material/history: 알림 기록", ":material/smartphone: 텔레그램 · 서버 알림"])
+    t1, t2, t3 = st.tabs([":material/settings: 알림 규칙", ":material/history: 알림 기록", ":material/smartphone: 휴대폰 알림 · 소식"])
     with t1:
         _rules_list(rules)
         st.divider()

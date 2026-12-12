@@ -1329,7 +1329,7 @@ function alrStart(n) {
 }
 function renderAlm() {
   const f = document.getElementById('almF'); if (!f) return; const last = C[N - 1];
-  f.innerHTML = `<div class="hint" style="margin:0 0 8px">가격이 선(또는 구간)을 <b>지날 때마다</b> 알려 드려요. 앱이 열려 있으면 1분마다 화면·소리·휴대폰 알림, 앱을 닫아도 텔레그램을 연결해 두면 서버가 확인해 보내 드려요.</div>
+  f.innerHTML = `<div class="hint" style="margin:0 0 8px">가격이 선(또는 구간)을 <b>지날 때마다</b> 알려 드려요. 앱이 열려 있으면 1분마다 화면·소리·휴대폰 알림, 앱을 닫아도 휴대폰 알림을 연결해 두면 서버가 확인해 보내 드려요.</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><button class="btn p" data-al="1">📍 차트에서 가격 찍기</button><button class="btn" data-al="2">▭ 구간 찍기 (두 번)</button></div>
     <div style="display:flex;gap:6px;align-items:center;margin-bottom:10px"><input id="alrIn" type="number" step="any" placeholder="가격 직접 입력" value="${last}" style="flex:1;min-width:0">
       <button class="btn" data-al="in">추가</button></div>

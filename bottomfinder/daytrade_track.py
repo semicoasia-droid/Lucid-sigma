@@ -408,7 +408,7 @@ def resolve_open(force: bool = False, min_gap: float = 60) -> int:
         return 0
 
 
-# ✅ 실제 성적 감시: 실제 기록이 과거 1년 성적보다 크게 나쁘면 화면에 경고 + 텔레그램(설정돼 있으면 시장마다 1주일에 1번)
+# ✅ 실제 성적 감시: 실제 기록이 과거 1년 성적보다 크게 나쁘면 화면에 경고 + 휴대폰 알림(고장 알림 켠 사람 ·  시장마다 1주일에 1번)
 HEALTH_MIN_N, HEALTH_MIN_DAYS, HEALTH_DROP, HEALTH_GAP_DAYS = 10, 5, 0.15, 7
 # 시장별 지금 ✅ 규칙을 쓰기 시작한 날 — 그 전 기록(다른 규칙)으로는 판단하지 않는다. 규칙을 바꾸면 이 날짜도 바꿀 것.
 SURE_SINCE = {"kr": "2026-12-05", "us": "2026-12-11", "crypto": "2026-12-11"}
@@ -458,7 +458,7 @@ def _health_notify():
                 continue
             msg = (f"⚠️ <b>단타 ✅ {MK_NAME.get(b['market'], b['market'])} 성적 경고</b>\n실제 {b['n']}번 거래 · {b['why']}\n"
                    "과거 1년 성적보다 크게 나빠요. 조건을 다시 점검하기 전까지는 투자금을 줄이세요.")
-            if NT.telegram(msg):
+            if NT.phone(msg):
                 sent[b["market"]] = now
                 changed = True
         if changed:

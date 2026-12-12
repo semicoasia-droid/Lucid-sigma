@@ -1325,11 +1325,11 @@ def page_live():
     local = _is_local()
     if local:
         mon = _monitor_running()
-        st.markdown(f"<div class='small'>{len(tickers)}종목 감시 중 · 백그라운드 알림(윈도우 팝업·텔레그램): "
+        st.markdown(f"<div class='small'>{len(tickers)}종목 감시 중 · 백그라운드 알림(윈도우 팝업·휴대폰): "
                     f"{'<b style=\"color:#00E676\">monitor.bat 실행 중</b>' if mon else '<b style=\"color:#FF9100\">꺼짐</b> — 창을 닫아도 알림을 받으려면 monitor.bat 을 실행하세요'}"
                     f"</div>", unsafe_allow_html=True)
     else:
-        st.markdown(f"<div class='small'>{len(tickers)}종목 감시 중 · 앱을 닫아도 알림을 받으려면 ⚙️ 설정에서 텔레그램을 연결하세요</div>",
+        st.markdown(f"<div class='small'>{len(tickers)}종목 감시 중 · 앱을 닫아도 알림을 받으려면 ⚙️ 설정에서 휴대폰 알림을 연결하세요</div>",
                     unsafe_allow_html=True)
 
     @st.fragment(run_every=price_every())
@@ -1381,7 +1381,7 @@ def page_live():
 **monitor.bat** 을 켜 두면 대시보드를 닫아도 5분마다 관심종목을 다시 계산해 **새로 생긴 신호만** 알려줍니다.
 - 일봉·1시간봉 BOTTOM / TOP 신호 · 바닥/고점 점수 70 돌파 · 추세 전환/이탈
 - 가격 알림(매수 희망가·목표가) · 항복 신호(VIX 역전, 풋콜 1.1, 코인 OI 급감+펀딩 음수) · 내부자 클러스터 매수
-- 알림: 윈도우 팝업 + 텔레그램(설정 시). 별을 새로 누르면 다음 주기부터 바로 감시합니다.""")
+- 알림: 윈도우 팝업 + 휴대폰 알림(설정 시). 별을 새로 누르면 다음 주기부터 바로 감시합니다.""")
         if st.button("▶ 지금 한 번 전체 신호 계산"):
             import monitor
             with st.spinner("계산 중…"):

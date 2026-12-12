@@ -138,68 +138,6 @@ def evaluate(rule: dict, s: dict) -> tuple[bool, str]:
 
 
 # ---------------------------------------------------------------------------
-# 텔레그램
-# ---------------------------------------------------------------------------
-
-def bot_token() -> str | None:
-    tok = os.getenv("TELEGRAM_BOT_TOKEN")
-    if tok:
-        return tok
-    try:
-        import streamlit as st
-        return (st.secrets.get("telegram") or {}).get("bot_token") or st.secrets.get("TELEGRAM_BOT_TOKEN")
-    except Exception:
-        return None
-
-
-_BOT_NAME: list = [None, 0.0]
-
-
-def bot_username() -> str | None:
-    """알림 봇의 @아이디 (토큰으로 텔레그램에 물어봄 · 1시간 캐시). 사용자에게 '봇 열기' 링크를 보여 주는 데 쓴다."""
-    import time as _t
-    if _BOT_NAME[0] and _t.time() - _BOT_NAME[1] < 3600:
-        return _BOT_NAME[0]
-    tok = bot_token()
-    if not tok:
-        return None
-    try:
-        r = requests.get(f"https://api.telegram.org/bot{tok}/getMe", timeout=8)
-        name = (r.json().get("result") or {}).get("username") if r.ok else None
-    except Exception:
-        name = None
-    if name:
-        _BOT_NAME[:] = [name, _t.time()]
-    return name
-
-
-def test_telegram(chat_id: str | None, text: str) -> tuple[bool, str]:
-    """설정 화면 '테스트' 용 — (성공, 실패 이유를 사람 말로)."""
-    tok = bot_token()
-    if not tok:
-        return False, ("서버에 알림 봇이 아직 설정되지 않았어요 (봇 토큰 없음). 관리자가 텔레그램 @BotFather 로 봇을 만들고 "
-                       "그 토큰을 Streamlit Secrets 에 [telegram] bot_token 으로 넣어야 해요.")
-    chat = (chat_id or "").strip()
-    if not chat.lstrip("-").isdigit():
-        return False, "ID 는 숫자만 넣어 주세요 (@아이디가 아니라 @userinfobot 이 알려 주는 숫자)."
-    try:
-        r = requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
-                          json={"chat_id": chat, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True}, timeout=15)
-        if r.ok:
-            return True, ""
-        d = str((r.json() or {}).get("description", ""))
-    except Exception as e:  # noqa: BLE001
-        return False, f"텔레그램에 연결하지 못했어요 ({type(e).__name__}). 잠시 뒤 다시 해 보세요."
-    if "chat not found" in d:
-        return False, "알림 봇이 아직 나를 몰라요 — 텔레그램에서 알림 봇을 열고 '시작(Start)'을 먼저 누른 뒤 다시 테스트하세요. ID 숫자도 확인해 주세요."
-    if "blocked" in d:
-        return False, "텔레그램에서 알림 봇을 차단해 두었어요 — 봇 대화방에서 차단을 풀고 '시작'을 눌러 주세요."
-    if "Unauthorized" in d or "401" in d:
-        return False, "서버의 봇 토큰이 맞지 않아요 (관리자: @BotFather 에서 토큰을 다시 확인해 Secrets 에 넣어 주세요)."
-    return False, f"텔레그램이 거절했어요: {d[:120]}"
-
-
-# ---------------------------------------------------------------------------
 # ntfy — 토큰 없이 휴대폰 푸시 (ntfy 앱에서 '주제(topic)'를 구독하면 끝. 가입 · 봇 · 비밀값 필요 없음)
 #   주제 이름이 곧 받는 주소라 아무도 못 맞히게 무작위로 만든다. 알림 내용은 ntfy.sh 공개 서버를 거쳐 간다.
 # ---------------------------------------------------------------------------
@@ -218,7 +156,7 @@ def _plain(text: str) -> str:
 
 
 def ntfy_send(topic: str | None, text: str) -> tuple[bool, str]:
-    """텔레그램용 HTML 메시지를 ntfy 알림으로. 첫 줄 = 제목, 기사 링크는 '열기' 버튼(최대 3개)."""
+    """HTML(<b>, <a>) 메시지를 ntfy 알림으로. 첫 줄 = 제목, 기사 링크는 '열기' 버튼(최대 3개)."""
     import html as _h
     import re
     topic = (topic or "").strip()
@@ -241,31 +179,13 @@ def ntfy_send(topic: str | None, text: str) -> tuple[bool, str]:
 
 
 def push(settings: dict | None, text: str) -> bool:
-    """내 알림 받는 곳 모두로 (텔레그램 · ntfy 중 연결된 것). 하나라도 가면 True."""
+    """내 휴대폰(ntfy)으로 보낸다. 연결 안 했으면 False."""
     s = settings or {}
-    ok = False
-    if s.get("telegram_chat_id"):
-        ok = send_telegram(str(s["telegram_chat_id"]), text) or ok
-    if s.get("ntfy_topic"):
-        ok = ntfy_send(s["ntfy_topic"], text)[0] or ok
-    return ok
+    return bool(s.get("ntfy_topic")) and ntfy_send(s["ntfy_topic"], text)[0]
 
 
 def has_push(settings: dict | None) -> bool:
-    s = settings or {}
-    return bool(s.get("ntfy_topic") or (s.get("telegram_chat_id") and bot_token()))
-
-
-def send_telegram(chat_id: str | None, text: str) -> bool:
-    tok, chat = bot_token(), chat_id or os.getenv("TELEGRAM_CHAT_ID")
-    if not (tok and chat):
-        return False
-    try:
-        r = requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
-                          json={"chat_id": chat, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True}, timeout=15)
-        return r.ok
-    except Exception:
-        return False
+    return bool((settings or {}).get("ntfy_topic"))
 
 
 # ---------------------------------------------------------------------------
@@ -341,10 +261,10 @@ def run_for_current_user(user: dict | None = None, send: bool = True, log=print,
         state[key] = now
         ok = push(settings, f"<b>[{kind}] {ticker}</b>\n{msg}") if send else False
         ev = {"time": datetime.now().strftime("%Y-%m-%d %H:%M"), "ticker": ticker, "kind": kind, "msg": msg,
-              "price": price, "telegram": ok}
+              "price": price, "sent": ok}
         fired.append(ev)
         logbook.insert(0, ev)
-        log(f"  🔔 [{kind}] {ticker} {msg} (텔레그램 {'O' if ok else '-'})")
+        log(f"  🔔 [{kind}] {ticker} {msg} (휴대폰 {'O' if ok else '-'})")
 
     snaps: dict[str, dict] = {}
     for t in tickers:
@@ -425,39 +345,3 @@ def run_for_current_user(user: dict | None = None, send: bool = True, log=print,
     if fired:
         US.put("alert_log", logbook[:300])
     return fired
-
-
-# ---------------------------------------------------------------------------
-# 텔레그램 '한 번 누르기' 연결 — ID 를 찾아 붙여넣을 필요 없이
-#   1) 앱이 일회용 코드를 만들어 https://t.me/<봇>?start=<코드> 링크를 보여 준다
-#   2) 사용자가 텔레그램에서 '시작'을 누르면 봇에 "/start <코드>" 메시지가 간다
-#   3) 앱이 봇의 받은 메시지(getUpdates)에서 그 코드를 찾아 그 사람의 채팅 ID 를 저장한다
-# ---------------------------------------------------------------------------
-
-def new_link_code() -> str:
-    import secrets
-    return "ls" + secrets.token_hex(6)
-
-
-def link_url(code: str) -> str | None:
-    bot = bot_username()
-    return f"https://t.me/{bot}?start={code}" if bot and code else None
-
-
-def find_link(code: str) -> dict | None:
-    """'/start <code>' 를 보낸 사람을 찾는다 → {"chat_id", "name"} 또는 None (최근 24시간 메시지 안에서)."""
-    tok = bot_token()
-    if not (tok and code):
-        return None
-    try:
-        r = requests.get(f"https://api.telegram.org/bot{tok}/getUpdates", params={"allowed_updates": '["message"]', "timeout": 0}, timeout=10)
-        ups = (r.json() or {}).get("result") or [] if r.ok else []
-    except Exception:  # noqa: BLE001
-        return None
-    for u in reversed(ups):
-        m = u.get("message") or {}
-        if (m.get("text") or "").strip() == f"/start {code}":
-            ch = m.get("chat") or {}
-            if ch.get("id") is not None:
-                return {"chat_id": str(ch["id"]), "name": ch.get("first_name") or ch.get("username") or ""}
-    return None

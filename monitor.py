@@ -1,7 +1,7 @@
 """실시간 신호 모니터 (백그라운드 상주).
 
 N분마다 관심종목을 다시 계산해 '새로 생긴' 신호만 알린다 (같은 신호 중복 알림 없음).
-알림 경로: 윈도우 팝업 + 텔레그램(설정 시) + signals_log.csv (대시보드 '실시간 모니터'에서 확인)
+알림 경로: 윈도우 팝업 + 휴대폰 ntfy(설정 시) + signals_log.csv (대시보드 '실시간 모니터'에서 확인)
 
 감시 이벤트
   - 일봉 BOTTOM / TOP 신호 (오늘 진행 중인 봉 포함 → 장중 선행 포착)
@@ -55,7 +55,7 @@ def fire(state: dict, key: str, ticker: str, kind: str, msg: str, price=None, sc
         return False
     state[key] = now
     r = N.send(ticker, kind, msg, price, score, use_toast=C.MONITOR_WINDOWS_TOAST)
-    print(f"  🔔 [{kind}] {ticker} {msg}  (텔레그램 {'O' if r['telegram'] else '-'}, 팝업 {'O' if r['toast'] else '-'})")
+    print(f"  🔔 [{kind}] {ticker} {msg}  (휴대폰 {'O' if r['phone'] else '-'}, 팝업 {'O' if r['toast'] else '-'})")
     return True
 
 

@@ -1399,7 +1399,7 @@ def watch_toggle(p: dict, key: str, label: str = "🔔 감시"):
     if "entry" not in p:
         return
     st.session_state[key] = _is_watched(p["ticker"])
-    st.toggle(label, key=key, on_change=_watch_cb, args=(p, key), help="ENTRY·목표 도달, STOP 이탈 시 앱 알림 (+텔레그램 연결 시 텔레그램)")
+    st.toggle(label, key=key, on_change=_watch_cb, args=(p, key), help="ENTRY·목표 도달, STOP 이탈 시 앱 알림 (+휴대폰 알림 연결 시 휴대폰으로)")
 
 
 def _remove_watch(ticker: str):
@@ -1502,12 +1502,12 @@ def _notify_html(events: list[dict]) -> str:
             .replace("__NONCE__", _uuid.uuid4().hex))
 
 
-def _telegram(events: list[dict]):
+def _phone(events: list[dict]):
     try:
         cfg = US.get("settings", {}) or {}
     except Exception:  # noqa: BLE001
         cfg = {}
-    if not (cfg.get("telegram_chat_id") or cfg.get("ntfy_topic")) or not events:
+    if not cfg.get("ntfy_topic") or not events:
         return
     text = "\n\n".join(e["text"] for e in events)
 
@@ -1522,14 +1522,14 @@ def _telegram(events: list[dict]):
 
 
 def deliver(events: list[dict]):
-    """앱 알림: 토스트 + (래퍼 앱 postMessage / 브라우저 Notification / 소리 / 진동) + 텔레그램. 이벤트마다 한 번만 호출된다."""
+    """앱 알림: 토스트 + (래퍼 앱 postMessage / 브라우저 Notification / 소리 / 진동) + 휴대폰(ntfy). 이벤트마다 한 번만 호출된다."""
     if not events:
         return
     for e in events:
         st.toast(e["text"].replace("\n", " · "), icon="🔔" if e["level"] != "stop" else "⛔")
     import streamlit.components.v1 as components
     components.html(_notify_html(events), height=0)
-    _telegram(events)
+    _phone(events)
     log = st.session_state.setdefault("dt_alert_log", [])
     log[:0] = events
     del log[20:]
@@ -1581,7 +1581,7 @@ def watch_body(paused: bool, every: int | None):
         with st.expander(f"최근 알림 {len(log)}건"):
             for e in log:
                 st.markdown(f"- `{e['at'][11:]}` {esc(e['text']).replace(chr(10), ' · ')}")
-    st.caption("알림은 이 화면이 열려 있는 동안 동작합니다 (휴대폰은 백그라운드에서 멈출 수 있음). 앱을 닫아도 받으려면 ⚙️ 설정에서 텔레그램을 연결하세요.")
+    st.caption("알림은 이 화면이 열려 있는 동안 동작합니다 (휴대폰은 백그라운드에서 멈출 수 있음). 앱을 닫아도 받으려면 ⚙️ 설정에서 휴대폰 알림을 연결하세요.")
 
 
 def _bt_market_banner(market: str, where: str = "picks"):
@@ -1632,7 +1632,7 @@ def _pick_detail(sel: str, picks: list, r: dict, mf: dict, market: str):
 
 
 def _new_pick_alert(market: str, picks: list[dict]):
-    """✅ 확실 추천에 새 종목이 뜨면 알림 (소리 · 진동 · 앱/브라우저 알림 · 텔레그램). 화면을 처음 열 때 이미 있던 종목은 알리지 않음."""
+    """✅ 확실 추천에 새 종목이 뜨면 알림 (소리 · 진동 · 앱/브라우저 알림 · 휴대폰). 화면을 처음 열 때 이미 있던 종목은 알리지 않음."""
     key = f"dt_seen_{market}"
     now = {p["ticker"] for p in picks}
     seen = st.session_state.get(key)

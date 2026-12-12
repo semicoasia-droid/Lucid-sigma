@@ -4,10 +4,10 @@
   - ⚙️ 설정 › 🩺 앱 상태 점검 : 지금 점검 + 결과 표
   - 앱 맨 위 안내 띠 : 중요한 데이터가 끊겼을 때만 "○○ 연결이 잠시 끊겼어요" (뒤에서 10분마다 점검)
   - GitHub Actions(keepalive.yml) : 30분마다 사이트를 깨워 두고 이 점검을 돌려, 2번 연속 실패하면
-    '고장 알림'을 켜 둔 사람에게 텔레그램으로 알림 (고쳐지면 '복구' 알림). 상태는 시스템 사용자 "sys:health" 에 보관.
+    '고장 알림'을 켜 둔 사람에게 휴대폰(ntfy)으로 알림 (고쳐지면 '복구' 알림). 상태는 시스템 사용자 "sys:health" 에 보관.
 
 실행:  python -m bottomfinder.health            (점검 결과 출력)
-       python -m bottomfinder.health --notify   (+ 바뀐 것만 텔레그램 알림)
+       python -m bottomfinder.health --notify   (+ 바뀐 것만 휴대폰 알림)
        python -m bottomfinder.health --notify --site site_status.json   (사이트 열림 확인 결과 포함)
 """
 from __future__ import annotations
@@ -195,20 +195,20 @@ def _save_state(v: dict):
 
 
 def recipients() -> list[dict]:
-    """'고장 알림 받기'를 켜고 텔레그램 또는 ntfy 를 연결한 사람들의 받는 곳 + (있으면) TELEGRAM_CHAT_ID."""
+    """'고장 알림 받기'를 켜고 휴대폰 알림(ntfy)을 연결한 사람들 + (있으면) 환경변수 NTFY_TOPIC."""
     from . import userstore as US
     out, seen = [], set()
     for u in US.all_users():
         s = u.get("settings") or {}
-        if s.get("health_alerts") and (s.get("telegram_chat_id") or s.get("ntfy_topic")):
-            r = {"telegram_chat_id": s.get("telegram_chat_id"), "ntfy_topic": s.get("ntfy_topic")}
-            k = (str(r["telegram_chat_id"]), str(r["ntfy_topic"]))
+        if s.get("health_alerts") and s.get("ntfy_topic"):
+            r = {"ntfy_topic": s.get("ntfy_topic")}
+            k = r["ntfy_topic"]
             if k not in seen:
                 seen.add(k)
                 out.append(r)
-    env = os.getenv("TELEGRAM_CHAT_ID")
-    if env and not any(str(r.get("telegram_chat_id")) == env for r in out):
-        out.append({"telegram_chat_id": env})
+    env = os.getenv("NTFY_TOPIC")
+    if env and env not in seen:
+        out.append({"ntfy_topic": env})
     return out
 
 
@@ -246,7 +246,7 @@ def notify(res: dict, log=print) -> list[str]:
         for m in msgs:
             for c in chats:
                 if A.push(c, m):
-                    sent.append(str(c.get("telegram_chat_id") or "ntfy"))
+                    sent.append(c["ntfy_topic"][:10] + "…")
     return sent
 
 

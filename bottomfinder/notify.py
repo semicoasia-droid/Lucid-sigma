@@ -1,4 +1,4 @@
-"""알림: 텔레그램 · 윈도우 토스트 팝업 · 신호 로그(CSV)."""
+"""알림: 휴대폰(ntfy) · 윈도우 토스트 팝업 · 신호 로그(CSV)."""
 from __future__ import annotations
 
 import csv
@@ -13,15 +13,17 @@ ROOT = Path(__file__).resolve().parent.parent
 LOG = ROOT / "signals_log.csv"
 
 
-def telegram(text: str) -> bool:
-    token, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
-    if not (token and chat):
-        return False
+def phone(text: str) -> bool:
+    """시스템 알림(단타 성적 경고 · 내 PC monitor.py)을 휴대폰으로.
+    받는 곳: 환경변수 NTFY_TOPIC, 없으면 '고장 알림'을 켜 둔 사람들(설정 › 앱 상태 점검)."""
+    from . import alerts as A
+    env = os.getenv("NTFY_TOPIC")
+    if env:
+        return A.ntfy_send(env, text)[0]
     try:
-        r = requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
-                          json={"chat_id": chat, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True}, timeout=15)
-        return r.ok
-    except Exception:
+        from . import health as H
+        return any([A.push(r, text) for r in H.recipients()])
+    except Exception:  # noqa: BLE001
         return False
 
 
@@ -58,6 +60,6 @@ def log(ticker: str, kind: str, message: str, price: float | None = None, score:
 
 def send(ticker: str, kind: str, message: str, price: float | None = None, score: float | None = None, use_toast: bool = True):
     log(ticker, kind, message, price, score)
-    tg = telegram(f"<b>[{kind}] {ticker}</b>\n{message}")
+    tg = phone(f"<b>[{kind}] {ticker}</b>\n{message}")
     ts = toast(f"[{kind}] {ticker}", message) if use_toast else False
-    return {"telegram": tg, "toast": ts}
+    return {"phone": tg, "toast": ts}

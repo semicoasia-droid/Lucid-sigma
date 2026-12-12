@@ -1,4 +1,4 @@
-"""⚙️ 설정 — 시작 화면 · 실시간 주기 · 텔레그램 · 휴대폰 앱 설치 안내."""
+"""⚙️ 설정 — 시작 화면 · 실시간 주기 · 휴대폰 알림 · 휴대폰 앱 설치 안내."""
 from __future__ import annotations
 
 import streamlit as st
@@ -151,7 +151,7 @@ def _link_section():
 
 
 def _health_section(s: dict):
-    """🩺 앱 상태 점검 — 바깥 데이터가 지금 들어오는지 + 고장 나면 텔레그램 알림 받기."""
+    """🩺 앱 상태 점검 — 바깥 데이터가 지금 들어오는지 + 고장 나면 휴대폰 알림 받기."""
     from .. import health as H
     from .. import swr as SWR
     st.markdown("### :material/monitor_heart: 앱 상태 점검")
@@ -160,14 +160,14 @@ def _health_section(s: dict):
     c1, c2 = st.columns([1, 1])
     run_now = c1.button(":material/search: 지금 점검하기", key="hl_run", width="stretch")
     on = c2.toggle("고장 나면 휴대폰으로 알려 주기", value=bool(s.get("health_alerts")), key="hl_alert",
-                   disabled=not (s.get("telegram_chat_id") or s.get("ntfy_topic")),
-                   help="2번 연속(약 1시간) 실패한 것만 알려요. 고쳐지면 '복구' 알림도 와요. 위에 텔레그램 ID 가 있어야 켤 수 있어요.")
+                   disabled=not s.get("ntfy_topic"),
+                   help="2번 연속(약 1시간) 실패한 것만 알려요. 고쳐지면 '복구' 알림도 와요. 아래 휴대폰 알림을 연결해야 켤 수 있어요.")
     if on != bool(s.get("health_alerts")):
         s["health_alerts"] = on
         if US.put("settings", s):
             st.toast("🩺 고장 알림을 켰어요" if on else "고장 알림을 껐어요")
-    if not (s.get("telegram_chat_id") or s.get("ntfy_topic")):
-        st.caption("아래 '텔레그램 알림 · 소식'에서 텔레그램을 먼저 연결하면 고장 알림을 켤 수 있어요.")
+    if not s.get("ntfy_topic"):
+        st.caption("아래 '휴대폰 알림 (ntfy)'을 먼저 연결하면 고장 알림을 켤 수 있어요.")
     if run_now:
         with st.spinner("11개 항목을 동시에 점검하는 중… (10초 안팎)"):
             res = H.run_all()
@@ -226,7 +226,7 @@ def _errlog_section():
 
 
 def _alerts_section():
-    """📍 차트 가격 알림 목록 + 📱 텔레그램 연결 (예전 '알림 센터' 메뉴 대신)."""
+    """📍 차트 가격 알림 목록 + 📱 휴대폰 알림 연결 (예전 '알림 센터' 메뉴 대신)."""
     from .. import level_alerts as LA
     from .alerts_center import _setup
     st.markdown("### :material/notifications: 알림")
@@ -243,7 +243,7 @@ def _alerts_section():
             for k in [k for k in st.session_state if str(k).startswith("_lvl_snap_")]:
                 del st.session_state[k]
             st.rerun()
-    st.caption("앱이 열려 있으면 1분마다 확인해 화면 · 소리 · 휴대폰 알림으로, 앱을 닫아도 텔레그램을 연결해 두면 서버가 확인해 보내 드려요.")
+    st.caption("앱이 열려 있으면 1분마다 확인해 화면 · 소리 · 휴대폰 알림으로, 앱을 닫아도 휴대폰 알림을 연결해 두면 서버가 확인해 보내 드려요.")
     _setup(False)
 
 

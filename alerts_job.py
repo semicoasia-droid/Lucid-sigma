@@ -1,11 +1,10 @@
 """서버 알림 작업 — GitHub Actions 가 30분마다 실행 (PC 가 꺼져 있어도 알림).
 
-모든 사용자의 관심종목·포트폴리오·알림 규칙을 Supabase 에서 읽어 계산하고, 새로 생긴 신호만 텔레그램으로 보낸다.
+모든 사용자의 관심종목·포트폴리오·알림 규칙을 Supabase 에서 읽어 계산하고, 새로 생긴 신호와 소식(속보 · 브리핑)을 각자의 휴대폰(ntfy)으로 보낸다.
 필요한 환경변수 (GitHub 저장소 → Settings → Secrets and variables → Actions):
-  TELEGRAM_BOT_TOKEN   텔레그램 봇 토큰
   SUPABASE_URL         https://xxxx.supabase.co
   SUPABASE_KEY         secret(service_role) 키
-  TELEGRAM_CHAT_ID     (선택) Supabase 없이 쓸 때 받을 채팅 ID
+  NTFY_TOPIC           (선택) Supabase 없이 쓸 때 받을 ntfy 주제
 Supabase 설정이 없으면 이 PC 의 파일(watchlist.json·portfolio.json·alert_rules.json)을 읽는다.
 
 실행:  python alerts_job.py            (전체)
@@ -26,7 +25,7 @@ from bottomfinder import watchlist as W
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--test", action="store_true", help="텔레그램 테스트 메시지만 보내기")
+    ap.add_argument("--test", action="store_true", help="휴대폰 테스트 메시지만 보내기")
     args = ap.parse_args(argv)
     try:
         sys.stdout.reconfigure(encoding="utf-8")
@@ -34,17 +33,16 @@ def main(argv=None) -> int:
         pass
     W.configure_supabase(os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY"))
     users = US.all_users()
-    print(f"[알림 작업] 사용자 {len(users)}명 · 텔레그램 봇 {'있음' if A.bot_token() else '없음(보내지 않음)'}")
+    print(f"[알림 작업] 사용자 {len(users)}명 · 휴대폰 알림 연결 {sum(1 for u in users if (u.get('settings') or {}).get('ntfy_topic'))}명")
     t0, total = time.time(), 0
     for u in users:
         email = u.get("email") or W.LOCAL
         W.set_user(None if email == W.LOCAL else email)
         cfg = u.setdefault("settings", {})
-        chat = cfg.get("telegram_chat_id") or (os.getenv("TELEGRAM_CHAT_ID") if not cfg.get("ntfy_topic") else None)
-        if chat:
-            cfg["telegram_chat_id"] = chat
-        if not (chat or cfg.get("ntfy_topic")):
-            print(f"- {email[:3]}***: 받을 곳(ntfy · 텔레그램) 없음 → 건너뜀")
+        if not cfg.get("ntfy_topic") and os.getenv("NTFY_TOPIC") and email == W.LOCAL:
+            cfg["ntfy_topic"] = os.getenv("NTFY_TOPIC")
+        if not cfg.get("ntfy_topic"):
+            print(f"- {email[:3]}***: 휴대폰 알림 미연결 → 건너뜀")
             continue
         if args.test:
             ok = A.push(cfg, "✅ <b>Lucid-sigma 서버 알림 테스트</b>\nGitHub Actions 에서 보낸 메시지입니다. PC 를 꺼도 알림이 옵니다.")

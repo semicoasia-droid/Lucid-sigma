@@ -1,13 +1,12 @@
-"""자동 저점 알림 스캐너 (콘솔 / 텔레그램).
+"""자동 저점 알림 스캐너 (콘솔 / 휴대폰 ntfy).
 
 사용법
   .venv\\Scripts\\python scan.py                  # 기본 관심종목 스캔
   .venv\\Scripts\\python scan.py AAPL NVDA BTC-USD # 원하는 종목만
   .venv\\Scripts\\python scan.py --min 60          # 알림 기준 점수 변경
 
-텔레그램 알림을 받으려면 환경변수 두 개를 설정:
-  TELEGRAM_BOT_TOKEN  (@BotFather 에서 만든 내 봇 토큰)
-  TELEGRAM_CHAT_ID    (내 채팅 ID)
+휴대폰 알림을 받으려면 환경변수 NTFY_TOPIC 에 ntfy 주제 이름을 넣거나,
+앱 ⚙️ 설정에서 휴대폰 알림 + '고장 알림'을 켜 둔다 (bottomfinder.notify.phone).
 결과는 매번 scan_history.csv 에 누적 저장된다.
 """
 from __future__ import annotations
@@ -19,7 +18,6 @@ from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
-import requests
 
 from bottomfinder import config as C
 from bottomfinder import scoring as S
@@ -27,16 +25,9 @@ from bottomfinder import scoring as S
 ROOT = Path(__file__).parent
 
 
-def send_telegram(text: str) -> bool:
-    token, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
-    if not (token and chat):
-        return False
-    try:
-        r = requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
-                          json={"chat_id": chat, "text": text, "parse_mode": "HTML"}, timeout=15)
-        return r.ok
-    except Exception:
-        return False
+def send_phone(text: str) -> bool:
+    from bottomfinder import notify as NT
+    return NT.phone(text)
 
 
 def main(argv=None):
@@ -83,9 +74,9 @@ def main(argv=None):
             lines.append(f"• <b>{r['ticker']}</b> {r['total']:.0f}점 {r['grade']} | 차트 {r['technical']:.0f} | "
                          f"RSI {r['rsi']} | {r['trend']}{' | 🟢BOTTOM 신호' if r['signal_5d'] else ''}")
         msg = "\n".join(x for x in lines if x)
-        ok = send_telegram(msg)
+        ok = send_phone(msg)
         print("\n" + msg.replace("<b>", "").replace("</b>", ""))
-        print("→ 텔레그램 전송 " + ("완료" if ok else "안 함 (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID 미설정)"))
+        print("→ 휴대폰 전송 " + ("완료" if ok else "안 함 (휴대폰 알림 미연결)"))
     else:
         print(f"\n알림 기준({args.min:.0f}점) 이상 종목 없음.")
     return 0
