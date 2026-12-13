@@ -67,6 +67,87 @@ def _verdict(a: S.Analysis) -> str:
     return s + "."
 
 
+def _vote(score: float | None, hi: float = 60, lo: float = 40) -> tuple[str, int]:
+    if score is None or (isinstance(score, float) and np.isnan(score)):
+        return "의견 없음 (데이터 부족)", 0
+    if score >= hi:
+        return "👍 매수 쪽", 1
+    if score <= lo:
+        return "👎 매도 쪽", -1
+    return "➖ 중립", 0
+
+
+def committee(a: S.Analysis) -> str:
+    """🏛️ 투자 위원회 — 월가 팀처럼 역할별 의견을 한눈에 (TradingAgents 방식을 규칙 기반으로).
+    분석팀 4명 → 강세·약세 연구원 → 트레이더 → 리스크 관리 → 포트폴리오 매니저. 최종 결정은 앱의 종합 점수·매매 계획을 따른다."""
+    rows: list[tuple[str, str, str]] = []
+    votes = 0
+    # 1) 기술 분석가 — 트레이딩뷰 방식 추세 등급
+    try:
+        from . import tvrating as TVR
+        df = a.px[[c for c in ("open", "high", "low", "close", "volume") if c in a.px]].dropna(subset=["close"]).tail(1500)
+        m = TVR.multi(df)
+        d_, w_ = m.get("일봉"), m.get("주봉")
+        if d_:
+            v = (d_["all"] + (w_["all"] if w_ else d_["all"])) / 2
+            op = "👍 매수 쪽" if v > 0.1 else "👎 매도 쪽" if v < -0.1 else "➖ 중립"
+            votes += 1 if v > 0.1 else -1 if v < -0.1 else 0
+            why = f"추세 등급 일봉 {TVR.label(d_['all'])[0]}" + (f" · 주봉 {TVR.label(w_['all'])[0]}" if w_ else "")
+            rows.append(("📈 기술 분석가", op, why))
+    except Exception:  # noqa: BLE001
+        pass
+    # 2) 실적·밸류 (코인은 사이클)
+    for key, who in (("valuation", "💰 실적·밸류 분석가"), ("cycle", "💰 사이클·온체인 분석가")):
+        b = a.blocks.get(key)
+        if b is not None:
+            op, vt = _vote(b.score)
+            votes += vt
+            top = max((i for i in b.items if i.score is not None and not (isinstance(i.score, float) and np.isnan(i.score))),
+                      key=lambda i: abs(i.score - 0.5) * i.weight, default=None)
+            rows.append((who, op, f"{S.TITLES.get(key, key)} 점수 {_f(b.score, 0)}" + (f" · {top.name} {top.value}" if top else "")))
+            break
+    # 3) 심리·뉴스
+    b = a.blocks.get("sentiment")
+    if b is not None:
+        op, vt = _vote(b.score)
+        votes += vt
+        rows.append(("📰 심리 분석가", op, f"공포가 클수록 매수 쪽 · 심리 점수 {_f(b.score, 0)}"))
+    # 4) 수급
+    for key in ("flow", "smart_money", "derivatives"):
+        b = a.blocks.get(key)
+        if b is not None and b.score is not None:
+            op, vt = _vote(b.score)
+            votes += vt
+            rows.append(("🏦 수급 분석가", op, f"{S.TITLES.get(key, key)} 점수 {_f(b.score, 0)}"))
+            break
+    strong, weak = _signals(a, 2)
+    bull = " / ".join(f"{i.name} {i.value}" for _, _, _, i in strong) or "뚜렷한 매수 근거 없음"
+    bear = " / ".join(f"{i.name} {i.value}" for _, _, _, i in weak) or (a.warnings[0] if a.warnings else "뚜렷한 반대 근거 없음")
+    rows.append(("🐂 강세 연구원", "사야 하는 이유", bull))
+    rows.append(("🐻 약세 연구원", "조심해야 하는 이유", bear))
+    if a.plan:
+        p = a.plan
+        e0 = p["entries"][0] if p.get("entries") else None
+        tg = p["targets"][0] if p.get("targets") else None
+        rows.append(("🧑‍💼 트레이더", p.get("action", ""),
+                     (f"1차 {_px(e0['가격'])}" if e0 else "") + f" · 손절 {_px(p['stop'])} ({p['stop_pct']:+.1f}%)"
+                     + (f" · 목표 {_px(tg['가격'])} ({tg['평단 대비%']:+.1f}%)" if tg else "")))
+    knife = a.blocks["technical"].extra.get("knife")
+    mult = a.regime.multiplier if a.regime else 1
+    if knife or (a.top_total or 0) >= 70 or mult < 0.85:
+        size, why = "평소의 절반 이하", ("장기 하락추세(칼날)" if knife else "단기 과열" if (a.top_total or 0) >= 70 else f"시장 위험 국면 ×{mult:.2f}")
+    elif a.warnings:
+        size, why = "평소의 2/3", a.warnings[0]
+    else:
+        size, why = "평소대로", "특별한 경고 없음"
+    rows.append(("🛡️ 리스크 관리", f"비중 {size}", why))
+    rows.append(("👔 포트폴리오 매니저", f"**{a.plan['action'] if a.plan else a.label}**",
+                 f"분석가 표 {'+' if votes > 0 else ''}{votes} · 바닥 {_f(a.total, 0)} / 고점 {_f(a.top_total, 0)}점 · {_verdict(a)}"))
+    L = ["##### 🏛️ 투자 위원회 — 역할별 의견", "| 역할 | 의견 | 근거 |", "|---|---|---|"]
+    L += [f"| {r} | {o} | {w.replace('|', '/')} |" for r, o, w in rows]
+    return "\n".join(L)
+
+
 def build(a: S.Analysis) -> str:
     t = a.blocks["technical"].extra
     c = a.px["close"]
@@ -79,6 +160,10 @@ def build(a: S.Analysis) -> str:
     L.append("##### 한 줄 결론")
     action = a.plan["action"] if a.plan else ""
     L.append(f"**{action}** — {_verdict(a)}")
+    try:
+        L.append(committee(a))
+    except Exception:  # noqa: BLE001
+        pass
 
     # 2. 지금 위치
     L.append("##### 지금 위치")

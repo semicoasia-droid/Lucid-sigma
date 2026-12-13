@@ -406,6 +406,9 @@ def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: boo
             px, bf, tf = fr
     note = f" · 무료 분봉 제공 범위 {CD.LIMIT_NOTE[tfsel]}" if tfsel in CD.LIMIT_NOTE else ""
     _extra = _chart_extra(tfs, page)
+    _rb = _tech_badge(a)
+    if _rb:
+        _extra["rating"] = _rb
     if page:   # 📍 가격 알림: 저장 통로(숨은 입력칸) + 이 종목 알림 목록
         @st.fragment
         def _bus():   # 조각 안에 두어 알림을 저장해도 이 칸만 다시 그림 (화면 전체가 다시 계산되지 않아 로딩 표시 · 차트 새로 고침 없음)
@@ -622,6 +625,22 @@ def page_chart():
                 f"<span class='small'>{a.ticker}</span><span style='font-weight:800;color:{'#ef5350' if chg >= 0 else '#5B9CFF'}'>{chg:+.2f}%</span></div>",
                 unsafe_allow_html=True)
     render_tv_chart(a, key="pg", height=800, page=True)
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def _tv_rating(ticker: str, last: str, df: pd.DataFrame) -> dict:
+    from bottomfinder import tvrating as TVR
+    return TVR.multi(df)
+
+
+def _tech_badge(a) -> dict | None:
+    """📊 기술 등급 (트레이딩뷰 방식) — 차트 위쪽 버튼에 들어갈 값."""
+    try:
+        from bottomfinder import tvrating as TVR
+        df = a.px[[c for c in ("open", "high", "low", "close", "volume") if c in a.px]].dropna(subset=["close"]).tail(1500)
+        return TVR.chart_badge(_tv_rating(a.ticker, str(df.index[-1]), df))
+    except Exception:  # noqa: BLE001
+        return None
 
 
 ANX_CSS = AS.ANX_CSS

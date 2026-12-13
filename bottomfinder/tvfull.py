@@ -150,6 +150,8 @@ FULL_CSS = r"""
  .frm input[type=number],.frm input[type=text],.frm select{width:110px;background:#131722;border:1px solid #363A45;border-radius:6px;color:#fff;padding:5px 7px;font-size:13px;font-family:inherit}
  .frm input[type=color]{width:44px;height:26px;border:0;background:transparent;padding:0;cursor:pointer}
  .fb{display:flex;gap:6px;justify-content:flex-end;padding:10px 12px;border-top:1px solid #2A2E39}
+ .rpop{position:fixed;top:44px;left:8px;max-width:min(440px,94vw);max-height:70vh;overflow:auto;background:#1E2230;border:1px solid #363A45;border-radius:10px;padding:10px 12px;color:#D1D4DC;font-size:12px;line-height:1.5;z-index:60;display:none;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+ .rpop b{color:#F2F4F8}
  .toast2{position:absolute;left:50%;top:96px;transform:translateX(-50%);background:#1E2A4A;color:#fff;border:1px solid #2962FF;font-size:13px;font-weight:700;padding:6px 14px;border-radius:8px;z-index:50;display:none;white-space:nowrap}
  #tin{position:absolute;z-index:30;display:none;gap:4px;background:#1E2230;border:1px solid #363A45;border-radius:8px;padding:5px}
  #tin input{background:#131722;border:1px solid #363A45;border-radius:6px;color:#fff;padding:5px 8px;font-size:13px;width:180px;font-family:inherit}
@@ -1245,6 +1247,12 @@ const barB = document.getElementById('barB');
 { const kn = D.name && D.name !== SYM ? D.name : '', b = mkBtn(bar0, '', {}, false, () => openSearch(), 'tkb');
   b.innerHTML = svg('search', 16) + `<span class="lf">${esc((kn ? kn + ' · ' : '') + showSym(SYM) + ' · ' + D.tf)}</span><span class="ls">${esc(kn ? kn.replace(/,?\s+(Inc\.?|Incorporated|Corp\.?|Corporation|Co\.?|Company|Ltd\.?|Limited|Holdings?|plc|N\.V\.|S\.A\.|AG|SE|Group|Class [A-C])(\s.*)?$/i, '').replace(/,$/, '') : showSym(SYM).replace(/-USD$/, ''))}</span> ▾`;
   b.title = '눌러서 다른 종목으로 바꾸기'; }
+if (D.rating && D.rating.short) {   // 📊 기술 등급 (트레이딩뷰 방식) — 눌러서 지표별 판정
+  const rpop = document.createElement('div'); rpop.className = 'rpop'; rpop.innerHTML = D.rating.html; document.body.appendChild(rpop);
+  rpop.onclick = () => { rpop.style.display = 'none'; };
+  const rb = mkBtn(bar0, '', {}, false, () => { rpop.style.display = rpop.style.display === 'block' ? 'none' : 'block'; });
+  rb.innerHTML = `<span style="color:#9AA0B4">기술</span> <b style="color:${D.rating.color}">${esc(D.rating.short)}</b>`;
+  rb.title = '기술 등급 (트레이딩뷰 방식: 이동평균 15개 + 오실레이터 11개 투표) — 눌러서 자세히'; }
 function goPage(lbl) {   // 앱 메뉴로 이동 (사이드바 메뉴를 대신 누름)
   try { const pd = parent.document, nz = t => t.replace(/\s/g, ''), L = nz(lbl), opts = [...pd.querySelectorAll('[data-testid="stSidebar"] [data-testid="stRadioOption"]')];
     const opt = opts.find(o => nz(o.innerText) === L) || opts.find(o => nz(o.innerText).includes(L));
