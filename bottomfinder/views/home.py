@@ -195,6 +195,88 @@ def _fmt_lv(v, mk: str) -> str:
     return f"{v:,.0f}" if mk == "kr" else f"${v:,.2f}"
 
 
+
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _crowding(items: tuple) -> dict:
+    """관심종목끼리 얼마나 같이 움직이는지 (최근 약 3개월 일간 수익률 상관계수).
+    상관이 0.7 넘는 쌍이 많으면 여러 종목을 사도 사실상 한 종목을 크게 산 것과 같다."""
+    import pandas as pd
+    from .. import data as D
+    from concurrent.futures import ThreadPoolExecutor as _TP
+
+    def one(t):
+        try:
+            h = D.history(t, period="6mo")
+            return t, h["close"].pct_change().dropna().tail(63) if len(h) > 40 else None
+        except Exception:  # noqa: BLE001
+            return t, None
+    with _TP(max_workers=8) as ex:
+        got = dict(ex.map(one, [t for t, _ in items]))
+    names = dict(items)
+    ser = {t: r for t, r in got.items() if r is not None and len(r) > 30}
+    if len(ser) < 3:
+        return {}
+    df = pd.DataFrame({t: r.set_axis(r.index.date) for t, r in ser.items()})
+    c = df.corr(min_periods=25)
+    ts = list(c.columns)
+    pairs = sorted(((float(c.iloc[i, j]), ts[i], ts[j]) for i in range(len(ts)) for j in range(i + 1, len(ts))
+                    if pd.notna(c.iloc[i, j])), reverse=True)
+    if not pairs:
+        return {}
+    avg = sum(p[0] for p in pairs) / len(pairs)
+    hi = [(round(v, 2), names.get(a) or a, names.get(b) or b) for v, a, b in pairs if v >= 0.7][:4]
+    return {"n": len(ts), "avg": round(avg, 2), "hi": hi, "n_hi": sum(1 for p in pairs if p[0] >= 0.7)}
+
+
+def _risk_box(lights: dict, wl: list):
+    """④ 내 위험 점검 — 하루 손실 한도 · 시장 쏠림 · 같이 움직이는 종목."""
+    st.markdown("<div class='td-h'><span class='no'>4</span>내 위험 점검 <span class='sub'>종목보다 계좌 전체를 지키는 규칙</span></div>",
+                unsafe_allow_html=True)
+    s = US.get("settings", {}) or {}
+    try:
+        cap = float(str(s.get("capital_krw") or 0).replace(",", "")) or None
+    except ValueError:
+        cap = None
+    rk = min([(lights.get(m) or {}).get("risk") or 1.0 for m in ("kr", "us", "crypto")] or [1.0])
+    lines = []
+    if cap:
+        one = round(cap * rk / 100, -4) or cap * rk / 100   # 만원 단위로 (12만원 × 3 = 36만원처럼 딱 맞게)
+        lines.append(f"🛑 <b>오늘 손실 한도 {SZ._won(one * 3)}</b> — 1번 손절 {SZ._won(one)} (총액의 {rk:g}%) × 3번. "
+                     "하루에 손절이 3번 나오면 그날은 매매를 멈추세요. 연속 손실 뒤 '만회 매매'가 가장 큰 손실을 만듭니다.")
+    else:
+        lines.append("🛑 <b>오늘 손실 한도</b> — 아래 '얼마나 살까?' 계산기에 총 투자금을 한 번 넣으면, 하루에 잃어도 되는 최대 금액을 계산해 드려요. "
+                     "원칙: 손절 3번이면 그날은 그만.")
+    if wl:
+        mk = {"kr": 0, "us": 0, "crypto": 0}
+        for d in wl:
+            mk[SZ.market_of(d["ticker"])] += 1
+        tot = sum(mk.values())
+        top_m, top_n = max(mk.items(), key=lambda x: x[1])
+        if tot >= 4 and top_n / tot >= 0.8:
+            lines.append(f"🧺 관심종목 {tot}개 중 {top_n}개가 <b>{ {'kr': '한국', 'us': '미국', 'crypto': '코인'}[top_m]}</b>이에요. "
+                         "그 시장이 한꺼번에 빠지면 전부 같이 빠질 수 있어요.")
+    st.markdown("<div class='hm-card td-tab' style='font-size:13px;line-height:1.6'>" + "<br>".join(lines) + "</div>", unsafe_allow_html=True)
+    if len(wl) >= 3:
+        items = tuple((d["ticker"], UI.short_name(d.get("name") or d["ticker"], 14)) for d in wl[:20])
+        ex = ThreadPoolExecutor(max_workers=1)
+        fut = ex.submit(_crowding, items)
+        try:
+            cr = fut.result(timeout=6)
+        except Exception:  # noqa: BLE001
+            cr = None
+        ex.shutdown(wait=False)
+        if cr is None:
+            st.caption("⏳ 관심종목끼리 같이 움직이는지 계산 중이에요. 잠시 후 다시 보여 드려요.")
+        elif cr:
+            if cr["n_hi"]:
+                pr = " · ".join(f"{html.escape(a)}↔{html.escape(b)} {v:.2f}" for v, a, b in cr["hi"])
+                st.markdown(f"<div class='td-note'>🔗 <b>거의 같이 움직이는 짝 {cr['n_hi']}쌍</b> (최근 3개월 상관 0.7 이상): {pr}. "
+                            "이런 종목은 둘 다 사면 위험이 두 배예요 — 하나만 고르거나 나눠서 절반씩.</div>", unsafe_allow_html=True)
+            else:
+                st.markdown(f"<div class='td-note'>🔗 관심종목 {cr['n']}개는 서로 적당히 다르게 움직여요 (평균 상관 {cr['avg']:.2f}). 분산이 잘 돼 있어요.</div>",
+                            unsafe_allow_html=True)
+
+
 def _today(lights: dict):
     """✅ 오늘 할 일 — ① 시장 신호등 ② 오늘의 후보 3개 ③ 내 관심종목 점검."""
     try:   # 화면에 뜬 추천을 성적표용으로 기록 (원본이 바뀐 경우에만 저장, 화면을 막지 않게)
@@ -204,6 +286,8 @@ def _today(lights: dict):
     except Exception:
         pass
     st.markdown("<div class='td-h'><span class='td-ck'><svg viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12.5l4.2 4.2L19 7'/></svg></span>오늘 할 일 <span class='sub'>위에서부터 순서대로 확인하세요</span></div>", unsafe_allow_html=True)
+    _sum = st.empty()   # 맨 위 한 줄 요약 (아래를 다 계산한 뒤 채움)
+    n_flag = 0
 
     # ① 시장 신호등
     st.markdown("<div class='td-h'><span class='no'>1</span>오늘 시장 상태 <span class='sub'>색깔에 따라 살지 말지, 얼마나 살지 정합니다</span></div>",
@@ -333,6 +417,7 @@ def _today(lights: dict):
             else:
                 calm += 1
         flagged = sorted(flagged, key=lambda x: x[0])[:8]
+        n_flag = len(flagged)
         if flagged:
             # 모바일에서도 '분석 ›' 버튼이 종목·문구 오른쪽에 붙도록 (기본은 세로로 쌓임)
             st.markdown("<style>.st-key-td_wl_box [data-testid='stHorizontalBlock']{flex-wrap:nowrap !important;gap:.6rem !important}"
@@ -356,6 +441,28 @@ def _today(lights: dict):
             body += f"<div class='td-chk'><span class='n' style='color:#8B90A0'>{wait}종목</span><span style='color:#8B90A0'>⏳ 점수 계산 중</span></div>"
         if body:
             st.markdown(f"<div class='hm-card td-tab'>{body}</div>", unsafe_allow_html=True)
+    _risk_box(lights, wl)
+    try:
+        cols = {"g": "🟢", "y": "🟡", "r": "🔴"}
+        lt = " ".join(f"{(lights.get(m) or {}).get('name') and cols.get((lights.get(m) or {}).get('code'), '⚪') or '⚪'} {n}"
+                      for m, n in (("kr", "한국"), ("us", "미국"), ("crypto", "코인")))
+        reds = sum(1 for m in ("kr", "us", "crypto") if (lights.get(m) or {}).get("code") == "r")
+        n_ok = sum(1 for r in picks if r["_ok"])
+        if reds == 3:
+            act = "세 시장 모두 '쉬기'예요. 오늘은 <b>새로 사기보다 갖고 있는 종목의 손절가 점검</b>이 할 일이에요."
+        elif n_ok:
+            act = f"✅ 검증 조건을 통과한 후보가 <b>{n_ok}개</b> 있어요. 2번에서 손절가를 정하고 계산기로 수량을 정하세요."
+        elif picks:
+            act = "후보는 있지만 검증 조건(✅)은 아니에요. 산다면 <b>평소보다 작게</b>, 손절가는 꼭."
+        else:
+            act = "오늘은 살 만한 후보가 없어요. <b>쉬는 것도 매매</b>예요."
+        if n_flag:
+            act += f" 관심종목 <b>{n_flag}개</b>에 신호가 떠 있어요 (3번)."
+        _sum.markdown(f"<div class='hm-card' style='border-color:#FFD54F55;font-size:14px;line-height:1.6;margin-bottom:10px'>"
+                      f"<div style='color:#8B90A0;font-size:12px;margin-bottom:2px'>오늘 한 줄 요약 · {lt}</div>{act}</div>",
+                      unsafe_allow_html=True)
+    except Exception:  # noqa: BLE001
+        pass
     _ipo_today()
     c1, c2 = st.columns(2)
     if c1.button(":material/bar_chart: 이 신호들이 실제로 맞았는지 보기", key="td_score", width="stretch"):

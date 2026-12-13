@@ -26,6 +26,10 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
+      - name: 숫자 계산 점검 (손절 수량 · 비용 · 타임머신 · 기술 등급)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python -X utf8 -W ignore tests/test_calc.py
       - name: 모든 화면 점검
         env:
           PYTHONIOENCODING: utf-8

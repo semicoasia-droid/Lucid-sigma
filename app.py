@@ -356,7 +356,7 @@ def _chart_extra(tfs: list, page: bool) -> dict:
         watch = [{"t": d.get("ticker", ""), "n": d.get("name", "") or ""} for d in W.load() if d.get("ticker")][:80]
     except Exception:  # noqa: BLE001
         watch = []
-    return {"tfs": tfs, "watch": watch, "menus": [[NAV_SHORT.get(k, k), NAV_LABELS.get(k, k)] for k in CHART_NAV]}
+    return {"tfs": tfs, "watch": watch, "menus": CHART_MENUS}
 
 
 def _lvl_bus():
@@ -1832,7 +1832,10 @@ def render_sidebar():
                 f"style='position:absolute;inset:0;z-index:2;border-radius:12px'></a></div>", unsafe_allow_html=True)
 
     st.markdown("<div class='sb-sec'>메뉴</div>", unsafe_allow_html=True)
-    page = st.radio("메뉴", list(PAGES), key="page", format_func=lambda k: NAV_LABELS.get(k, k), label_visibility="collapsed")
+    st.session_state["nav_grp"] = group_of(st.session_state.get("page", "🏠 홈"))
+    st.radio("메뉴", list(NAV_GROUPS), key="nav_grp", format_func=lambda g: GROUP_LABEL[g], label_visibility="collapsed",
+             on_change=lambda: _open_group(st.session_state.get("nav_grp")))
+    page = st.session_state.get("page", "🏠 홈")
 
     # 실시간 설정
     st.markdown("<div class='sb-sec'>실시간</div>", unsafe_allow_html=True)
@@ -1928,24 +1931,56 @@ MOBILE_CSS = AS.MOBILE_CSS
 # 단축키 + 설치형 웹앱(PWA) 연결 — 부모 문서에 한 번만 설치
 APP_JS = AS.APP_JS
 
-NAV_SHORT = {"🏠 홈": "홈", "종목 분석": "분석", "📉 차트": "차트", "⚡ 단타": "단타", "📡 실시간 뉴스": "뉴스", "⭐ 관심종목": "관심종목", "🏆 시가총액": "시가총액", "🚀 모멘텀": "모멘텀", "⚙️ 설정": "설정"}
-CHART_NAV = ["🏠 홈", "종목 분석", "📉 차트", "⚡ 단타", "📡 실시간 뉴스", "⭐ 관심종목", "🏆 시가총액", "🚀 모멘텀", "⚙️ 설정"]
-MOBILE_NAV = CHART_NAV   # 휴대폰 아래 메뉴 (옆으로 밀어서 넘김)
+# 메뉴는 6개 묶음만 (사이드바 · 휴대폰 아래 메뉴). 묶음 안의 화면은 본문 위 작은 탭으로 고른다.
+NAV_GROUPS = {"홈": ["🏠 홈"], "관심종목": ["⭐ 관심종목"], "종목": ["종목 분석", "📉 차트", "⚖️ 종목 비교"], "단타": ["⚡ 단타"],
+              "시장": ["🏆 시가총액", "📡 실시간 뉴스", "매크로·심리", "스마트머니", "🚀 모멘텀", "🔥 바닥권 종목", "📅 일정"],
+              "설정": ["⚙️ 설정"]}
+GROUP_LABEL = {"홈": "🏠 홈", "관심종목": "⭐ 관심종목", "종목": "📈 종목", "단타": "⚡ 단타", "시장": "🌐 시장", "설정": "⚙️ 설정"}
+SUB_LABEL = {"종목 분석": "종목 분석", "📉 차트": "차트", "⚖️ 종목 비교": "비교", "🏆 시가총액": "시가총액", "📡 실시간 뉴스": "뉴스",
+             "매크로·심리": "매크로", "스마트머니": "스마트머니", "🚀 모멘텀": "모멘텀", "🔥 바닥권 종목": "바닥권", "📅 일정": "일정"}
+# 차트 전체보기 아래 메뉴: [짧은 이름, 누를 대상(사이드바 묶음 이름 또는 묶음 안 탭 이름)]
+CHART_MENUS = [["홈", "🏠 홈"], ["관심", "⭐ 관심종목"], ["분석", "종목 분석"], ["차트", "차트"], ["단타", "⚡ 단타"],
+               ["시장", "🌐 시장"], ["설정", "⚙️ 설정"]]
+
+
+def group_of(page: str) -> str:
+    return next((g for g, ps in NAV_GROUPS.items() if page in ps), "홈")
+
+
+def _open_group(g: str | None):
+    """묶음을 누르면 그 묶음에서 마지막으로 본 화면으로."""
+    if not g or g not in NAV_GROUPS:
+        return
+    last = st.session_state.get("_nav_last", {}).get(g)
+    st.session_state["page"] = last if last in NAV_GROUPS[g] else NAV_GROUPS[g][0]
+
+
+def sub_nav(page: str):
+    """묶음 안에 화면이 여러 개면 본문 맨 위에 작은 탭."""
+    g = group_of(page)
+    st.session_state.setdefault("_nav_last", {})[g] = page
+    subs = NAV_GROUPS[g]
+    if len(subs) < 2:
+        return
+
+    def _pick():
+        v = st.session_state.get("nav_sub")
+        if v in PAGES:
+            st.session_state["page"] = v
+    st.session_state["nav_sub"] = page
+    with st.container(key="subnav"):
+        st.segmented_control("화면", subs, key="nav_sub", on_change=_pick, label_visibility="collapsed",
+                             format_func=lambda k: SUB_LABEL.get(k, NAV_LABELS.get(k, k)))
 
 
 def mobile_nav():
-    """휴대폰에서만 보이는 아래쪽 메뉴 (PC 에서는 숨김)."""
+    """휴대폰에서만 보이는 아래쪽 메뉴 (PC 에서는 숨김) — 사이드바와 같은 6개 묶음."""
     def _go():
-        v = st.session_state.get("mnav_pick")
-        if v and v in PAGES:
-            st.session_state["page"] = v
-    cur = st.session_state.get("page")
-    st.session_state["mnav_pick"] = cur if cur in MOBILE_NAV else None   # 사이드바로 이동해도 아래 메뉴 표시가 따라가게
+        _open_group(st.session_state.get("mnav_pick"))
+    st.session_state["mnav_pick"] = group_of(st.session_state.get("page", "🏠 홈"))
     with st.container(key="mnav"):
-        st.segmented_control("메뉴", MOBILE_NAV, key="mnav_pick", on_change=_go, label_visibility="collapsed",
-                             format_func=lambda k: {"🏠 홈": "홈", "종목 분석": "분석", "📉 차트": "차트", "⚡ 단타": "단타", "📡 실시간 뉴스": "뉴스", "⭐ 관심종목": "관심종목", "🏆 시가총액": "시가총액", "🚀 모멘텀": "모멘텀",
-                                                    "🔥 바닥권 종목": "바닥권",
-                                                    "📅 일정": "일정", "⚙️ 설정": "설정", "더보기": "더보기"}[k])
+        st.segmented_control("메뉴", list(NAV_GROUPS), key="mnav_pick", on_change=_go, label_visibility="collapsed",
+                             format_func=lambda g: {"관심종목": "관심"}.get(g, g))
 
 
 auth_gate()
@@ -2046,6 +2081,7 @@ def _level_watch():
 _level_watch()
 _t_page = time.time()
 try:
+    sub_nav(page)   # 차트 화면에선 전체보기에 가려지지만, 차트 아래 메뉴의 분석 · 비교 버튼이 이 탭을 누른다
     PAGES[page]()
 finally:   # 본문을 먼저 보여 주고 사이드바 시세 · 심리는 그 다음에 (처음 열 때 몇 초 빨라짐)
     print(f"[pagetime] {page} page {time.time() - _t_page:.2f}s · before {_t_page - _T_SCRIPT:.2f}s", flush=True)

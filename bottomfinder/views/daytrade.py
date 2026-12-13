@@ -1390,6 +1390,8 @@ def _time_machine(p: dict):
                       GOOD if res["avg_ret"] > 0 else "#FF5252"))
     st.markdown("<div class='dt-grid'>" + "".join(cards) + "</div>", unsafe_allow_html=True)
     st.markdown(f"<div class='dt-note' style='color:{tone};font-weight:700'>{esc(res['verdict'])}</div>", unsafe_allow_html=True)
+    if res.get("regime"):
+        st.markdown(f"<div class='dt-note' style='color:#FFB74D'>{esc(res['regime'])}</div>", unsafe_allow_html=True)
     lines = []
     if res["p_open"] >= 0.2 or not res.get("target"):
         lines.append(f"끝났을 때 가격: 가운데 {px(res['q50'], cur)} · 90%가 {px(res['q05'], cur)} ~ {px(res['q95'], cur)} 사이")
@@ -2189,6 +2191,9 @@ def _verdict(a: dict, what: str, market: str | None = None, sure: bool = True) -
     else:
         txt = (f"<b>{esc(what)}: {'수익 구조' if good else '손실 구조'}</b> — 100번 중 약 {round((w or 0) * 100)}번 이김 · "
                f"1번 평균 손절폭의 {r * 100:+.0f}% ({_cost_txt(market)})")
+    if m and market == "us" and abs(m["total"]) < 100_000:   # 100번 합쳐 ±10만원 미만 = 1번에 ±0.1% 미만
+        txt += (" · <span style='color:#FFD54F'>사실상 <b>본전 수준</b>이에요. 수수료가 결과를 좌우하니 "
+                "⚙️ 설정에서 내 증권사 수수료(우대율)를 맞춰 보세요.</span>")
     if n < 30:
         txt += " · <span style='color:#FFD54F'>아직 거래 수가 적어 우연일 수 있음</span>"
     return f"<div class='pk-banner' style='background:{bg};border:1px solid {col_}55;color:{TEXT}'>{txt}</div>"

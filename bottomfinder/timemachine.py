@@ -191,7 +191,26 @@ def run(p: dict, n: int = N_DEFAULT, seed: int = SEED) -> dict:
            "source": h["source"], "note": note, "entry": entry, "stop": stop, "target": target,
            "hist": np.histogram(ret, bins=24)}
     out["verdict"], out["tone"] = verdict(out)
+    out["drift"], out["regime"] = regime(h["df"], mk)
     return out
+
+
+def regime(df, mk: str) -> tuple[float | None, str]:
+    """재현에 쓴 기간이 한쪽으로 크게 움직였는지 — 1만 번 재현은 그 기간의 성격을 그대로 닮는다.
+    (상승장 60일로 재현하면 목표가 쉽게 닿고, 하락장이면 손절이 쉽게 닿는다.)"""
+    try:
+        c = df["close"].dropna()
+        chg = float((c.iloc[-1] / c.iloc[0] - 1) * 100)
+    except Exception:  # noqa: BLE001
+        return None, ""
+    lim = 25.0 if mk == "crypto" else 15.0
+    if chg >= lim:
+        return chg, (f"⚠️ 재현에 쓴 기간에 이 종목이 {chg:+.0f}% 오른 상승장이었어요. 목표가 쉽게 닿는 날이 많았던 기간이라, "
+                     "분위기가 바뀌면 실제 확률은 이보다 낮아요.")
+    if chg <= -lim:
+        return chg, (f"⚠️ 재현에 쓴 기간에 이 종목이 {chg:+.0f}% 내린 하락장이었어요. 손절이 쉽게 닿던 기간이라 "
+                     "반등이 시작되면 실제 확률은 이보다 나을 수 있어요.")
+    return chg, ""
 
 
 def verdict(o: dict) -> tuple[str, str]:

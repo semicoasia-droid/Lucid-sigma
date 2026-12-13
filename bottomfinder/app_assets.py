@@ -121,6 +121,9 @@ MOBILE_CSS = """<style>
 body:has([data-testid="stSidebar"][data-collapsed="true"]) #bf-all {display: inline-flex;}
 /* 휴대폰 (폭 768px 이하) */
 .st-key-mnav {display: none;}
+.st-key-subnav {margin: -4px 0 6px;}
+.st-key-subnav [role="radiogroup"] {flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;}
+.st-key-subnav button {white-space: nowrap; padding: 4px 12px !important; min-height: 32px !important;}
 @media (max-width: 768px) {
   .block-container {padding: .9rem .7rem 5.5rem .7rem !important;}
   #bf-all {display: inline-flex !important; bottom: calc(6px + env(safe-area-inset-bottom)); left: 6px; padding: 8px 11px; font-size: 14px; border-radius: 10px;
@@ -140,8 +143,8 @@ body:has([data-testid="stSidebar"][data-collapsed="true"]) #bf-all {display: inl
   .st-key-mnav [data-testid="stButtonGroup"] [role="radiogroup"] {display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 2px; width: 100%;
       scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity;}
   .st-key-mnav [role="radiogroup"]::-webkit-scrollbar {display: none;}
-  .st-key-mnav button {flex: none !important; background: transparent !important; border: 0 !important; box-shadow: none !important;
-      padding: 12px 13px 11px !important; min-height: 0 !important; height: auto !important; border-radius: 0 !important; scroll-snap-align: start;}
+  .st-key-mnav button {flex: 1 0 auto !important; background: transparent !important; border: 0 !important; box-shadow: none !important;
+      padding: 12px 9px 11px !important; min-height: 0 !important; height: auto !important; border-radius: 0 !important; scroll-snap-align: start;}
   .st-key-mnav button p {font-family: Pretendard, "Pretendard Variable", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif !important;
       font-size: 15px !important; font-weight: 500 !important; color: #7D8496 !important; letter-spacing: -0.025em; white-space: nowrap; margin: 0 !important;
       -webkit-font-smoothing: antialiased;}
