@@ -1719,8 +1719,8 @@ def sure_kind(market: str, side: str, rvol: float | None, bias: str | None, vw_s
     rv = rvol or 0
     if market == "crypto":
         return "crypto" if rv >= 3 and bias == "tail" and (crowd or 0) >= CROWD_MIN else None
-    if market == "us":
-        return "us" if rv >= 5 and bias == "tail" and ext is not None and ext <= 1.5 and hm is not None and hm < 1030 else None
+    if market == "us":   # 🇺🇸 옛 ✅(거래량 5배 + 순풍 + 10:30 전)은 비용 뺀 수익이 없어 중단 → 🤖 ORB 자동매매(us_orb.py)
+        return None
     if market == "kr":
         k = setup_key(setup)
         if rv >= 2 and k == "당일 고가(HOD) 돌파" and ext is not None and ext <= 1.5:

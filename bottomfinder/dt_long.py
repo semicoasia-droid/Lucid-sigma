@@ -196,7 +196,11 @@ def update(days: int = 3, markets=("kr", "us", "crypto"), log=print) -> dict:
                 t["sure"] = sure_now(t)
         try:                                             # 💰 모의 투자 데이터에도 최근 ✅ 거래를 이어 붙인다
             from . import dt_sim as SIM
-            SIM.update_from(mk, new, cut, dict(uni), log=log)
+            if mk == "us":                               # 🇺🇸 미국 = ORB 자동매매 (us_orb.py) — 옛 ✅ 대신 ORB 기록으로
+                from . import us_orb as UO
+                UO.update(days + 2, log=log)
+            else:
+                SIM.update_from(mk, new, cut, dict(uni), log=log)
         except Exception as e:  # noqa: BLE001
             log(f"모의 투자 갱신 실패 ({mk}): {e}")
         data = merge(data, mk, new, "1m")

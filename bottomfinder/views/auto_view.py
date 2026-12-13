@@ -1,0 +1,243 @@
+"""⚡ 단타 → 🤖 자동매매 — 실제 자동매매 프로그램과 같은 5단계 구조를 한 화면에.
+
+① 종목 찾기(유니버스·스캐너) → ② 매수 신호(전략 규칙) → ③ 위험 관리(얼마나 살지·하루 한도·정지 스위치)
+→ ④ 주문·청산(모의 — 실제 주문은 내지 않음) → ⑤ 기록·점검(매일 자동 재현 · 성적 · 내 비용 판정)
+미국 = 5분 시가 범위 돌파(ORB) 자동매매 (bottomfinder/us_orb.py) · 한국·코인 = ✅ 확실 추천 규칙.
+"""
+from __future__ import annotations
+
+import html
+
+import plotly.graph_objects as go
+import streamlit as st
+
+from .. import daytrade_data as DT
+from .. import dt_sim as S
+from .. import theme as TH
+from .. import us_orb as UO
+
+UP, DN, MUTED, TEXT = TH.UP, TH.DOWN, TH.MUTED, TH.TEXT
+MK = {"us": "🇺🇸 미국 · ORB", "kr": "🇰🇷 한국 · ✅", "crypto": "₿ 코인 · ✅"}
+
+CSS = """<style>
+.au-flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:6px 0 12px}
+@media (max-width:768px){.au-flow{grid-template-columns:1fr 1fr}}
+.au-s{background:#131722;border:1px solid #23283A;border-radius:12px;padding:9px 10px;min-width:0}
+.au-s .n{font-size:11px;color:#7C8296}.au-s .h{font-weight:800;color:#fff;font-size:13.5px;margin:2px 0 4px}
+.au-s .b{font-size:12.5px;color:#C9CDD8;line-height:1.45;overflow-wrap:anywhere}
+.au-s.on{border-color:#2E7D32;box-shadow:inset 3px 0 0 #43A047}.au-s.wait{box-shadow:inset 3px 0 0 #FFB300}.au-s.off{box-shadow:inset 3px 0 0 #5B9CFF}
+.au-card{background:#131722;border:1px solid #23283A;border-radius:12px;padding:11px 13px;margin:6px 0 10px;font-size:13.5px;line-height:1.6;color:#C9CDD8}
+.au-card b{color:#fff}.au-big{font-size:20px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums}
+.au-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:6px 0 10px}
+.au-c{background:#131722;border:1px solid #23283A;border-radius:12px;padding:9px 11px}
+.au-c .k{color:#7C8296;font-size:12px}.au-c .v{color:#fff;font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:2px}
+.au-c .s{color:#7C8296;font-size:11.5px;margin-top:2px}
+.au-t{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
+.au-t th{color:#8B90A0;font-weight:600;text-align:right;padding:6px 8px;border-bottom:1px solid #23283A}
+.au-t td{text-align:right;padding:6px 8px;border-bottom:1px solid #1B2030}.au-t td:first-child,.au-t th:first-child{text-align:left}
+.au-t tr.me td{background:#151A28;font-weight:700}
+.au-h{font-weight:800;font-size:15px;margin:14px 0 4px;color:#fff}
+.au-h span{color:#8B90A0;font-size:12px;font-weight:500}
+</style>"""
+
+
+def _c(v: float | None) -> str:
+    return MUTED if v is None or abs(v) < 1e-9 else (UP if v > 0 else DN)
+
+
+def _pct(v: float | None, d: int = 1, sign: bool = True) -> str:
+    return "-" if v is None else (f"{v:+.{d}f}%" if sign else f"{v:.{d}f}%")
+
+
+def _kst(ny: str | None) -> str:
+    return S.to_kst(ny, "us")[11:16] if ny else "-"
+
+
+def _step(n: int, h: str, body: str, state: str = "") -> str:
+    return f"<div class='au-s {state}'><div class='n'>{n}단계</div><div class='h'>{h}</div><div class='b'>{body}</div></div>"
+
+
+def render():
+    st.markdown(CSS, unsafe_allow_html=True)
+    st.markdown("<div class='au-card'>🤖 <b>자동매매 시스템</b> — 실제 자동매매 프로그램과 같은 5단계로 움직여요: "
+                "<b>① 종목 찾기 → ② 매수 신호 → ③ 위험 관리 → ④ 주문·청산 → ⑤ 기록·점검</b>. "
+                "규칙은 사람이 그때그때 고르지 않고 <b>미리 정해 둔 대로만</b> 매매해요. "
+                "이 앱은 <b>모의 매매</b>까지만 해요 — 실제 주문은 내지 않으니, 따라 하려면 증권사 앱에서 직접 주문하세요.</div>",
+                unsafe_allow_html=True)
+    mk = st.segmented_control("시장", list(MK), default="us", format_func=lambda k: MK[k], key="au_mk", label_visibility="collapsed") or "us"
+    if mk == "us":
+        _us()
+    else:
+        _kr_crypto(mk)
+
+
+# ───────────────────────────── 🇺🇸 미국 ORB ─────────────────────────────
+def _today() -> dict | None:
+    from .. import swr as SWR
+    if SWR.age("orb_today") is None:
+        with st.spinner("미국 52종목의 오늘 첫 5분을 모아 신호를 계산하는 중… (처음 1회 10~20초)"):
+            return SWR.get("orb_today", UO.today, 60, 900)
+    return SWR.get("orb_today", UO.today, 60, 900, block=False)
+
+
+def _us():
+    js = UO.load()
+    trades = js.get("trades") or []
+    v = UO.verdict(trades)
+    now = _today() or {}
+    sig = now.get("sig") or {}
+    pick = sig.get("pick") or {}
+    phase = now.get("phase")
+    R = UO.RULE
+    # 5단계 지금 상태
+    ph_txt = {"before": "09:35 (한국 23:35 · 서머타임 22:35) 신호 대기", "closed": "오늘은 장이 열리지 않아요",
+              "holding": "보유 중", "done": "오늘 매매 끝"}.get(phase, "계산 중")
+    nc = len(sig.get("cands") or [])
+    s1 = f"관심 종목 {len(UO.universe())}개 중 첫 5분에 <b>거래가 평소보다 몰린</b> 종목을 찾아요" + (f" ({nc}개 계산됨)" if nc else "")
+    if sig.get("spy_up") is None:
+        s2, st2 = ph_txt, "wait"
+    elif not sig.get("spy_up"):
+        s2, st2 = "SPY 첫 5분 <b>음봉</b> → 오늘은 쉼", "off"
+    elif pick:
+        s2, st2 = f"<b>{html.escape(pick['t'])}</b> — 거래량 평소의 {pick['rvol']:.1f}배 · 첫 5분 양봉", "on"
+    else:
+        s2, st2 = "조건 통과 종목 없음 → 오늘은 쉼", "off"
+    s3 = (f"손절 = 매수가 − 1 ATR{(' = $' + format(pick['stop'], ',.2f')) if pick.get('stop') else ''} · 한 번에 1종목 · "
+          f"내 비용 {v['rt']:.2f}% {'✅ 통과' if v['ok'] else '⚠️ 너무 높음'}")
+    if pick.get("entry"):
+        oc = {"OPEN": "보유 중", "STOP": "손절 매도", "CLOSE": "장 마감 매도"}.get(pick.get("out"), "")
+        s4, st4 = (f"09:35 매수 ${pick['entry']:,.2f} → {'지금' if pick.get('out') == 'OPEN' else oc} ${pick['last']:,.2f} "
+                   f"<b style='color:{_c(pick['gross'])}'>{_pct(pick['gross'], 2)}</b>"), ("on" if pick.get("out") == "OPEN" else "")
+    else:
+        s4, st4 = "주문 없음", ""
+    s5 = f"매일 아침 자동 재현 · 지금까지 {len(trades)}회 기록" + (f" (실시간 {sum(1 for t in trades if t.get('live'))}회)" if any(t.get("live") for t in trades) else "")
+    st.markdown("<div class='au-flow'>" + _step(1, "종목 찾기", s1, "on" if sig.get("cands") else "wait") + _step(2, "매수 신호", s2, st2)
+                + _step(3, "위험 관리", s3, "on" if v["ok"] else "wait") + _step(4, "주문 · 청산 (모의)", s4, st4)
+                + _step(5, "기록 · 점검", s5, "on") + "</div>", unsafe_allow_html=True)
+
+    # 오늘 신호
+    st.markdown(f"<div class='au-h'>📡 오늘 신호 <span>· 뉴욕 {html.escape(now.get('now', '') or '')} · {ph_txt}</span></div>", unsafe_allow_html=True)
+    if pick.get("entry"):
+        oc = {"OPEN": "지금 보유 중 (장 마감 직전에 팔아요)", "STOP": f"손절가에 매도 (한국 {_kst(pick.get('sell_ts'))})",
+              "CLOSE": "장 마감에 매도"}.get(pick.get("out"), "")
+        st.markdown(f"<div class='au-card'><span class='au-big'>{html.escape(pick['t'])}</span> &nbsp; "
+                    f"<b style='color:{_c(pick['gross'])};font-size:18px'>{_pct(pick['gross'], 2)}</b> <span style='color:{MUTED}'>(비용 전)</span><br>"
+                    f"매수 <b>${pick['entry']:,.2f}</b> (뉴욕 09:35 · 한국 {_kst(pick.get('buy_ts'))}) · 손절 <b>${pick['stop']:,.2f}</b> "
+                    f"(−{(1 - pick['stop'] / pick['entry']) * 100:.1f}%) · {'지금' if pick.get('out') == 'OPEN' else '매도'} <b>${pick['last']:,.2f}</b><br>"
+                    f"→ {oc}</div>", unsafe_allow_html=True)
+    elif sig.get("reason"):
+        st.markdown(f"<div class='au-card'>{html.escape(sig['reason'])}</div>", unsafe_allow_html=True)
+    else:
+        last = trades[-1] if trades else None
+        lt = (f"<br>지난 매매 ({last['d']}): <b>{html.escape(last['t'])}</b> ${last['buy']:,.2f} → ${last['sell']:,.2f} "
+              f"({'손절' if last['out'] == 'STOP' else '장 마감'}) <b style='color:{_c(last['gross'])}'>{_pct(last['gross'], 2)}</b> (비용 전)") if last else ""
+        st.markdown(f"<div class='au-card'>⏳ {ph_txt}. 뉴욕 09:35(한국 23:35 · 서머타임 22:35)가 지나면 자동으로 오늘 종목을 골라 여기에 보여 드려요.{lt}</div>",
+                    unsafe_allow_html=True)
+    cands = (sig.get("cands") or [])[:6]
+    if cands:
+        rows = "".join(f"<tr{' class=me' if pick and c['t'] == pick.get('t') else ''}><td>{html.escape(c['t'])}</td><td>{c['rvol']:.1f}배</td>"
+                       f"<td>{'양봉' if c['bull'] else '음봉'}</td><td>{'✅' if c['ok'] else '—'}</td></tr>" for c in cands)
+        with st.expander(f"첫 5분 거래량 순위 (상위 {len(cands)}개)", expanded=False):
+            st.markdown("<table class='au-t'><thead><tr><th>종목</th><th>거래량 (평소 대비)</th><th>첫 5분</th><th>조건</th></tr></thead>"
+                        f"<tbody>{rows}</tbody></table>", unsafe_allow_html=True)
+
+    # 내 비용 판정
+    be = v["be"]
+    if be is not None:
+        msg = (f"✅ 내 비용(왕복 <b>{v['rt']:.2f}%</b>)이면 이 전략은 <b>남아요</b> — 본전 비용 {be:.2f}% 보다 충분히 낮아요." if v["ok"] else
+               f"⚠️ 내 비용(왕복 <b>{v['rt']:.2f}%</b>)이 너무 높아요 — 이 전략은 거래당 평균 {be:.2f}% 를 벌어서, "
+               f"비용이 그보다 크면 <b>손해</b>예요. 수수료 우대(한쪽 0.07% 이하)·달러 보유로 비용을 낮추면 수익 구조가 돼요 → ⚙️ 설정에서 내 비용 입력.")
+        st.markdown(f"<div class='au-card'>{msg}</div>", unsafe_allow_html=True)
+
+    # 2년 성적 (내 비용)
+    stt = v["st"]
+    if stt.get("n"):
+        live_n = sum(1 for t in trades if t.get("live"))
+        st.markdown(f"<div class='au-h'>📊 {js.get('period', ['', ''])[0]} ~ {trades[-1]['d']} 성적 <span>· 내 비용 {v['rt']:.2f}% 뺀 값 · "
+                    f"매번 계좌 전부로 1종목 · 번 돈 다시 투자{f' · 실시간 {live_n}회 포함' if live_n else ''}</span></div>", unsafe_allow_html=True)
+        cards = [("연 수익률", f"<span style='color:{_c(stt['ann'])}'>{_pct(stt['ann'] * 100)}</span>", f"전체 {_pct(stt['tot'] * 100, 0)}"),
+                 ("최대 낙폭", f"<span style='color:{DN}'>{_pct(-stt['mdd'] * 100)}</span>", "고점에서 가장 많이 빠졌을 때"),
+                 ("수익 ÷ 최대 낙폭", f"{stt['calmar']:.2f}", "1 넘으면 양호"),
+                 ("승률", f"{stt['win'] * 100:.0f}%", f"{stt['n']}회 · 이틀에 한 번꼴"),
+                 ("거래당", f"<span style='color:{_c(stt['avg'])}'>{_pct(stt['avg'], 2)}</span>", f"비용 전 {_pct(stt['gross'], 2)}")]
+        st.markdown("<div class='au-grid'>" + "".join(f"<div class='au-c'><div class='k'>{k}</div><div class='v'>{x}</div><div class='s'>{s}</div></div>"
+                                                       for k, x, s in cards) + "</div>", unsafe_allow_html=True)
+        eq, xs, ys = 1.0, [], []
+        for t in trades:
+            eq *= 1 + (t["gross"] - v["rt"]) / 100
+            xs.append(t["d"])
+            ys.append((eq - 1) * 100)
+        fig = go.Figure(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=_c(ys[-1]), width=2), hovertemplate="%{x}<br>누적 %{y:+.1f}%<extra></extra>"))
+        fig.update_layout(height=220, margin=dict(l=8, r=8, t=26, b=8), template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                          title=dict(text="누적 수익률 (%) · 내 비용 뺀 값", font=dict(size=13)), showlegend=False,
+                          yaxis=dict(gridcolor="#1E2433", ticksuffix="%"), xaxis=dict(gridcolor="#1E2433"))
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+        # 비용별
+        rows = ""
+        lv = sorted(set(UO.RT_LEVELS) | {round(v["rt"], 2)})
+        for rt in lv:
+            s2 = UO.stats(trades, rt, n_days=UO.n_days(trades))
+            me = abs(rt - v["rt"]) < 0.005
+            lab = {0.10: "해외 증권사 수준", 0.25: "우대 0.07% + 미끄러짐", 0.35: "우대 0.12%", 0.60: "기본 0.25%"}.get(rt, "")
+            rows += (f"<tr{' class=me' if me else ''}><td>{rt:.2f}%{' ← 내 비용' if me else ''} <span style='color:#8B90A0;font-size:11px'>{lab}</span></td>"
+                     f"<td style='color:{_c(s2['ann'])}'>{_pct(s2['ann'] * 100)}</td><td style='color:{DN}'>{_pct(-s2['mdd'] * 100)}</td>"
+                     f"<td>{s2['calmar']:.2f}</td><td style='color:{_c(s2['avg'])}'>{_pct(s2['avg'], 2)}</td></tr>")
+        st.markdown("<div class='au-h'>💸 비용에 따라 이렇게 달라져요 <span>· 같은 신호 · 같은 기간 · 왕복 비용만 다르게</span></div>"
+                    "<div style='overflow-x:auto'><table class='au-t'><thead><tr><th>왕복 비용</th><th>연 수익률</th><th>최대 낙폭</th><th>수익÷낙폭</th><th>거래당</th></tr></thead>"
+                    f"<tbody>{rows}</tbody></table></div>", unsafe_allow_html=True)
+        # 달별
+        mon = stt.get("months") or {}
+        if mon:
+            cells = "".join(f"<div class='au-c' style='padding:6px 8px'><div class='k'>{k[2:].replace('-', '.')}</div>"
+                            f"<div style='font-weight:800;color:{_c(x)}'>{_pct(x * 100)}</div></div>" for k, x in sorted(mon.items()))
+            pos = sum(1 for x in mon.values() if x > 0)
+            st.markdown(f"<div class='au-h'>🗓 달별 <span>· {len(mon)}달 중 {pos}달 수익</span></div>"
+                        f"<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:5px'>{cells}</div>", unsafe_allow_html=True)
+        # 최근 거래
+        with st.expander("최근 거래 12번", expanded=False):
+            rows = "".join(f"<tr><td>{t['d']}{' 🔴' if t.get('live') else ''}</td><td>{html.escape(t['t'])}</td><td>{t['rvol']:.1f}배</td>"
+                           f"<td>${t['buy']:,.2f} → ${t['sell']:,.2f}</td><td>{'손절' if t['out'] == 'STOP' else '마감'}</td>"
+                           f"<td style='color:{_c(t['gross'] - v['rt'])}'>{_pct(t['gross'] - v['rt'], 2)}</td></tr>" for t in reversed(trades[-12:]))
+            st.markdown("<div style='overflow-x:auto'><table class='au-t'><thead><tr><th>날짜</th><th>종목</th><th>거래량</th><th>매수 → 매도</th><th>청산</th><th>내 비용 뺀</th></tr></thead>"
+                        f"<tbody>{rows}</tbody></table></div>"
+                        "<div style='color:#8B90A0;font-size:12px;margin-top:4px'>🔴 = 2년 재현 뒤 앱이 매일 자동으로 이어 붙인 실시간 기록</div>", unsafe_allow_html=True)
+    with st.expander("📖 규칙 · 근거 · 한계", expanded=False):
+        st.markdown(
+            f"**규칙 (뉴욕 09:35 에 한 번 · 한국 23:35, 서머타임 22:35)**\n"
+            f"1. **시장 순풍** — SPY(미국 대표 ETF) 첫 5분봉이 양봉인 날만 매매해요. 음봉이면 그날은 쉬어요.\n"
+            f"2. **관심주** — 52개 대형·인기 종목 중 첫 5분이 양봉이고, 09:31~09:34 거래량이 지난 14일 같은 시간 평균의 "
+            f"**{R['rvol_min']:g}배 이상**인 종목.\n"
+            f"3. 그중 거래량 배수가 **가장 큰 1종목**을 09:35 가격에 사요.\n"
+            f"4. **손절** = 매수가 − 1 ATR(최근 14일 하루 평균 움직임). 안 걸리면 **장 마감 직전**에 팔아요. 목표가는 없어요 "
+            f"(오르는 날 끝까지 가져가는 게 핵심).\n\n"
+            "**근거** — 미국 연구 논문 *A Profitable Day Trading Strategy For The U.S. Equity Market* (Zarattini · Barbon · Aziz, 2024)의 "
+            "'첫 5분 범위 돌파 + 관심주' 전략을 한국 개인 투자 조건(공매도 없이 매수만 · 빚 없이)에 맞췄어요. "
+            "2년치 1분봉으로 2,320가지 설정을 시험해, **앞 1년과 뒤 1년 모두 수익**이고 **설정을 조금 바꿔도 수익**인 가운데 값을 골랐어요.\n\n"
+            "**같이 시험했지만 안 쓴 것** — SPY 노이즈 영역 모멘텀(같은 연구진, 'Beat the Market'): 매수만 하고 빚 없이 하면 "
+            "비용 0 에서도 거의 0 이라 뺐어요. 매달 규칙을 바꾸는 방식도 처음 보는 달에서 손해라 쓰지 않아요.\n\n"
+            "**한계** — 52종목 · 2년이라 표본이 크지 않고, 달마다 들쭉날쭉해요(손해 보는 달도 있음). 한 번에 1종목에 전부 넣으면 "
+            "최대 낙폭이 커서, 💰 모의 투자에서 '🤖 위험 기준'으로 나눠 사는 것도 비교해 보세요. 과거 성적이 미래 수익을 보장하지 않아요.")
+
+
+# ───────────────────────────── 🇰🇷 · ₿ ✅ ─────────────────────────────
+def _kr_crypto(mk: str):
+    rule = DT.SURE_RULE.get(mk) or {}
+    g = S.guard_state(mk)
+    res = S.run(mk, 10_000_000)["summary"]
+    s1 = {"kr": "코스피·코스닥 거래대금 상위 종목을 실시간으로 훑어요", "crypto": "주요 코인 12개를 24시간 훑어요"}[mk]
+    st.markdown("<div class='au-flow'>" + _step(1, "종목 찾기", s1, "on")
+                + _step(2, "매수 신호", "✅ 확실 조건 통과 때만 (⚡ 지금 단타 추천 탭)", "on")
+                + _step(3, "위험 관리", "손절가 · 하루 손실 한도 · 정지 스위치(💰 모의 투자에서 선택)", "on")
+                + _step(4, "주문 · 청산 (모의)", "목표가 · 손절가 · 시간 지나면 정리", "")
+                + _step(5, "기록 · 점검", f"최근 20번 평균 {g['avg_r']:+.2f}R · {'정상' if g['on'] else '⚠️ 쉬는 중'}" if g.get("avg_r") is not None else "기록 쌓는 중", "on" if g["on"] else "wait")
+                + "</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='au-card'><b>규칙</b> — {html.escape(rule.get('text', ''))}<br>"
+                "지금 조건을 통과한 종목은 <b>⚡ 지금 단타 추천</b> 탭에 떠요.</div>", unsafe_allow_html=True)
+    if res.get("n"):
+        st.markdown(f"<div class='au-h'>📊 모의 투자 성적 <span>· 1,000만원 · 매번 같은 돈 · {res['from']} ~ {res['to']}</span></div>"
+                    "<div class='au-grid'>"
+                    f"<div class='au-c'><div class='k'>수익률</div><div class='v' style='color:{_c(res['ret_pct'])}'>{_pct(res['ret_pct'])}</div></div>"
+                    f"<div class='au-c'><div class='k'>최대 낙폭</div><div class='v' style='color:{DN}'>{_pct(res['mdd_pct'])}</div></div>"
+                    f"<div class='au-c'><div class='k'>수익 ÷ 최대 낙폭</div><div class='v'>{res['calmar']:.1f}</div></div>"
+                    f"<div class='au-c'><div class='k'>승률</div><div class='v'>{res['win'] * 100:.0f}%</div><div class='s'>{res['n']}회</div></div>"
+                    "</div><div style='color:#8B90A0;font-size:12px'>자세한 내용 · 운용 방식 비교는 💰 모의 투자 탭에서.</div>", unsafe_allow_html=True)

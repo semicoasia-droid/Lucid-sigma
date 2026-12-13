@@ -1801,7 +1801,10 @@ def picks_body(market: str, paused: bool, every: int | None):
 
     rule = DT.SURE_RULE.get(market)
     show_all = False   # 확실 종목만 (검증 안 된 후보는 표시하지 않음)
-    if rule:
+    if market == "us":   # 🇺🇸 미국 = 🤖 ORB 자동매매 (옛 ✅ 조건은 비용 뺀 수익이 없어 중단 · 2026-12-13)
+        _orb_banner()
+        rule = None
+    elif rule:
         rs = None
         try:   # 1년 ✅ 거래에 '내 실제 비용'을 다시 적용 (미국: 수수료 · SEC · 미끄러짐 · 환전 — ⚙️ 설정)
             from bottomfinder import dt_sim as _SIM
@@ -1842,7 +1845,11 @@ def picks_body(market: str, paused: bool, every: int | None):
         nact = sum(p["status"] in ("go", "wait") for p in picks)
         st.markdown(f"<div class='dt-sec'>{'🏆 추천 순위' if show_all else '✅ 확실 추천'} <span class='src'>{len(picks)}개</span></div>",
                     unsafe_allow_html=True)
-        if not picks and not show_all:
+        if not picks and market == "us":
+            st.markdown("<div class='dt-note'>🇺🇸 미국 단타는 위의 <b>🤖 ORB 자동매매</b> 신호(하루 최대 1종목)를 따라요. "
+                        "아래 <b>🔎 스캐너</b>에서 종목을 <b>두 번 누르면</b> 차트 · 매매 계획 · ⏳ 타임머신 · 뉴스를 볼 수 있어요.</div>",
+                        unsafe_allow_html=True)
+        elif not picks and not show_all:
             st.markdown("<div class='dt-note'>지금은 조건을 통과한 종목이 없어요. 나오면 여기에 자동으로 떠요.<br>"
                         "💡 그동안 아래 <b>🔎 스캐너</b>에서 종목을 <b>두 번 누르면</b> 그 종목의 차트 · 매매 계획 · "
                         "⏳ 1만 번 재현(타임머신) · 호재/악재 뉴스를 볼 수 있어요.</div>", unsafe_allow_html=True)
@@ -2258,6 +2265,21 @@ def scorecard_body():
     for mk in ("kr", "us", "crypto"):
         rule = DT.SURE_RULE.get(mk)
         nm = PICK_MARKETS.get(mk, mk)
+        if mk == "us":   # 🇺🇸 미국 = 🤖 ORB 자동매매 기록 (내 비용 뺀 값)
+            try:
+                from .. import us_orb as UO
+                v = UO.verdict()
+                stt = v["st"]
+                c = TH.UP if stt["avg"] > 0 else TH.DOWN
+                pr = UO.load().get("period") or ["", ""]
+                cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · 🤖 ORB · {pr[0][:7]} ~</span></div>"
+                             f"<div class='v' style='color:{c}'>{stt['avg']:+.2f}% <span style='font-size:13px;color:{MUTED}'>거래당</span></div>"
+                             f"<div class='sub'>{stt['n']}회 · 승률 {stt['win'] * 100:.0f}% · 연 {stt['ann'] * 100:+.0f}% · 최대 낙폭 {stt['mdd'] * 100:.0f}% · "
+                             f"내 비용 {v['rt']:.2f}% {'✅' if v['ok'] else '⚠️ 너무 높음'}<br>조건: SPY 첫 5분 양봉 날 · 첫 5분 거래량 가장 몰린 1종목 "
+                             "09:35 매수 · 손절 1 ATR · 장 마감 정리 (자세히: 🤖 자동매매 탭)</div></div>")
+            except Exception as e:  # noqa: BLE001
+                cards.append(f"<div class='dt-card'><div class='v' style='font-size:15px'>ORB 기록 오류</div><div class='sub'>{esc(e)}</div></div>")
+            continue
         if not rule:
             cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · {(lmk.get(mk) or {}).get('period') or '과거 4주'}</span></div><div class='v' style='font-size:15px'>확실 추천 없음</div>"
                          f"<div class='sub'>꾸준히 수익 난 조건을 못 찾아 추천하지 않습니다</div></div>")
@@ -2366,7 +2388,34 @@ def render_scorecard():
     scorecard_body()
 
 
-TABS = [":material/track_changes: 지금 단타 추천", ":material/date_range: 며칠 보유", ":material/bar_chart: 단타 성적표", ":material/payments: 모의 투자"]
+TABS = [":material/smart_toy: 자동매매", ":material/track_changes: 지금 단타 추천", ":material/date_range: 며칠 보유", ":material/bar_chart: 단타 성적표", ":material/payments: 모의 투자"]
+
+
+def render_auto():
+    from . import auto_view as AV
+    AV.render()
+
+
+def _orb_banner():
+    """⚡ 지금 단타 추천(미국) 맨 위 — 오늘 🤖 ORB 자동매매 신호 한 줄."""
+    from .. import swr as SWR
+    from .. import us_orb as UO
+    now = SWR.get("orb_today", UO.today, 60, 900, block=False) or {}
+    sig = now.get("sig") or {}
+    p = sig.get("pick") or {}
+    if p.get("entry"):
+        oc = {"OPEN": "보유 중", "STOP": "손절 매도", "CLOSE": "장 마감 매도"}.get(p.get("out"), "")
+        c = TH.UP if p["gross"] > 0 else TH.DOWN
+        msg = (f"🤖 <b>오늘의 ORB 자동매매</b>: <b>{esc(p['t'])}</b> 09:35 매수 ${p['entry']:,.2f} · 손절 ${p['stop']:,.2f} · "
+               f"{oc} ${p['last']:,.2f} <b style='color:{c}'>{p['gross']:+.2f}%</b>")
+    elif sig.get("reason"):
+        msg = f"🤖 <b>오늘의 ORB 자동매매</b>: {esc(sig['reason'])}"
+    else:
+        msg = "🤖 <b>ORB 자동매매</b>: 뉴욕 09:35 (한국 23:35 · 서머타임 22:35)에 그날 1종목을 골라요"
+    v = UO.verdict()
+    st.markdown(f"<div class='pk-banner info'>{msg}<br><span style='font-size:12px;color:#AEB4C6'>2년 재현 거래당 "
+                f"{(v['be'] or 0):+.2f}% (비용 전) · 내 비용 {v['rt']:.2f}% {'✅' if v['ok'] else '⚠️ 너무 높음 — ⚙️ 설정'} · "
+                "자세히는 🤖 자동매매 탭</span></div>", unsafe_allow_html=True)
 
 
 def render_sim():
@@ -2386,7 +2435,7 @@ def render():
                 f"미국 {DT.SESSION_KO[DT.us_session()]} · 한국 {DT.SESSION_KO[DT.kr_session()]} · 코인 24시간</span></div>",
                 unsafe_allow_html=True)
     tabs = st.tabs(TABS, key="dt_tab", on_change="rerun")
-    fns = (render_picks, render_multiday, render_scorecard, render_sim)
+    fns = (render_auto, render_picks, render_multiday, render_scorecard, render_sim)
     for i, tab in enumerate(tabs):
         if getattr(tab, "open", True) is False:       # 선택된 탭만 계산 (숨은 탭은 갱신도 안 함)
             continue

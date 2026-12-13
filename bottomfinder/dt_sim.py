@@ -118,7 +118,7 @@ def live_rows(data: dict | None = None) -> list[dict]:
         log = [x for x in TR.load_log() if x.get("sure")
                and (x.get("market") != "crypto" or (x.get("crowd") or 0) >= DT.CROWD_MIN)]   # 코인 = 여러 코인 동시 급등 때만
         names = data.setdefault("names", {})
-        for mk in ("kr", "us", "crypto"):
+        for mk in ("kr", "crypto"):                      # 🇺🇸 미국은 ORB 자동매매 기록(us_orb.json)이 매일 dt_sim 에 들어감
             rows = rows_from_replay(mk, [x for x in log if x.get("market") == mk])
             for r in rows:
                 if r["buy_ts"][:10] > last.get(mk, ""):
@@ -329,6 +329,22 @@ def _fx_recent(days: int = 10) -> dict:
         return {str(i.date()): round(float(v), 2) for i, v in h["Close"].items()}
     except Exception:  # noqa: BLE001
         return {}
+
+
+def replace_rows(market: str, rows: list[dict], log=print) -> int:
+    """그 시장의 모의 투자 행을 rows 로 통째로 교체 (🇺🇸 ORB 자동매매 — us_orb.update 가 호출) · 환율 보충."""
+    data = json.loads(PATH.read_text(encoding="utf-8")) if PATH.exists() else {"fx": {}, "trades": [], "names": {}}
+    keep = [x for x in data.get("trades", []) if x["m"] != market]
+    data["trades"] = sorted(keep + rows, key=lambda x: x["buy_ts"])
+    data["fx"] = {**(data.get("fx") or {}), **_fx_recent()}
+    nm = data.setdefault("names", {})
+    for x in rows:
+        nm.setdefault(x["t"], x["t"])
+    data["generated"] = datetime.now().isoformat(timespec="seconds")
+    PATH.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    _CACHE["mtime"] = None
+    log(f"모의 투자 {market}: {len(rows)}건으로 교체")
+    return len(rows)
 
 
 def update_from(market: str, trades: list[dict], cut: str, names: dict | None = None, log=print) -> int:

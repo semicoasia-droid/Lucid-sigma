@@ -152,6 +152,71 @@ s_ = _sim(loss[:1] + [_row(9, 100, 110, 1.0)])["summary"]
 check("수익÷낙폭 = 수익률 ÷ 최대 낙폭%", abs(s_["calmar"] - s_["ret_pct"] / max(-s_["mdd_pct"], 0.1)) < 1e-9 and s_["mdd_pct"] < 0,
       f"{s_['calmar']:.2f}")
 
+# ── 🇺🇸 ORB 자동매매 (us_orb) — 가짜 1분봉으로 규칙 하나하나 ──
+print("미국 ORB 자동매매")
+from bottomfinder import us_orb as UO  # noqa: E402
+
+
+def _day_bars(day, o, c5, v_first, v_rest, path, low_after=None):
+    """09:30~15:59 1분봉: 첫 5분 o→c5, 09:30 거래량 v_first, 09:31~ v_rest, 09:35 시가 path[0] 이후 path 따라."""
+    idx = pd.date_range(f"{day} 09:30", f"{day} 15:59", freq="1min")
+    n = len(idx)
+    op = np.empty(n)
+    op[:5] = np.linspace(o, c5, 5)
+    op[5:] = np.interp(np.arange(n - 5), np.linspace(0, n - 6, len(path)), path)
+    cl = np.r_[op[1:5], c5, op[6:], op[-1]]
+    lo = np.minimum(op, cl) - 0.01
+    if low_after is not None:
+        lo[60] = low_after
+    vol = np.r_[v_first, [v_rest] * 4, [1000] * (n - 5)]
+    return pd.DataFrame({"open": op, "high": np.maximum(op, cl) + 0.01, "low": lo, "close": cl, "volume": vol}, index=idx)
+
+
+days = pd.bdate_range("2026-11-02", periods=16)
+D = str(days[-1].date())
+dl = pd.DataFrame({"open": 100.0, "high": 102.0, "low": 98.0, "close": 100.0, "volume": 1e6}, index=pd.bdate_range("2026-09-01", D))  # ATR = 4
+
+
+def _hist(v_rest_today, bull=True, v_first_today=10, low_after=None, path=(101, 103)):
+    parts = [_day_bars(str(d.date()), 100, 100.5, 10, 100, (100.5, 100.5)) for d in days[:-1]]
+    parts.append(_day_bars(D, 100, 101 if bull else 99, v_first_today, v_rest_today, path, low_after))
+    return pd.concat(parts)
+
+
+def _fr(**k):
+    m = {"AAA": _hist(300, **k), "BBB": _hist(200), "SPY": _hist(100)}
+    return {t: {"m1": x, "agg": UO.agg(x), "daily": dl} for t, x in m.items()}
+
+
+a = UO.agg(_hist(300, v_first_today=99999))
+check("첫 5분 거래량에서 09:30(동시호가) 분봉은 뺌", a.loc[pd.Timestamp(D), "v"] == 1200, str(a.loc[pd.Timestamp(D), "v"]))
+sg = UO.signal(pd.Timestamp(D), _fr())
+check("거래량 배수 가장 큰 양봉 종목 1개 매수 (AAA 3배 > BBB 2배)", (sg["pick"] or {}).get("t") == "AAA" and sg["cands"][0]["rvol"] == 3.0,
+      str([(c["t"], c["rvol"]) for c in sg["cands"]]))
+p = sg["pick"]
+check("09:35 시가 매수 · 손절 = 매수가 − 1 ATR(4)", abs(p["entry"] - 101) < 0.02 and abs(p["entry"] - p["stop"] - 4) < 1e-6, f"{p['entry']} / {p['stop']}")
+check("손절 안 걸리면 장 마감 종가에 매도", p["out"] == "CLOSE" and abs(p["last"] - 103) < 0.05 and p["gross"] > 0, f"{p['out']} {p['last']}")
+ps = UO.signal(pd.Timestamp(D), _fr(low_after=90))["pick"]
+check("손절가 깨면 손절가에 매도", ps["out"] == "STOP" and abs(ps["last"] - ps["stop"]) < 1e-6 and ps["gross"] < 0, f"{ps['out']} {ps['last']}")
+fr2 = _fr()
+fr2["SPY"] = {"m1": _hist(100, bull=False), "agg": UO.agg(_hist(100, bull=False)), "daily": dl}
+s2 = UO.signal(pd.Timestamp(D), fr2)
+check("SPY 첫 5분 음봉이면 그날은 쉼", s2["pick"] is None and "SPY" in s2["reason"], s2["reason"])
+fr3 = {"AAA": {**_fr()["AAA"]}, "SPY": _fr()["SPY"]}
+fr3["AAA"] = {"m1": _hist(300, bull=False), "agg": UO.agg(_hist(300, bull=False)), "daily": dl}
+check("첫 5분 음봉 종목은 안 삼", UO.signal(pd.Timestamp(D), fr3)["pick"] is None)
+fr4 = _fr()
+fr4["AAA"] = {"m1": _hist(140), "agg": UO.agg(_hist(140)), "daily": dl}
+fr4["BBB"] = {"m1": _hist(120), "agg": UO.agg(_hist(120)), "daily": dl}
+check("거래량 1.5배 미만이면 안 삼 (1.4배 · 1.2배)", UO.signal(pd.Timestamp(D), fr4)["pick"] is None)
+tr = [{"d": "2026-01-02", "gross": 1.0}, {"d": "2026-01-05", "gross": -1.0}, {"d": "2026-02-02", "gross": 2.0}]
+st0 = UO.stats(tr, 0.25, n_days=252)
+check("성적: 비용 뺀 거래당 평균 · 복리 · 최대 낙폭", near(st0["avg"], (1 - 1 + 2) / 3 - 0.25) and near(st0["tot"], 1.0075 * 0.9875 * 1.0175 - 1)
+      and near(st0["mdd"], 1 - 0.9875), f"{st0['avg']:.3f} {st0['tot']:.4f} {st0['mdd']:.4f}")
+check("본전 비용 = 거래당 비용 전 평균", near(UO.breakeven_rt(tr), 2 / 3))
+row = UO.sim_row({"t": "AAA", "buy_ts": "x", "sell_ts": "y", "buy": 100.0, "sell": 96.0, "stop": 96.0, "out": "STOP", "d": "2026-01-02"})
+check("모의 투자 행: 손절 = R −1 (비용 조금 더)", -1.2 < row["r"] < -1.0 and abs(SIM.stop_pct(row) - 0.04) < 1e-3, f"{row['r']} {SIM.stop_pct(row)}")
+
 print()
 if FAILS:
     print(f"❌ {len(FAILS)}개 실패: " + ", ".join(FAILS))
