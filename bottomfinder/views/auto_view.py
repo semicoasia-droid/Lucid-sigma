@@ -168,11 +168,7 @@ def _us():
             eq *= 1 + (t["gross"] - v["rt"]) / 100
             xs.append(t["d"])
             ys.append((eq - 1) * 100)
-        fig = go.Figure(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=_c(ys[-1]), width=2), hovertemplate="%{x}<br>누적 %{y:+.1f}%<extra></extra>"))
-        fig.update_layout(height=220, margin=dict(l=8, r=8, t=26, b=8), template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                          title=dict(text="누적 수익률 (%) · 내 비용 뺀 값", font=dict(size=13)), showlegend=False,
-                          yaxis=dict(gridcolor="#1E2433", ticksuffix="%"), xaxis=dict(gridcolor="#1E2433"))
-        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+        _curve(xs, ys)
         # 비용별
         rows = ""
         lv = sorted(set(UO.RT_LEVELS) | {round(v["rt"], 2)})
@@ -226,10 +222,22 @@ def _us():
 
 
 # ───────────────────────────── 🇰🇷 · ₿ ✅ ─────────────────────────────
+def _curve(xs: list, ys: list, title: str = "누적 수익률 (%) · 내 비용 뺀 값"):
+    """누적 수익률 선 그래프 (미국 · 한국 · 코인 공통)."""
+    if not ys:
+        return
+    fig = go.Figure(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=_c(ys[-1]), width=2), hovertemplate="%{x}<br>누적 %{y:+.1f}%<extra></extra>"))
+    fig.update_layout(height=220, margin=dict(l=8, r=8, t=26, b=8), template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                      title=dict(text=title, font=dict(size=13)), showlegend=False,
+                      yaxis=dict(gridcolor="#1E2433", ticksuffix="%"), xaxis=dict(gridcolor="#1E2433"))
+    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+
+
 def _kr_crypto(mk: str):
     rule = DT.SURE_RULE.get(mk) or {}
     g = S.guard_state(mk)
-    res = S.run(mk, 10_000_000)["summary"]
+    out = S.run(mk, 10_000_000)
+    res, daily = out["summary"], out.get("daily") or []
     s1 = {"kr": "코스피·코스닥 거래대금 상위 종목을 실시간으로 훑어요", "crypto": "주요 코인 12개를 24시간 훑어요"}[mk]
     st.markdown("<div class='au-flow'>" + _step(1, "종목 찾기", s1, "on")
                 + _step(2, "매수 신호", "✅ 확실 조건 통과 때만 (⚡ 지금 단타 추천 탭)", "on")
@@ -246,4 +254,7 @@ def _kr_crypto(mk: str):
                     f"<div class='au-c'><div class='k'>최대 낙폭</div><div class='v' style='color:{DN}'>{_pct(res['mdd_pct'])}</div></div>"
                     f"<div class='au-c'><div class='k'>수익 ÷ 최대 낙폭</div><div class='v'>{res['calmar']:.1f}</div></div>"
                     f"<div class='au-c'><div class='k'>승률</div><div class='v'>{res['win'] * 100:.0f}%</div><div class='s'>{res['n']}회</div></div>"
-                    "</div><div style='color:#8B90A0;font-size:12px'>자세한 내용 · 운용 방식 비교는 💰 모의 투자 탭에서.</div>", unsafe_allow_html=True)
+                    "</div>", unsafe_allow_html=True)
+        _curve([d["date"] for d in daily], [d["cum"] / 10_000_000 * 100 for d in daily])
+        st.markdown("<div style='color:#8B90A0;font-size:12px'>⚙️ 설정의 내 수수료·세금을 뺀 값 · 자세한 내용 · 운용 방식 비교는 💰 모의 투자 탭에서.</div>",
+                    unsafe_allow_html=True)
