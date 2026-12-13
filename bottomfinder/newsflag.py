@@ -17,11 +17,15 @@ DOWN_KO = ("하향", "쇼크", "부진", "둔화", "악화", "실망", "감익",
            "거래 정지", "거래정지", "상장폐지", "급락", "하한가", "신저가", "리콜", "제재", "압수수색", "목표가 하향", "블록딜", "매도 폭탄", "하락", "최저", "급감", "약세", "무산", "철회", "경고")
 UP_EN = (r"\bbeats?\b", r"\braise[sd]? (guidance|outlook|forecast)", r"\bupgrade", r"\brecord (revenue|sales|profit|high)", r"\bsurge",
          r"\bsoar", r"\bjumps?\b", r"\brall(y|ies)", r"\bapproval\b", r"\bapproved\b", r"\bwins?\b .*\b(contract|deal|order)", r"\bbuyback",
-         r"\bpartnership", r"\bacquir", r"\bprice target (raised|hike)", r"\boutperform", r"\bbullish")
+         r"\bpartnership", r"\bacquir", r"\bprice target (raised|hike)", r"\boutperform", r"\bbullish",
+         r"\b(is|are) up\b.*\btoday", r"\binflows?\b", r"\bgains?\b", r"\bclimbs?\b", r"\bspikes?\b", r"\bskyrocket", r"\brebound")
 DOWN_EN = (r"\bmiss(es|ed)?\b", r"\bcuts? (guidance|outlook|forecast)", r"\blowers? (guidance|outlook|forecast)", r"\bdowngrade", r"\bplunge",
            r"\bslump", r"\btumble", r"\bsinks?\b", r"\bfalls?\b", r"\bdrops?\b", r"\blawsuit", r"\bprobe\b", r"\binvestigation", r"\bsec charges",
            r"\boffering\b", r"\bdilut", r"\brecall", r"\bhalt", r"\bbankrupt", r"\bdelist", r"\bprice target (cut|lowered)", r"\bbearish",
-           r"\bshort seller", r"\bdowngraded", r"\bbear market", r"\bfail(s|ed)?\b", r"\bplummet", r"\bworth .* less")
+           r"\bshort seller", r"\bdowngraded", r"\bbear market", r"\bfail(s|ed)?\b", r"\bplummet", r"\bworth .* less",
+           r"\bwoes?\b", r"\bheadwinds?\b", r"\bpush(es)? .*\bdown\b", r"\b(is|are) down\b", r"\bdown today",
+           r"\boutflows?\b", r"\bpull .* (money|cash) out", r"\bsell-?off", r"\bcrash", r"\bdeclines?\b", r"\bslides?\b",
+           r"\bsinking\b", r"\btank(s|ed)?\b", r"\bwarns?\b")
 _UP_RX = re.compile("|".join(UP_EN), re.I)
 _DN_RX = re.compile("|".join(DOWN_EN), re.I)
 

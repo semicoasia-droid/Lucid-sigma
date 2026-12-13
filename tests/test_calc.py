@@ -16,6 +16,7 @@ from bottomfinder import costs as CO        # noqa: E402
 from bottomfinder import sizer as SZ        # noqa: E402
 from bottomfinder import timemachine as TM  # noqa: E402
 from bottomfinder import tvrating as TV     # noqa: E402
+from bottomfinder import newsflag as NF     # noqa: E402
 
 FAILS: list[str] = []
 
@@ -95,6 +96,16 @@ c = pd.Series(np.linspace(100, 300, 400), index=idx)
 df = pd.DataFrame({"open": c * 0.995, "high": c * 1.01, "low": c * 0.99, "close": c, "volume": 1e6}, index=idx)
 rt = TV.rating(df)
 check("꾸준한 상승이면 이동평균 쪽은 매수", rt and (rt.get("ma") or 0) > 0.5, str({k: rt.get(k) for k in ("ma", "osc", "all")} if rt else rt))
+
+# ── 뉴스 호재 · 악재 ─────────────────────────────────────
+print("뉴스 호재 · 악재")
+cases = [("Nvidia beats estimates, raises guidance", "호재"), ("Why Nvidia Stock Is Up Today", "호재"), ("Bitcoin ETF inflows hit record", "호재"),
+         ("Tesla shares fall after recall", "악재"), ("Why the Cryptocurrency XRP Is Down Today", "악재"),
+         ("Macroeconomic Woes Could Push Down XRP Back to $0.65", "악재"), ("How Much XRP Would You Need to Become a Millionaire?", ""),
+         ("삼성전자, 사상 최대 실적", "호재"), ("셀트리온 유상증자 결정", "악재")]
+for t, want in cases:
+    got = NF.tag(t)
+    check(f"{want or '중립'} · {t[:30]}", got == want, f"결과 {got or '중립'}")
 
 print()
 if FAILS:

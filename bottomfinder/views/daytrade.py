@@ -1013,6 +1013,8 @@ def _table(key: str, cols: list[dict], rows: list[dict], names: dict, hint: str 
         st.session_state["dt_sym"] = t
         if pick_mk:
             st.session_state[f"dt_pick_{pick_mk}"] = t
+            st.session_state[f"dt_scan_sel_{pick_mk}"] = t
+            st.session_state["_dt_scroll"] = datetime.now(timezone.utc).timestamp()
             st.rerun(scope="fragment")
         st.rerun(scope="app")
 
@@ -1825,7 +1827,8 @@ def picks_body(market: str, paused: bool, every: int | None):
 
     sel_key = f"dt_pick_{market}"
     tickers = [p["ticker"] for p in picks]
-    if st.session_state.get(sel_key) not in tickers:
+    scan_sel = st.session_state.get(f"dt_scan_sel_{market}")   # 스캐너에서 두 번 눌러 고른 종목 (추천 목록에 없어도 유지)
+    if st.session_state.get(sel_key) not in tickers and st.session_state.get(sel_key) != scan_sel:
         st.session_state[sel_key] = None
     if st.session_state.get(sel_key) is None and tickers:
         st.session_state[sel_key] = tickers[0]
@@ -1840,7 +1843,9 @@ def picks_body(market: str, paused: bool, every: int | None):
         st.markdown(f"<div class='dt-sec'>{'🏆 추천 순위' if show_all else '✅ 확실 추천'} <span class='src'>{len(picks)}개</span></div>",
                     unsafe_allow_html=True)
         if not picks and not show_all:
-            st.markdown("<div class='dt-note'>지금은 조건을 통과한 종목이 없어요. 나오면 여기에 자동으로 떠요.</div>", unsafe_allow_html=True)
+            st.markdown("<div class='dt-note'>지금은 조건을 통과한 종목이 없어요. 나오면 여기에 자동으로 떠요.<br>"
+                        "💡 그동안 아래 <b>🔎 스캐너</b>에서 종목을 <b>두 번 누르면</b> 그 종목의 차트 · 매매 계획 · "
+                        "⏳ 1만 번 재현(타임머신) · 호재/악재 뉴스를 볼 수 있어요.</div>", unsafe_allow_html=True)
         elif not picks:
             sk = r.get("skipped") or {}
             reason = " · ".join(f"{k} {v}" for k, v in sk.items())
@@ -1858,6 +1863,7 @@ def picks_body(market: str, paused: bool, every: int | None):
                          key=f"dt_pkbtn_{market}_{i}", width="stretch", disabled=p["ticker"] == sel):
                 st.session_state[sel_key] = p["ticker"]
                 st.session_state["_dt_scroll"] = datetime.now(timezone.utc).timestamp()
+                st.session_state.pop(f"dt_scan_sel_{market}", None)
                 st.rerun(scope="fragment")
             with b2:
                 watch_toggle(p, f"dt_w_{market}_{i}")
