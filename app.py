@@ -1684,12 +1684,21 @@ def page_market_all():
 
 
 def _live(fn, every: int):
-    """화면 전체를 '그 부분만 다시 그리기'(fragment)로 감싸 N초마다 새 데이터로 갱신 (실시간 자동 갱신이 켜져 있을 때)."""
+    """N초마다 화면을 새 데이터로 다시 그린다 (실시간 자동 갱신이 켜져 있을 때).
+    예전엔 화면 전체를 fragment 로 감쌌는데, 그러면 화면을 불러오는 도중에 누른 버튼(바로가기 · 분석 › 등)이
+    '부분 다시 그리기' 요청이 되어 무시됐다. 이제 화면은 보통으로 그리고, 보이지 않는 작은 타이머만 fragment 로 두어
+    시간이 되면 앱 전체를 다시 그린다 → 언제 눌러도 버튼이 먹힌다."""
     def run():
-        @st.fragment(run_every=every if live_on() else None)
-        def _body():
-            fn()
-        _body()
+        if live_on():
+            tk = f"_live_at|{st.session_state.get('page')}"
+            st.session_state[tk] = time.time()
+
+            @st.fragment(run_every=every)
+            def _tick():
+                if time.time() - st.session_state.get(tk, 0) >= every - 1:   # 타이머로 깨어난 경우만 (처음 그릴 땐 통과)
+                    st.rerun(scope="app")
+            _tick()
+        fn()
     return run
 
 
@@ -1832,10 +1841,8 @@ def render_sidebar():
                 f"style='position:absolute;inset:0;z-index:2;border-radius:12px'></a></div>", unsafe_allow_html=True)
 
     st.markdown("<div class='sb-sec'>메뉴</div>", unsafe_allow_html=True)
-    st.session_state["nav_grp"] = group_of(st.session_state.get("page", "🏠 홈"))
-    st.radio("메뉴", list(NAV_GROUPS), key="nav_grp", format_func=lambda g: GROUP_LABEL[g], label_visibility="collapsed",
-             on_change=lambda: _open_group(st.session_state.get("nav_grp")))
     page = st.session_state.get("page", "🏠 홈")
+    _nav_buttons("sbnav", page, GROUP_LABEL)
 
     # 실시간 설정
     st.markdown("<div class='sb-sec'>실시간</div>", unsafe_allow_html=True)
@@ -1931,15 +1938,15 @@ MOBILE_CSS = AS.MOBILE_CSS
 # 단축키 + 설치형 웹앱(PWA) 연결 — 부모 문서에 한 번만 설치
 APP_JS = AS.APP_JS
 
-# 메뉴는 6개 묶음만 (사이드바 · 휴대폰 아래 메뉴). 묶음 안의 화면은 본문 위 작은 탭으로 고른다.
-NAV_GROUPS = {"홈": ["🏠 홈"], "관심종목": ["⭐ 관심종목"], "종목": ["종목 분석", "📉 차트", "⚖️ 종목 비교"], "단타": ["⚡ 단타"],
+# 메뉴는 7개 묶음만 (사이드바 · 휴대폰 아래 메뉴). 묶음 안의 화면은 본문 위 작은 탭으로 고른다.
+NAV_GROUPS = {"홈": ["🏠 홈"], "관심종목": ["⭐ 관심종목"], "종목": ["종목 분석", "⚖️ 종목 비교"], "차트": ["📉 차트"], "단타": ["⚡ 단타"],
               "시장": ["🏆 시가총액", "📡 실시간 뉴스", "매크로·심리", "스마트머니", "🚀 모멘텀", "🔥 바닥권 종목", "📅 일정"],
               "설정": ["⚙️ 설정"]}
-GROUP_LABEL = {"홈": "🏠 홈", "관심종목": "⭐ 관심종목", "종목": "📈 종목", "단타": "⚡ 단타", "시장": "🌐 시장", "설정": "⚙️ 설정"}
+GROUP_LABEL = {"홈": "🏠 홈", "관심종목": "⭐ 관심종목", "종목": "📈 종목 분석", "차트": "📉 차트", "단타": "⚡ 단타", "시장": "🌐 시장", "설정": "⚙️ 설정"}
 SUB_LABEL = {"종목 분석": "종목 분석", "📉 차트": "차트", "⚖️ 종목 비교": "비교", "🏆 시가총액": "시가총액", "📡 실시간 뉴스": "뉴스",
              "매크로·심리": "매크로", "스마트머니": "스마트머니", "🚀 모멘텀": "모멘텀", "🔥 바닥권 종목": "바닥권", "📅 일정": "일정"}
 # 차트 전체보기 아래 메뉴: [짧은 이름, 누를 대상(사이드바 묶음 이름 또는 묶음 안 탭 이름)]
-CHART_MENUS = [["홈", "🏠 홈"], ["관심", "⭐ 관심종목"], ["분석", "종목 분석"], ["차트", "차트"], ["단타", "⚡ 단타"],
+CHART_MENUS = [["홈", "🏠 홈"], ["관심", "⭐ 관심종목"], ["분석", "📈 종목 분석"], ["차트", "📉 차트"], ["단타", "⚡ 단타"],
                ["시장", "🌐 시장"], ["설정", "⚙️ 설정"]]
 
 
@@ -1951,8 +1958,23 @@ def _open_group(g: str | None):
     """묶음을 누르면 그 묶음에서 마지막으로 본 화면으로."""
     if not g or g not in NAV_GROUPS:
         return
-    last = st.session_state.get("_nav_last", {}).get(g)
+    last = st.session_state.get("_nav_last", {}).get(g) if g != "종목" else None   # '종목 분석'은 이름대로 늘 분석부터
     st.session_state["page"] = last if last in NAV_GROUPS[g] else NAV_GROUPS[g][0]
+
+
+def _open_page(p: str):
+    if p in PAGES:
+        st.session_state["page"] = p
+
+
+# 메뉴는 모두 '값을 기억하지 않는 버튼' — 화면을 불러오는 중에 다른 메뉴를 눌러도, 예전 선택 값이 되돌아와
+# 이동이 취소되는 일이 없다 (메뉴 위젯이 여러 개면 서로의 옛 값 때문에 이전 화면으로 튀었다). 지금 화면은 page 하나로만 정한다.
+def _nav_buttons(key: str, page: str, labels: dict):
+    cur = group_of(page)
+    with st.container(key=key, horizontal=key == "mnav", gap=None if key == "mnav" else "small"):
+        for g in NAV_GROUPS:
+            st.button(labels.get(g, g), key=f"{key}_{g}", on_click=_open_group, args=(g,),
+                      type="primary" if g == cur else "secondary", width="stretch" if key == "sbnav" else "content")
 
 
 def sub_nav(page: str):
@@ -1962,25 +1984,15 @@ def sub_nav(page: str):
     subs = NAV_GROUPS[g]
     if len(subs) < 2:
         return
-
-    def _pick():
-        v = st.session_state.get("nav_sub")
-        if v in PAGES:
-            st.session_state["page"] = v
-    st.session_state["nav_sub"] = page
-    with st.container(key="subnav"):
-        st.segmented_control("화면", subs, key="nav_sub", on_change=_pick, label_visibility="collapsed",
-                             format_func=lambda k: SUB_LABEL.get(k, NAV_LABELS.get(k, k)))
+    with st.container(key="subnav", horizontal=True, gap="small"):
+        for sp in subs:
+            st.button(SUB_LABEL.get(sp, NAV_LABELS.get(sp, sp)), key=f"subnav_{sp}", on_click=_open_page, args=(sp,),
+                      type="primary" if sp == page else "secondary")
 
 
 def mobile_nav():
-    """휴대폰에서만 보이는 아래쪽 메뉴 (PC 에서는 숨김) — 사이드바와 같은 6개 묶음."""
-    def _go():
-        _open_group(st.session_state.get("mnav_pick"))
-    st.session_state["mnav_pick"] = group_of(st.session_state.get("page", "🏠 홈"))
-    with st.container(key="mnav"):
-        st.segmented_control("메뉴", list(NAV_GROUPS), key="mnav_pick", on_change=_go, label_visibility="collapsed",
-                             format_func=lambda g: {"관심종목": "관심"}.get(g, g))
+    """휴대폰에서만 보이는 아래쪽 메뉴 (PC 에서는 숨김) — 사이드바와 같은 7개 묶음."""
+    _nav_buttons("mnav", st.session_state.get("page", "🏠 홈"), {"관심종목": "관심"})
 
 
 auth_gate()
@@ -2081,7 +2093,7 @@ def _level_watch():
 _level_watch()
 _t_page = time.time()
 try:
-    sub_nav(page)   # 차트 화면에선 전체보기에 가려지지만, 차트 아래 메뉴의 분석 · 비교 버튼이 이 탭을 누른다
+    sub_nav(page)   # 묶음 안에 화면이 여럿일 때만 위에 작은 탭 (종목: 분석 · 비교 / 시장: 7개)
     PAGES[page]()
 finally:   # 본문을 먼저 보여 주고 사이드바 시세 · 심리는 그 다음에 (처음 열 때 몇 초 빨라짐)
     print(f"[pagetime] {page} page {time.time() - _t_page:.2f}s · before {_t_page - _T_SCRIPT:.2f}s", flush=True)

@@ -115,7 +115,7 @@ def _ipo_today():
     hot = [r for r in rows if r["status"][0] == 0 or r["status"][1] == "내일 청약"]
     if not hot:
         return
-    st.markdown("<div class='td-h'><span class='no'>4</span>공모주 청약 <span class='sub'>계좌만 있으면 소액으로 넣을 수 있어요</span></div>",
+    st.markdown("<div class='td-h'><span class='no'>5</span>공모주 청약 <span class='sub'>계좌만 있으면 소액으로 넣을 수 있어요</span></div>",
                 unsafe_allow_html=True)
     body = ""
     for r in hot[:6]:
@@ -126,8 +126,7 @@ def _ipo_today():
                  f"· {html.escape(r['status'][1])} · {html.escape(', '.join(brs[:2]))}</span></span>"
                  f"<span style='color:{col}'>{html.escape(v['label'])}</span></div>")
     st.markdown(f"<div class='hm-card td-tab'>{body}</div>", unsafe_allow_html=True)
-    if st.button(":material/confirmation_number: 공모주 자세히 보기", key="td_ipo", width="stretch"):
-        _go("📅 일정")
+    if st.button(":material/confirmation_number: 공모주 자세히 보기", key="td_ipo", width="stretch", on_click=_go, args=("📅 일정",)):
         st.rerun(scope="app")
 
 
@@ -176,6 +175,11 @@ def _go(page: str, ticker: str | None = None):
     st.session_state["page"] = page
     if ticker:
         st.session_state["ticker"] = ticker
+
+
+def _go_score():
+    _go("🔥 바닥권 종목")
+    st.session_state["bt_tab"] = ":material/science: 과거 10년 성적"
 
 
 @st.cache_data(ttl=1800, show_spinner=False)
@@ -255,30 +259,26 @@ def _risk_box(lights: dict, wl: list):
         if tot >= 4 and top_n / tot >= 0.8:
             lines.append(f"🧺 관심종목 {tot}개 중 {top_n}개가 <b>{ {'kr': '한국', 'us': '미국', 'crypto': '코인'}[top_m]}</b>이에요. "
                          "그 시장이 한꺼번에 빠지면 전부 같이 빠질 수 있어요.")
-    st.markdown("<div class='hm-card td-tab' style='font-size:13px;line-height:1.6'>" + "<br>".join(lines) + "</div>", unsafe_allow_html=True)
-    if len(wl) >= 3:
+    if len(wl) >= 3:   # 관심종목끼리 같이 움직이는지 (경고라서 접지 않고 카드 안에 바로 보여 줌)
         items = tuple((d["ticker"], UI.short_name(d.get("name") or d["ticker"], 14)) for d in wl[:20])
-        ex = ThreadPoolExecutor(max_workers=1)
-        fut = ex.submit(_crowding, items)
-        try:
-            cr = fut.result(timeout=6)
+        try:   # 기다리지 않음 — 처음엔 뒤에서 계산하고, 다음 갱신(1분 안) 때 보여 줌
+            from .. import swr as _SWR
+            cr = _SWR.get(("crowd", items), lambda: _crowding(items), 6 * 3600, 86400, block=False)
         except Exception:  # noqa: BLE001
             cr = None
-        ex.shutdown(wait=False)
         if cr is None:
-            st.caption("⏳ 관심종목끼리 같이 움직이는지 계산 중이에요. 잠시 후 다시 보여 드려요.")
+            lines.append("<span style='color:#8B90A0'>⏳ 관심종목끼리 같이 움직이는지 계산 중이에요. 1분 안에 보여 드려요.</span>")
+        elif cr and cr["n_hi"]:
+            pr = " · ".join(f"{html.escape(a)}↔{html.escape(b)} {v:.2f}" for v, a, b in cr["hi"][:3])
+            lines.append(f"🔗 <b>거의 같이 움직이는 짝 {cr['n_hi']}쌍</b> (최근 3개월 상관 0.7 이상) — {pr}. "
+                         "이런 짝은 둘 다 사면 위험이 두 배예요. 하나만 고르거나 절반씩 나눠서.")
         elif cr:
-            if cr["n_hi"]:
-                pr = " · ".join(f"{html.escape(a)}↔{html.escape(b)} {v:.2f}" for v, a, b in cr["hi"])
-                st.markdown(f"<div class='td-note'>🔗 <b>거의 같이 움직이는 짝 {cr['n_hi']}쌍</b> (최근 3개월 상관 0.7 이상): {pr}. "
-                            "이런 종목은 둘 다 사면 위험이 두 배예요 — 하나만 고르거나 나눠서 절반씩.</div>", unsafe_allow_html=True)
-            else:
-                st.markdown(f"<div class='td-note'>🔗 관심종목 {cr['n']}개는 서로 적당히 다르게 움직여요 (평균 상관 {cr['avg']:.2f}). 분산이 잘 돼 있어요.</div>",
-                            unsafe_allow_html=True)
+            lines.append(f"🔗 관심종목 {cr['n']}개는 서로 적당히 다르게 움직여요 (평균 상관 {cr['avg']:.2f}). 분산이 잘 돼 있어요.")
+    st.markdown("<div class='hm-card td-tab' style='font-size:13px;line-height:1.6'>" + "<br>".join(lines) + "</div>", unsafe_allow_html=True)
 
 
 def _today(lights: dict):
-    """✅ 오늘 할 일 — ① 시장 신호등 ② 오늘의 후보 3개 ③ 내 관심종목 점검."""
+    """✅ 오늘 할 일 — ① 시장 신호등 ② 오늘의 후보 3개 ③ 내 관심종목 점검 ④ 내 위험 점검 (+ 공모주)."""
     try:   # 화면에 뜬 추천을 성적표용으로 기록 (원본이 바뀐 경우에만 저장, 화면을 막지 않게)
         import threading
         threading.Thread(target=SG.log_signals, daemon=True).start()
@@ -380,8 +380,7 @@ def _today(lights: dict):
             f"{tail}{flag}</div>",
             unsafe_allow_html=True)
         b1, b2 = st.columns([1, 2])
-        if b1.button(":material/trending_up: 차트·분석 보기", key=f"td_go_{i}", width="stretch"):
-            _go("종목 분석", r["ticker"])
+        if b1.button(":material/trending_up: 차트·분석 보기", key=f"td_go_{i}", width="stretch", on_click=_go, args=("종목 분석", r["ticker"])):
             st.rerun(scope="app")
         with b2.expander(":material/calculate: 얼마나 살까?"):
             SZ.render(px, stop, tgt, r["ticker"], mk, key=f"td_sz_{i}", light_color=L.get("code"))
@@ -431,8 +430,8 @@ def _today(lights: dict):
                     c1, c2 = st.columns([5, 1.3], vertical_alignment="center")
                     c1.markdown(f"<div style='font-size:14px;line-height:1.35'><b style='color:#E6E8EE'>{html.escape(nm)}</b><br>"
                                 f"<span style='color:{col}'>{html.escape(msg)}</span></div>", unsafe_allow_html=True)
-                    if c2.button("분석 ›", key=f"td_wl_{n}_{tk}", width="stretch", help="차트 · 손절가 · 목표가 보기"):
-                        _go("종목 분석", tk)
+                    if c2.button("분석 ›", key=f"td_wl_{n}_{tk}", width="stretch", help="차트 · 손절가 · 목표가 보기",
+                                  on_click=_go, args=("종목 분석", tk)):
                         st.rerun(scope="app")
         body = ""
         if calm:
@@ -465,12 +464,9 @@ def _today(lights: dict):
         pass
     _ipo_today()
     c1, c2 = st.columns(2)
-    if c1.button(":material/bar_chart: 이 신호들이 실제로 맞았는지 보기", key="td_score", width="stretch"):
-        _go("🔥 바닥권 종목")
-        st.session_state["bt_tab"] = ":material/science: 과거 10년 성적"
+    if c1.button(":material/bar_chart: 이 신호들이 실제로 맞았는지 보기", key="td_score", width="stretch", on_click=_go_score):
         st.rerun(scope="app")
-    if c2.button(":material/bolt: 오늘 단타 추천 보기", key="td_dt", width="stretch"):
-        _go("⚡ 단타")
+    if c2.button(":material/bolt: 오늘 단타 추천 보기", key="td_dt", width="stretch", on_click=_go, args=("⚡ 단타",)):
         st.rerun(scope="app")
     st.markdown("<div class='td-h' style='margin-top:22px'>📰 시장 정보</div>", unsafe_allow_html=True)
 
@@ -573,7 +569,6 @@ def render():
              ("🚀 매수 타이밍", "🚀 모멘텀"), ("🔥 바닥권", "🔥 바닥권 종목"), ("🧠 스마트머니", "스마트머니"), ("🌐 매크로", "매크로·심리")]
     cols = st.columns(4)
     for i, (lbl, pg) in enumerate(links):
-        if cols[i % 4].button(lbl, key=f"hm_go_{i}", width="stretch"):
-            _go(pg)
+        if cols[i % 4].button(lbl, key=f"hm_go_{i}", width="stretch", on_click=_go, args=(pg,)):
             st.rerun(scope="app")   # 홈은 실시간 갱신 영역 안에 있어서, 메뉴 이동은 앱 전체를 다시 그려야 함
     st.caption("공개 데이터를 규칙대로 계산한 참고 정보입니다. 미래 수익을 보장하지 않으며 투자 권유가 아닙니다.")

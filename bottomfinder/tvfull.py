@@ -1258,7 +1258,8 @@ function goPage(lbl) {   // 앱 메뉴로 이동 (사이드바 메뉴를 대신 
     const opt = opts.find(o => nz(o.innerText) === L) || opts.find(o => nz(o.innerText).includes(L));
     if (OVL) setOvl(false);
     if (opt) { (opt.querySelector('input') || opt).click(); return; }
-    const b = [...pd.querySelectorAll('button')].find(x => nz(x.innerText) === L); if (b) b.click();
+    const nb = [...pd.querySelectorAll('.st-key-sbnav button, .st-key-subnav button')];   // 메뉴 버튼(사이드바 묶음 · 묶음 안 탭)부터
+    const b = nb.find(x => nz(x.innerText) === L) || [...pd.querySelectorAll('button')].find(x => nz(x.innerText) === L); if (b) b.click();
   } catch (e) { say2('메뉴로 이동하지 못했어요'); } }
 const navs = document.createElement('div'); navs.className = 'navs'; barB.appendChild(navs);
 const MENUS = Array.isArray(D.menus) && D.menus.length ? D.menus : [['홈', '홈'], ['분석', '종목 분석'], ['차트', '차트'], ['단타', '단타']];

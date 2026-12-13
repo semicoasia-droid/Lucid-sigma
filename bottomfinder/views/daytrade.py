@@ -2211,6 +2211,9 @@ def _sure_card(label: str, a: dict, sub: str = "", market: str | None = None) ->
     if m:
         body = (f"100만원씩 100번 샀다면 <b style='color:{c}'>{'' if m['exact'] else '약 '}{_won(m['total'])}</b><br>"
                 f"({_money_line(m)} · {_cost_txt(market)} · {n}회{' · 표본 적음' if n < 30 else ''})")
+        if market == "us" and abs(m["total"]) < 100_000:   # 1번에 ±0.1% 미만 = 사실상 본전
+            body += ("<br><span style='color:#FFD54F'>사실상 <b>본전 수준</b> — 수수료가 결과를 좌우해요. "
+                     "⚙️ 설정에서 내 증권사 수수료(우대율)를 맞추면 이 숫자가 바뀝니다.</span>")
     else:
         body = f"({n}회{' · 표본 적음' if n < 30 else ''})"
     return (f"<div class='dt-card' style='border-color:{c}55'><div class='l'><span>{esc(label)}</span>"

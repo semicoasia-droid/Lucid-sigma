@@ -77,6 +77,15 @@ a.sb-brand .tt, a.sb-brand .tt * {text-decoration:none !important;} a.sb-brand .
      box-shadow: inset 3px 0 0 #5B9CFF;}   /* 지금 보고 있는 화면 = 파란 띠 하나로만 표시 */
 [data-testid="stSidebar"] [data-testid="stRadioOption"][data-selected="true"] p {color: #FFFFFF; font-weight: 800;}
 [data-testid="stSidebar"] [data-testid="stRadio"] [data-testid="stWidgetLabel"] {display:none;}
+.st-key-sbnav {gap: 3px !important;}
+.st-key-sbnav button {justify-content: flex-start !important; padding: 9px 12px !important; min-height: 0 !important; border-radius: 10px !important;
+     background: transparent !important; border: 1px solid transparent !important; box-shadow: none !important; transition: background .12s, border-color .12s;}
+.st-key-sbnav button > div {justify-content: flex-start !important;}
+.st-key-sbnav button p {font-size: 15px !important; font-weight: 500 !important; color: #8E94A6 !important; margin: 0; letter-spacing: -0.01em;}
+.st-key-sbnav button:hover p {color: #D6DAE4 !important;}
+.st-key-sbnav button[data-testid="stBaseButton-primary"] {background: rgba(91,156,255,.12) !important; border-color: rgba(91,156,255,.28) !important;
+     box-shadow: inset 3px 0 0 #5B9CFF !important;}
+.st-key-sbnav button[data-testid="stBaseButton-primary"] p {color: #FFFFFF !important; font-weight: 800 !important;}
 [data-testid="stSidebar"] [data-testid="stSelectbox"] [data-testid="stWidgetLabel"] p {font-size: 12px; color:#8C92A6;}
 /* 카드 */
 .sb-card {background:#121722; border:1px solid #1E2433; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;}
@@ -120,10 +129,13 @@ MOBILE_CSS = """<style>
 #bf-all .ic {font-size: 16px; line-height: 1;}
 body:has([data-testid="stSidebar"][data-collapsed="true"]) #bf-all {display: inline-flex;}
 /* 휴대폰 (폭 768px 이하) */
-.st-key-mnav {display: none;}
+.st-key-mnav {display: none !important;}
 .st-key-subnav {margin: -4px 0 6px;}
-.st-key-subnav [role="radiogroup"] {flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;}
-.st-key-subnav button {white-space: nowrap; padding: 4px 12px !important; min-height: 32px !important;}
+.st-key-subnav {flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none;}
+.st-key-subnav::-webkit-scrollbar {display: none;}
+.st-key-subnav button {white-space: nowrap; padding: 4px 13px !important; min-height: 32px !important; border-radius: 8px !important;}
+.st-key-subnav button p {white-space: nowrap; font-size: 14px !important;}
+.st-key-subnav [data-testid="stElementContainer"] {width: auto !important; flex: none !important;}
 @media (max-width: 768px) {
   .block-container {padding: .9rem .7rem 5.5rem .7rem !important;}
   #bf-all {display: inline-flex !important; bottom: calc(6px + env(safe-area-inset-bottom)); left: 6px; padding: 8px 11px; font-size: 14px; border-radius: 10px;
@@ -136,19 +148,18 @@ body:has([data-testid="stSidebar"][data-collapsed="true"]) #bf-all {display: inl
   h2 {font-size: 1.35rem !important;}
   [data-testid="stHorizontalBlock"] {gap: .9rem !important;}
   .big-score {line-height: 1.1; margin-bottom: 2px;} [data-testid="stColumn"] .small {line-height: 1.45;}
-  .st-key-mnav {display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 999990;
+  .st-key-mnav {display: flex !important; position: fixed; left: 0; right: 0; bottom: 0; z-index: 999990;
       background: rgba(11,14,22,.97); backdrop-filter: blur(10px); border-top: 1px solid rgba(255,255,255,.06);
       padding: 2px 6px calc(2px + env(safe-area-inset-bottom)) 6px;}
-  .st-key-mnav [data-testid="stElementContainer"], .st-key-mnav [data-testid="stButtonGroup"], .st-key-mnav [data-testid="stButtonGroup"] > div {width: 100% !important; max-width: none !important;}
-  .st-key-mnav [data-testid="stButtonGroup"] [role="radiogroup"] {display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 2px; width: 100%;
-      scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity;}
-  .st-key-mnav [role="radiogroup"]::-webkit-scrollbar {display: none;}
-  .st-key-mnav button {flex: 1 0 auto !important; background: transparent !important; border: 0 !important; box-shadow: none !important;
-      padding: 12px 9px 11px !important; min-height: 0 !important; height: auto !important; border-radius: 0 !important; scroll-snap-align: start;}
+  .st-key-mnav {flex-wrap: nowrap !important; overflow-x: auto; gap: 0 !important; scrollbar-width: none; -webkit-overflow-scrolling: touch;}
+  .st-key-mnav::-webkit-scrollbar {display: none;}
+  .st-key-mnav [data-testid="stElementContainer"] {flex: 1 0 auto !important; width: auto !important;}
+  .st-key-mnav button {width: 100%; background: transparent !important; border: 0 !important; box-shadow: none !important;
+      padding: 12px 4px 11px !important; min-height: 0 !important; height: auto !important; border-radius: 0 !important;}
   .st-key-mnav button p {font-family: Pretendard, "Pretendard Variable", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif !important;
-      font-size: 15px !important; font-weight: 500 !important; color: #7D8496 !important; letter-spacing: -0.025em; white-space: nowrap; margin: 0 !important;
+      font-size: 14.5px !important; font-weight: 500 !important; color: #7D8496 !important; letter-spacing: -0.025em; white-space: nowrap; margin: 0 !important;
       -webkit-font-smoothing: antialiased;}
-  .st-key-mnav button[aria-checked="true"] p {color: #FFFFFF !important; font-weight: 700 !important;}
+  .st-key-mnav button[data-testid="stBaseButton-primary"] p {color: #FFFFFF !important; font-weight: 700 !important;}
 }
 </style>"""
 
@@ -208,7 +219,7 @@ DRAG_SCROLL_JS = """<script>
   const doc = window.parent.document;
   if (doc.__dragScrollInit) return;   // 한 번만 설치
   doc.__dragScrollInit = true;
-  const SEL = '[data-testid="stButtonGroup"] [role="radiogroup"], .stTabs [data-baseweb="tab-list"]';
+  const SEL = '[data-testid="stButtonGroup"] [role="radiogroup"], .stTabs [data-baseweb="tab-list"], .st-key-subnav';
   let el = null, x0 = 0, s0 = 0, moved = false;
   doc.addEventListener('mousedown', e => {
     const t = e.target.closest(SEL);
@@ -271,7 +282,7 @@ APP_JS = """<script>
   }
   if (!window.__bfSbClose) { window.__bfSbClose = true;   // 휴대폰: 전체메뉴에서 화면을 고르면 메뉴를 저절로 닫음
     document.addEventListener('click', e => { if (window.innerWidth > 768) return;
-      const r = e.target.closest && e.target.closest('[data-testid="stSidebar"] [role="radiogroup"] label, [data-testid="stSidebar"] a[href^="?home"]');
+      const r = e.target.closest && e.target.closest('.st-key-sbnav button, [data-testid="stSidebar"] a[href^="?home"]');
       if (!r) return; setTimeout(() => { const c = document.querySelector('[data-testid="stSidebarCollapseButton"] button, button[aria-label="Collapse sidebar"]'); if (c) c.click(); }, 60); }, true); }
   if (!window.__bfNavClick) { window.__bfNavClick = true;
     document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('[data-bfnav]');
@@ -375,7 +386,7 @@ APP_JS = """<script>
       if (t.closest('[data-testid="stSidebar"]') && t.closest('label') && !t.closest('[role="radiogroup"]')) return;   // 토글·체크박스 글자
       const more = t.closest('.st-key-mnav button');
       if (more && more.innerText.trim() === '더보기') { const ex = doc.querySelector('[data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapsedControl"] button, button[aria-label="Expand sidebar"]'); if (ex) setTimeout(() => ex.click(), 0); }
-      const isNav = !!t.closest('[data-testid="stSidebar"] [role="radiogroup"], .st-key-mnav, a[href^="?home"]');
+      const isNav = !!t.closest('.st-key-sbnav, .st-key-mnav, .st-key-subnav, a[href^="?home"]');
       if (isNav) start(true);   // 같은 메뉴 안의 버튼(차트 주봉·일봉 등)은 위 로딩 막대를 띄우지 않음
     }, true);
   }
@@ -450,8 +461,8 @@ APP_JS = """<script>
       if (e.key === '/') { const i = doc.querySelector('input[placeholder*="검색"]'); if (i) { e.preventDefault(); i.focus(); i.scrollIntoView({block: 'center'}); } }
       else if (e.key === 'w' || e.key === 'W' || e.key === 'ㅈ') {
         const b = [...doc.querySelectorAll('button')].find(x => /관심종목 (등록|해제)/.test(x.innerText)); if (b) b.click(); }
-      else if (/^[1-9]$/.test(e.key)) { const o = doc.querySelectorAll('[data-testid="stSidebar"] [data-testid="stRadioOption"]');
-        const el = o[+e.key - 1]; if (el) (el.querySelector('input') || el).click(); }
+      else if (/^[1-9]$/.test(e.key)) { const o = doc.querySelectorAll('.st-key-sbnav button');
+        const el = o[+e.key - 1]; if (el) el.click(); }
       else if (e.key === '?') alert('단축키\\n\\n/  검색창으로 이동\\nW  지금 종목 관심종목 등록/해제\\n1~9  메뉴 이동\\n?  이 도움말');
     });
   }
