@@ -225,6 +225,11 @@ check("본전 비용 = 거래당 비용 전 평균", near(UO.breakeven_rt(tr), 2
 row = UO.sim_row({"t": "AAA", "buy_ts": "x", "sell_ts": "y", "buy": 100.0, "sell": 96.0, "stop": 96.0, "out": "STOP", "d": "2026-01-02"})
 check("모의 투자 행: 손절 = R −1 (비용 조금 더)", -1.2 < row["r"] < -1.0 and abs(SIM.stop_pct(row) - 0.04) < 1e-3, f"{row['r']} {SIM.stop_pct(row)}")
 
+from bottomfinder.views import auto_view as AV  # noqa: E402
+kt = [{"d": "2026-01-02", "gross": 2.0}, {"d": "2026-01-02", "gross": -1.0}, {"d": "2026-01-05", "gross": 1.0}]
+ks = AV.kc_stats("kr", kt, 0.25)
+check("한국·코인 성적: 같은 날 신호는 계좌를 나눠 (그날 평균) · 거래 수·승률은 거래 단위",
+      ks["n"] == 3 and near(ks["tot"], (1 + 0.0025) * (1 + 0.0075) - 1) and ks["n_days"] == 2 and near(ks["win"], 2 / 3), f"{ks['tot']:.5f} {ks['n']}")
 print()
 if FAILS:
     print(f"❌ {len(FAILS)}개 실패: " + ", ".join(FAILS))
