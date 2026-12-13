@@ -191,8 +191,16 @@ def _fr(**k):
 a = UO.agg(_hist(300, v_first_today=99999))
 check("첫 5분 거래량에서 09:30(동시호가) 분봉은 뺌", a.loc[pd.Timestamp(D), "v"] == 1200, str(a.loc[pd.Timestamp(D), "v"]))
 sg = UO.signal(pd.Timestamp(D), _fr())
-check("거래량 배수 가장 큰 양봉 종목 1개 매수 (AAA 3배 > BBB 2배)", (sg["pick"] or {}).get("t") == "AAA" and sg["cands"][0]["rvol"] == 3.0,
-      str([(c["t"], c["rvol"]) for c in sg["cands"]]))
+check("갭 같으면 거래량 배수 큰 종목 (AAA 3배 > BBB 2배)", (sg["pick"] or {}).get("t") == "AAA" and sg["cands"][0]["rvol"] == 3.0,
+      str([(c["t"], c["rvol"], c["gap"]) for c in sg["cands"]]))
+check("갭 = 오늘 시가 ÷ 어제 종가 − 1", sg["cands"][0]["gap"] == 0.0, str(sg["cands"][0]["gap"]))
+frg = _fr()
+dlg = dl.copy()
+dlg.loc[dlg.index[-2], "close"] = 95.0          # BBB 만 어제 종가 95 → 갭 +5.3%
+frg["BBB"] = {**frg["BBB"], "daily": dlg}
+sgg = UO.signal(pd.Timestamp(D), frg)
+check("갭 큰 종목이 거래량 배수보다 우선 (BBB 갭 +5.3% · 2배 > AAA 갭 0% · 3배)", (sgg["pick"] or {}).get("t") == "BBB",
+      str([(c["t"], c["rvol"], c["gap"]) for c in sgg["cands"]]))
 p = sg["pick"]
 check("09:35 시가 매수 · 손절 = 매수가 − 1 ATR(4)", abs(p["entry"] - 101) < 0.02 and abs(p["entry"] - p["stop"] - 4) < 1e-6, f"{p['entry']} / {p['stop']}")
 check("손절 안 걸리면 장 마감 종가에 매도", p["out"] == "CLOSE" and abs(p["last"] - 103) < 0.05 and p["gross"] > 0, f"{p['out']} {p['last']}")

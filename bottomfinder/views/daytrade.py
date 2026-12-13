@@ -2275,7 +2275,7 @@ def scorecard_body():
                 cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · 🤖 ORB · {pr[0][:7]} ~</span></div>"
                              f"<div class='v' style='color:{c}'>{stt['avg']:+.2f}% <span style='font-size:13px;color:{MUTED}'>거래당</span></div>"
                              f"<div class='sub'>{stt['n']}회 · 승률 {stt['win'] * 100:.0f}% · 연 {stt['ann'] * 100:+.0f}% · 최대 낙폭 {stt['mdd'] * 100:.0f}% · "
-                             f"내 비용 {v['rt']:.2f}% {'✅' if v['ok'] else '⚠️ 너무 높음'}<br>조건: SPY 첫 5분 양봉 날 · 첫 5분 거래량 가장 몰린 1종목 "
+                             f"내 비용 {v['rt']:.2f}% {'✅' if v['ok'] else '⚠️ 너무 높음'}<br>조건: SPY 첫 5분 양봉 날 · 거래량 몰린 종목 중 가장 높게 시작한 1종목 "
                              "09:35 매수 · 손절 1 ATR · 장 마감 정리 (자세히: 🤖 자동매매 탭)</div></div>")
             except Exception as e:  # noqa: BLE001
                 cards.append(f"<div class='dt-card'><div class='v' style='font-size:15px'>ORB 기록 오류</div><div class='sub'>{esc(e)}</div></div>")

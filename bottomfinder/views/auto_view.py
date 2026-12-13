@@ -93,13 +93,14 @@ def _us():
     ph_txt = {"before": "09:35 (한국 23:35 · 서머타임 22:35) 신호 대기", "closed": "오늘은 장이 열리지 않아요",
               "holding": "보유 중", "done": "오늘 매매 끝"}.get(phase, "계산 중")
     nc = len(sig.get("cands") or [])
-    s1 = f"관심 종목 {len(UO.universe())}개 중 첫 5분에 <b>거래가 평소보다 몰린</b> 종목을 찾아요" + (f" ({nc}개 계산됨)" if nc else "")
+    s1 = f"관심 종목 {len(UO.universe())}개 중 첫 5분에 <b>거래가 평소보다 몰린</b> 종목 → 그중 <b>가장 높게 시작한</b> 1개" + (f" ({nc}개 계산됨)" if nc else "")
     if sig.get("spy_up") is None:
         s2, st2 = ph_txt, "wait"
     elif not sig.get("spy_up"):
         s2, st2 = "SPY 첫 5분 <b>음봉</b> → 오늘은 쉼", "off"
     elif pick:
-        s2, st2 = f"<b>{html.escape(pick['t'])}</b> — 거래량 평소의 {pick['rvol']:.1f}배 · 첫 5분 양봉", "on"
+        s2, st2 = (f"<b>{html.escape(pick['t'])}</b> — 어제보다 {pick.get('gap') or 0:+.1f}% 높게 시작 · "
+                   f"거래량 평소의 {pick['rvol']:.1f}배 · 첫 5분 양봉"), "on"
     else:
         s2, st2 = "조건 통과 종목 없음 → 오늘은 쉼", "off"
     s3 = (f"손절 = 매수가 − 1 ATR{(' = $' + format(pick['stop'], ',.2f')) if pick.get('stop') else ''} · 한 번에 1종목 · "
@@ -135,10 +136,10 @@ def _us():
                     unsafe_allow_html=True)
     cands = (sig.get("cands") or [])[:6]
     if cands:
-        rows = "".join(f"<tr{' class=me' if pick and c['t'] == pick.get('t') else ''}><td>{html.escape(c['t'])}</td><td>{c['rvol']:.1f}배</td>"
-                       f"<td>{'양봉' if c['bull'] else '음봉'}</td><td>{'✅' if c['ok'] else '—'}</td></tr>" for c in cands)
-        with st.expander(f"첫 5분 거래량 순위 (상위 {len(cands)}개)", expanded=False):
-            st.markdown("<table class='au-t'><thead><tr><th>종목</th><th>거래량 (평소 대비)</th><th>첫 5분</th><th>조건</th></tr></thead>"
+        rows = "".join(f"<tr{' class=me' if pick and c['t'] == pick.get('t') else ''}><td>{html.escape(c['t'])}</td><td>{_pct(c['gap'], 1) if c.get('gap') is not None else '—'}</td>"
+                       f"<td>{c['rvol']:.1f}배</td><td>{'양봉' if c['bull'] else '음봉'}</td><td>{'✅' if c['ok'] else '—'}</td></tr>" for c in cands)
+        with st.expander(f"오늘 후보 순위 (상위 {len(cands)}개 · 조건 통과 → 갭 큰 순)", expanded=False):
+            st.markdown("<table class='au-t'><thead><tr><th>종목</th><th>갭 (어제 종가 대비)</th><th>거래량 (평소 대비)</th><th>첫 5분</th><th>조건</th></tr></thead>"
                         f"<tbody>{rows}</tbody></table>", unsafe_allow_html=True)
 
     # 내 비용 판정
@@ -195,10 +196,10 @@ def _us():
                         f"<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:5px'>{cells}</div>", unsafe_allow_html=True)
         # 최근 거래
         with st.expander("최근 거래 12번", expanded=False):
-            rows = "".join(f"<tr><td>{t['d']}{' 🔴' if t.get('live') else ''}</td><td>{html.escape(t['t'])}</td><td>{t['rvol']:.1f}배</td>"
+            rows = "".join(f"<tr><td>{t['d']}{' 🔴' if t.get('live') else ''}</td><td>{html.escape(t['t'])}</td><td>{_pct(t['gap'], 1) if t.get('gap') is not None else '—'}</td>"
                            f"<td>${t['buy']:,.2f} → ${t['sell']:,.2f}</td><td>{'손절' if t['out'] == 'STOP' else '마감'}</td>"
                            f"<td style='color:{_c(t['gross'] - v['rt'])}'>{_pct(t['gross'] - v['rt'], 2)}</td></tr>" for t in reversed(trades[-12:]))
-            st.markdown("<div style='overflow-x:auto'><table class='au-t'><thead><tr><th>날짜</th><th>종목</th><th>거래량</th><th>매수 → 매도</th><th>청산</th><th>내 비용 뺀</th></tr></thead>"
+            st.markdown("<div style='overflow-x:auto'><table class='au-t'><thead><tr><th>날짜</th><th>종목</th><th>갭</th><th>매수 → 매도</th><th>청산</th><th>내 비용 뺀</th></tr></thead>"
                         f"<tbody>{rows}</tbody></table></div>"
                         "<div style='color:#8B90A0;font-size:12px;margin-top:4px'>🔴 = 2년 재현 뒤 앱이 매일 자동으로 이어 붙인 실시간 기록</div>", unsafe_allow_html=True)
     with st.expander("📖 규칙 · 근거 · 한계", expanded=False):
@@ -207,15 +208,20 @@ def _us():
             f"1. **시장 순풍** — SPY(미국 대표 ETF) 첫 5분봉이 양봉인 날만 매매해요. 음봉이면 그날은 쉬어요.\n"
             f"2. **관심주** — 52개 대형·인기 종목 중 첫 5분이 양봉이고, 09:31~09:34 거래량이 지난 14일 같은 시간 평균의 "
             f"**{R['rvol_min']:g}배 이상**인 종목.\n"
-            f"3. 그중 거래량 배수가 **가장 큰 1종목**을 09:35 가격에 사요.\n"
+            f"3. 그중 **어제 종가보다 가장 높게 시작한(갭이 가장 큰) 1종목**을 09:35 가격에 사요 — 밤사이 좋은 소식이 난 종목일 가능성이 커요.\n"
             f"4. **손절** = 매수가 − 1 ATR(최근 14일 하루 평균 움직임). 안 걸리면 **장 마감 직전**에 팔아요. 목표가는 없어요 "
             f"(오르는 날 끝까지 가져가는 게 핵심).\n\n"
             "**근거** — 미국 연구 논문 *A Profitable Day Trading Strategy For The U.S. Equity Market* (Zarattini · Barbon · Aziz, 2024)의 "
             "'첫 5분 범위 돌파 + 관심주' 전략을 한국 개인 투자 조건(공매도 없이 매수만 · 빚 없이)에 맞췄어요. "
-            "2년치 1분봉으로 2,320가지 설정을 시험해, **앞 1년과 뒤 1년 모두 수익**이고 **설정을 조금 바꿔도 수익**인 가운데 값을 골랐어요.\n\n"
+            "2년치 1분봉으로 2,320가지 설정을 시험해, **앞 1년과 뒤 1년 모두 수익**이고 **설정을 조금 바꿔도 수익**인 가운데 값을 골랐어요. "
+            "그다음 고르는 기준 · 청산 방식 · 걸러내는 조건 · 종목 수를 3,564가지로 더 시험했는데, 앞 1년에서 가장 좋았던 조합들은 뒤 1년에 오히려 손해였어요 "
+            "(과거에 끼워 맞춘 것). 그래서 **하나만** 바꿨어요: 후보 중 '거래량 가장 많은' 대신 **'가장 높게 시작한'** 종목 — "
+            "거래량 기준을 1·1.5·2배 어느 것으로 해도, 앞·뒤 1년 모두, 8분기 모두 더 나았어요.\n\n"
             "**같이 시험했지만 안 쓴 것** — SPY 노이즈 영역 모멘텀(같은 연구진, 'Beat the Market'): 매수만 하고 빚 없이 하면 "
             "비용 0 에서도 거의 0 이라 뺐어요. 매달 규칙을 바꾸는 방식도 처음 보는 달에서 손해라 쓰지 않아요.\n\n"
-            "**한계** — 52종목 · 2년이라 표본이 크지 않고, 달마다 들쭉날쭉해요(손해 보는 달도 있음). 한 번에 1종목에 전부 넣으면 "
+            "**한계** — 2년 재현은 Polygon 1분봉, 앱의 실시간 신호는 Yahoo 1분봉이라 09:30 시작 가격이 가끔 달라요(10번 중 1번꼴로 0.3% 이상). "
+            "그래서 갭 순위가 바뀌는 날이 있고, 시험해 보면 실제 성적은 위 재현보다 조금 낮을 수 있어요(거래당 비용 전 약 +0.65% 수준). "
+            "52종목 · 2년이라 표본이 크지 않고, 달마다 들쭉날쭉해요(손해 보는 달도 있음). 한 번에 1종목에 전부 넣으면 "
             "최대 낙폭이 커서, 💰 모의 투자에서 '🤖 위험 기준'으로 나눠 사는 것도 비교해 보세요. 과거 성적이 미래 수익을 보장하지 않아요.")
 
 

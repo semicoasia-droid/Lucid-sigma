@@ -24,7 +24,8 @@ import pandas as pd
 
 from . import daytrade_data as DT
 
-RULE = {"orm": 5, "rvol_min": 1.5, "stop_atr": 1.0, "top": 1, "price_min": 5.0, "spy_up": True, "look": 14}
+RULE = {"orm": 5, "rvol_min": 1.5, "stop_atr": 1.0, "top": 1, "price_min": 5.0, "spy_up": True, "look": 14, "rank": "gap"}
+# rank "gap" (2026-12-13 us_orb3.py): 후보 중 어제 종가보다 가장 높게 시작한(갭) 종목 — 거래량 순보다 2년 8분기 모두 비용 전 +
 OUT = Path(__file__).resolve().parent.parent / "data" / "us_orb.json"
 NY = "America/New_York"
 RT_LEVELS = (0.10, 0.25, 0.35, 0.60)          # 왕복 비용 % — 비교 표
@@ -132,6 +133,13 @@ def _atr14(daily_df: pd.DataFrame, before: pd.Timestamp) -> float | None:
     return float(tr.iloc[-14:].mean())
 
 
+def _prev_close(daily_df: pd.DataFrame | None, before: pd.Timestamp) -> float | None:
+    if daily_df is None or daily_df.empty:
+        return None
+    d = daily_df[daily_df.index.normalize() < before.normalize()]
+    return float(d["close"].iloc[-1]) if len(d) else None
+
+
 def frames(tickers: list[str] | None = None, days: int = 22) -> dict:
     """{ticker: {"m1": 1분봉(정규장) 최근 days 일, "agg": 날짜별 첫 5분, "daily": 일봉}} + SPY."""
     tickers = tickers or universe()
@@ -189,9 +197,12 @@ def signal(day: pd.Timestamp, fr: dict) -> dict:
         rv = float(b["v"] / prev.mean())
         atr = _atr14((d or {}).get("daily"), day)
         bull = bool(b["c"] > b["o"])
-        ok = bool(bull and b["o"] >= RULE["price_min"] and atr and rv >= RULE["rvol_min"])
-        cands.append({"t": t, "rvol": round(rv, 2), "o": float(b["o"]), "c": float(b["c"]), "atr": atr, "bull": bull, "ok": ok})
-    cands.sort(key=lambda c: -c["rvol"])
+        pc = _prev_close((d or {}).get("daily"), day)
+        gap = round((float(b["o"]) / pc - 1) * 100, 2) if pc else None
+        ok = bool(bull and b["o"] >= RULE["price_min"] and atr and rv >= RULE["rvol_min"] and gap is not None)
+        cands.append({"t": t, "rvol": round(rv, 2), "gap": gap, "o": float(b["o"]), "c": float(b["c"]), "atr": atr, "bull": bull, "ok": ok})
+    # 조건 통과 종목이 위로 · 그 안에서 갭 큰 순 (같으면 거래량 배수 큰 순)
+    cands.sort(key=lambda c: (not c["ok"], -(c["gap"] if c["gap"] is not None else -99), -c["rvol"]))
     pick, reason = None, ""
     if RULE["spy_up"] and not spy_up:
         reason = "오늘은 쉼 — SPY 첫 5분봉이 음봉 (시장 역풍)"
@@ -203,7 +214,7 @@ def signal(day: pd.Timestamp, fr: dict) -> dict:
             c = ok[0]
             tr = _trade(fr[c["t"]].get("m1"), day, c["atr"])
             pick = {**c, **(tr or {"entry": None})}
-            reason = f"{c['t']} 매수 (첫 5분 거래량 평소의 {c['rvol']:.1f}배 · 가장 큼)" if tr else f"{c['t']} 선택 — 09:35 분봉 대기"
+            reason = f"{c['t']} 매수 (어제보다 {c['gap']:+.1f}% 높게 시작 · 후보 중 가장 큼 · 거래량 평소의 {c['rvol']:.1f}배)" if tr else f"{c['t']} 선택 — 09:35 분봉 대기"
     return {"day": str(day.date()), "spy_up": spy_up, "cands": cands, "pick": pick, "reason": reason}
 
 
@@ -274,7 +285,7 @@ def replay(days: int = 5, log=print) -> list[dict]:
         p = s.get("pick")
         if p and p.get("out") in ("STOP", "CLOSE"):
             out.append({"d": s["day"], "t": p["t"], "buy_ts": p["buy_ts"], "sell_ts": p["sell_ts"], "buy": p["entry"], "sell": p["last"],
-                        "stop": p["stop"], "atr": round(p["atr"], 4), "rvol": p["rvol"], "out": p["out"], "gross": p["gross"], "live": True})
+                        "stop": p["stop"], "atr": round(p["atr"], 4), "rvol": p["rvol"], "gap": p.get("gap"), "out": p["out"], "gross": p["gross"], "live": True})
     log(f"🇺🇸 ORB 최근 {days}일 재현: {len(out)}건")
     return out
 
