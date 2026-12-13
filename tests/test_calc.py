@@ -226,10 +226,12 @@ row = UO.sim_row({"t": "AAA", "buy_ts": "x", "sell_ts": "y", "buy": 100.0, "sell
 check("모의 투자 행: 손절 = R −1 (비용 조금 더)", -1.2 < row["r"] < -1.0 and abs(SIM.stop_pct(row) - 0.04) < 1e-3, f"{row['r']} {SIM.stop_pct(row)}")
 
 from bottomfinder.views import auto_view as AV  # noqa: E402
-kt = [{"d": "2026-01-02", "gross": 2.0}, {"d": "2026-01-02", "gross": -1.0}, {"d": "2026-01-05", "gross": 1.0}]
+kt = [{"d": "2026-01-02", "ts": "2026-01-02 09:10", "te": "2026-01-02 10:00", "gross": 2.0},
+      {"d": "2026-01-02", "ts": "2026-01-02 09:30", "te": "2026-01-02 09:40", "gross": -1.0},     # 들고 있을 때 → 건너뜀
+      {"d": "2026-01-05", "ts": "2026-01-05 09:10", "te": "2026-01-05 09:50", "gross": 1.0}]
 ks = AV.kc_stats("kr", kt, 0.25)
-check("한국·코인 성적: 같은 날 신호는 계좌를 나눠 (그날 평균) · 거래 수·승률은 거래 단위",
-      ks["n"] == 3 and near(ks["tot"], (1 + 0.0025) * (1 + 0.0075) - 1) and ks["n_days"] == 2 and near(ks["win"], 2 / 3), f"{ks['tot']:.5f} {ks['n']}")
+check("한국·코인 성적: 한 번에 1종목 · 계좌 전부 · 복리 · 들고 있을 때 온 신호는 건너뜀",
+      ks["n"] == 2 and ks["skipped"] == 1 and near(ks["tot"], 1.0175 * 1.0075 - 1) and ks["win"] == 1.0, f"{ks['tot']:.5f} {ks['n']} {ks['skipped']}")
 print()
 if FAILS:
     print(f"❌ {len(FAILS)}개 실패: " + ", ".join(FAILS))

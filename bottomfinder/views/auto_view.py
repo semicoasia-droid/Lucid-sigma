@@ -246,28 +246,32 @@ def kc_trades(mk: str) -> list[dict]:
     d = S.load()
     names = d.get("names") or {}
     rows = [t for t in d.get("trades", []) + S.live_rows(d) if t["m"] == mk]
-    out = [{"d": t["buy_ts"][:10], "ts": t["buy_ts"], "t": t["t"], "name": names.get(t["t"], t["t"]), "buy": t["buy"], "sell": t["sell"],
+    out = [{"d": t["buy_ts"][:10], "ts": t["buy_ts"], "te": t.get("sell_ts") or t["buy_ts"], "t": t["t"], "name": names.get(t["t"], t["t"]), "buy": t["buy"], "sell": t["sell"],
             "out": t["out"], "gross": (t["sell"] / t["buy"] - 1) * 100, "live": bool(t.get("live"))} for t in rows]
     return sorted(out, key=lambda t: t["ts"])
 
 
 def kc_stats(mk: str, trades: list[dict], rt: float) -> dict:
-    """같은 날 여러 신호면 계좌를 똑같이 나눠 사요 → 날마다 평균 · 번 돈 다시 투자. 거래 단위(승률·거래당)는 따로."""
+    """실제 자동매매처럼: 한 번에 1종목 · 계좌 전부 · 번 돈 다시 투자. 들고 있는 동안 온 신호는 건너뜀 (💰 모의 투자 '번 돈 다시 투자'와 같음).
+    {n(실제로 산 횟수), skipped, win, avg, gross, tot, ann, mdd, calmar, months, n_days, curve}"""
     if not trades:
         return {"n": 0}
-    per = UO.stats(trades, rt, n_days=1)
-    days: dict = {}
+    took, until = [], ""
     for t in trades:
-        days.setdefault(t["d"], []).append(t["gross"])
-    agg = [{"d": k, "gross": float(np.mean(v))} for k, v in sorted(days.items())]
-    d0, d1 = pd.Timestamp(agg[0]["d"]), pd.Timestamp(agg[-1]["d"])
+        if until and t["ts"] < until:
+            continue
+        took.append(t)
+        until = t["te"]
+    per = UO.stats(took, rt, n_days=1)
+    d0, d1 = pd.Timestamp(trades[0]["d"]), pd.Timestamp(trades[-1]["d"])
     nd = (int(np.busday_count(d0.date(), d1.date())) + 1) if mk == "kr" else int(((d1 - d0).days + 1) * 252 / 365)
-    acc = UO.stats(agg, rt, n_days=max(nd, 1))
+    acc = UO.stats(took, rt, n_days=max(nd, 1))
     eq, curve = 1.0, []
-    for a in agg:
-        eq *= 1 + (a["gross"] - rt) / 100
-        curve.append((a["d"], (eq - 1) * 100))
-    return {**acc, "n": per["n"], "win": per["win"], "avg": per["avg"], "gross": per["gross"], "n_days": len(agg), "curve": curve}
+    for t in took:
+        eq *= 1 + (t["gross"] - rt) / 100
+        curve.append((t["te"][:16], (eq - 1) * 100))
+    return {**acc, "n": per["n"], "skipped": len(trades) - len(took), "win": per["win"], "avg": per["avg"], "gross": per["gross"],
+            "n_days": len({t["d"] for t in took}), "curve": curve}
 
 
 def _money(mk: str, v: float) -> str:
@@ -327,8 +331,8 @@ def _kr_crypto(mk: str):
 
     if stt.get("n"):
         live_n = sum(1 for t in trades if t["live"])
-        st.markdown(f"<div class='au-h'>📊 {trades[0]['d']} ~ {trades[-1]['d']} 성적 <span>· 내 비용 {rt:.2f}% 뺀 값 · 같은 날 여러 신호면 계좌를 똑같이 나눠 · "
-                    f"번 돈 다시 투자{f' · 실시간 {live_n}회 포함' if live_n else ''}</span></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='au-h'>📊 {trades[0]['d']} ~ {trades[-1]['d']} 성적 <span>· 내 비용 {rt:.2f}% 뺀 값 · 한 번에 1종목 · 계좌 전부 · "
+                    f"번 돈 다시 투자 · 들고 있을 때 온 신호 {stt['skipped']}번은 건너뜀{f' · 실시간 {live_n}회 포함' if live_n else ''}</span></div>", unsafe_allow_html=True)
         cards = [("연 수익률", f"<span style='color:{_c(stt['ann'])}'>{_pct(stt['ann'] * 100)}</span>", f"전체 {_pct(stt['tot'] * 100, 0)}"),
                  ("최대 낙폭", f"<span style='color:{DN}'>{_pct(-stt['mdd'] * 100)}</span>", "고점에서 가장 많이 빠졌을 때"),
                  ("수익 ÷ 최대 낙폭", f"{stt['calmar']:.2f}", "1 넘으면 양호"),
