@@ -21,6 +21,44 @@ import plotly.io as pio
 import streamlit as st
 from plotly.subplots import make_subplots
 
+
+def _bf_hot_reload():
+    """새 버전을 올렸을 때 서버가 옛 모듈을 계속 쓰는 문제 막기.
+    스트림릿 클라우드는 코드를 받아 와도 app.py 만 새로 읽고, 이미 불러온 bottomfinder 모듈(CSS · 차트 · 리포트 등)은
+    서버가 다시 켜질 때까지 옛것을 쓴다 → 휴대폰 메뉴 CSS 가 옛 버전으로 남아 메뉴가 세로로 쌓였다.
+    파일이 모듈을 불러온 뒤에 바뀌었으면 다시 읽는다. 로그인 · 저장소 · 백그라운드 작업처럼 상태를 가진 모듈은 건드리지 않는다."""
+    import importlib
+    import sys as _sys
+    keep = {"userstore", "watchlist", "swr", "realtime", "errlog", "health", "notify", "level_alerts", "config"}
+    try:
+        import os as _os
+        born = _os.stat(f"/proc/{_os.getpid()}").st_ctime   # 서버 프로세스가 켜진 시각 (리눅스 · 클라우드)
+    except Exception:  # noqa: BLE001
+        born = None                                           # 내 PC(윈도우)는 스트림릿이 알아서 다시 읽음
+    mods = [(n, m) for n, m in list(_sys.modules.items())
+            if n.startswith("bottomfinder.") and getattr(m, "__file__", None) and n.rsplit(".", 1)[-1] not in keep]
+    mods.sort(key=lambda x: (".views." in x[0], x[0]))   # 계산 모듈 먼저, 화면 모듈 나중
+    for n, m in mods:
+        try:
+            mt = _os.path.getmtime(m.__file__)
+        except Exception:  # noqa: BLE001
+            continue
+        loaded = getattr(m, "__bf_loaded__", born)
+        if loaded is None or mt <= loaded + 1:
+            continue
+        try:
+            importlib.reload(m)
+            print(f"[reload] {n}", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"[reload] {n} 실패: {e}", flush=True)
+        m.__bf_loaded__ = time.time()
+
+
+try:
+    _bf_hot_reload()
+except Exception:  # noqa: BLE001
+    pass
+
 from bottomfinder import ai as AI
 from bottomfinder import autoreport as AR
 from bottomfinder import config as C
