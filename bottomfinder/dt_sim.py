@@ -132,7 +132,45 @@ def live_rows(data: dict | None = None) -> list[dict]:
     return out
 
 
-def run(market: str, capital: float, d0: str | None = None, d1: str | None = None, ticker: str | None = None, slots: int = 1) -> dict:
+# 🤖 자동매매 방식 (2026-12-13 · data_raw/scripts/engine_wf.py 로 검증)
+#   실제 자동매매 회사들의 기본 구조: 매번 같은 돈이 아니라 '같은 위험'만 건다.
+#   ① 1번 손절 = 지금 계좌의 RISK_PCT% (손절폭이 넓은 종목은 적게, 좁은 종목은 많이) · 한 종목 최대 MAX_W
+#   ② 번 돈은 계좌에 다시 넣는다 (복리) · 동시에 최대 slots 종목 · 빚 없이 (현금 안에서만)
+#   ③ 하루 손실 한도: 그날 손실이 손절 DAY_STOP 번 금액을 넘으면 그날은 새로 사지 않음
+#   ④ 정지 스위치(선택): 그 시장의 직전 GUARD_N 번 ✅ 거래(실제로 샀든 안 샀든) 평균이 손해면 잠시 쉬고, 다시 + 가 되면 재개
+#   검증 결과 (1천만원 · 재현 전체): 수익 ÷ 최대 낙폭 — 같은 돈 1종목 6.5 · 복리 1종목 6.5 · 위험 기준 3종목 4.1 ·
+#   정지 스위치는 한국에서 오히려 4.9 → 2.4 로 낮아져 기본은 끔. 매달 규칙을 다시 고르는 방식은 처음 보는 달에서 손해(engine_wf.py)라 쓰지 않음.
+RISK_PCT = 0.5
+MAX_W = 0.25
+DAY_STOP = 3
+GUARD_N = 20
+
+
+def stop_pct(t: dict) -> float:
+    """그 거래의 손절폭(매수가 대비 비율). 기록의 R 배수(비용 차감)에서 거꾸로 계산 · 0 근처면 시장 대표값."""
+    mk = t["m"]
+    c0 = DT.COST_PCT.get(mk, 0.25) / 100
+    r = t.get("r")
+    if r is not None and abs(r) >= 0.1 and t["buy"]:
+        R = ((t["sell"] - t["buy"]) - c0 * t["buy"]) / r
+        if R > 0:
+            return min(max(R / t["buy"], 0.003), 0.15)
+    return DT.SURE_RISK_PCT.get(mk, 3.0) / 100
+
+
+def guard_state(market: str, rows: list[dict] | None = None, at: str | None = None) -> dict:
+    """정지 스위치 상태 — at(한국 시각) 전에 '정리된' 그 시장 ✅ 거래 중 마지막 GUARD_N 개의 평균 R.
+    {on: 매매 중?, n, avg_r}. rows 를 안 주면 재현 + 실시간 기록 전체."""
+    if rows is None:
+        rows = [dict(t, ks=to_kst(t["sell_ts"], t["m"])) for t in load().get("trades", []) + live_rows() if t["m"] == market]
+    done = sorted((t for t in rows if t["m"] == market and (at is None or t["ks"] <= at) and t.get("r") is not None),
+                  key=lambda t: t["ks"])[-GUARD_N:]
+    avg = sum(t["r"] for t in done) / len(done) if done else None
+    return {"on": len(done) < GUARD_N or avg >= 0, "n": len(done), "avg_r": avg}
+
+
+def run(market: str, capital: float, d0: str | None = None, d1: str | None = None, ticker: str | None = None, slots: int = 1,
+        mode: str = "equal", risk_pct: float = RISK_PCT, guard: bool = False, max_w: float = MAX_W) -> dict:
     """모의 투자 실행. 반환:
     {trades: [체결된 거래], excluded: [너무 비싸 못 산 거래], skipped: [보유 중이라 건너뜀], summary: {...},
      daily: [{date, n, pnl, cum}], by_ticker: [{ticker, name, n, win, pnl, excluded}]}"""
@@ -153,6 +191,11 @@ def run(market: str, capital: float, d0: str | None = None, d1: str | None = Non
     slots = max(1, int(slots or 1))
     per = capital / slots                                # 한 번에 slots 종목까지 · 돈은 똑같이 나눔
     active: list[str] = []
+    auto = mode in ("risk", "compound")             # compound = 번 돈까지 다시 넣어 같은 비율로 · risk = 🤖 위험 기준
+    eq = float(capital)                                  # 🤖 계좌 (정리된 손익만 반영)
+    hold: list[tuple[str, float, float]] = []            # (정리 시각, 손익, 투자금)
+    day_key, day_pnl, day_eq = None, 0.0, eq
+    allrows = sorted(rows, key=lambda t: t["ks"])
     for t in rows:
         mk = t["m"]
         cost = CS.pct(mk, cs) / 100                      # 내 실제 비용 (⚙️ 설정 · 미국은 수수료+SEC+미끄러짐+환전)
@@ -160,9 +203,31 @@ def run(market: str, capital: float, d0: str | None = None, d1: str | None = Non
         px_krw = t["buy"] * rate
         base = {**t, "name": names.get(t["t"], t["t"]), "rate": rate, "px_krw": px_krw}
         active = [e for e in active if e > t["kb"]]
+        if auto:
+            for e, pl, _ in [h for h in hold if h[0] <= t["kb"]]:
+                eq += pl
+                if e[:10] == day_key:
+                    day_pnl += pl
+            hold = [h for h in hold if h[0] > t["kb"]]
+            if t["kb"][:10] != day_key:
+                day_key, day_pnl, day_eq = t["kb"][:10], 0.0, eq
         if len(active) >= slots:
-            skipped.append(base)
+            skipped.append({**base, "why": "보유 중"})
             continue
+        if mode == "compound":
+            per = max(min(eq / slots, eq - sum(h[2] for h in hold)), 0.0)
+        elif auto:
+            sp = stop_pct(t)
+            if day_pnl <= -0.95 * DAY_STOP * risk_pct / 100 * day_eq:      # 0.95: 손절마다 계좌가 줄어 3번째 손절도 딱 3% 가 안 됨
+                skipped.append({**base, "why": "하루 손실 한도"})
+                continue
+            g = guard_state(mk, allrows, t["kb"]) if guard else {"on": True}
+            if not g["on"]:
+                skipped.append({**base, "why": f"정지 스위치 (최근 {g['n']}회 평균 {g['avg_r']:+.2f}R)"})
+                continue
+            free = eq - sum(h[2] for h in hold)
+            want = min(eq * risk_pct / 100 / (sp + cost), eq * max_w, free)
+            per = max(want, 0.0)
         if mk == "crypto":
             spend = per / (1 + cost)
             if spend < MIN_COIN_ORDER:
@@ -178,8 +243,10 @@ def run(market: str, capital: float, d0: str | None = None, d1: str | None = Non
         fee = invested * cost
         pnl = qty * (t["sell"] - t["buy"]) * rate - fee
         done.append({**base, "qty": qty, "invested": invested, "fee": fee, "pnl": pnl,
-                     "pct": pnl / capital * 100, "pct_trade": pnl / invested * 100 if invested else 0.0})
+                     "pct": pnl / (eq if auto else capital) * 100, "pct_trade": pnl / invested * 100 if invested else 0.0})
         active.append(t["ks"])
+        if auto:
+            hold.append((t["ks"], pnl, invested))
     # 날짜별
     by_day: dict[str, dict] = {}
     for x in done:
@@ -187,12 +254,13 @@ def run(market: str, capital: float, d0: str | None = None, d1: str | None = Non
         d["n"] += 1
         d["pnl"] += x["pnl"]
         d["win"] += x["pnl"] > 0
-    daily, cum, peak, mdd = [], 0.0, 0.0, 0.0
+    daily, cum, peak, mdd, mdd_pct = [], 0.0, 0.0, 0.0, 0.0
     for k in sorted(by_day):
         d = by_day[k]
         cum += d["pnl"]
         peak = max(peak, cum)
         mdd = min(mdd, cum - peak)
+        mdd_pct = min(mdd_pct, (cum - peak) / (capital + peak) * 100 if capital + peak > 0 else 0.0)
         daily.append({**d, "cum": cum, "pct": d["pnl"] / capital * 100})
     # 종목별
     tick: dict[str, dict] = {}
@@ -216,8 +284,19 @@ def run(market: str, capital: float, d0: str | None = None, d1: str | None = Non
                "live_n": sum(1 for x in done if x.get("live")), "slots": slots, "from": d0 or (rows[0]["day"] if rows else None),
                "to": d1 or (rows[-1]["day"] if rows else None),
                "avg_win": (sum(x["pnl"] for x in done if x["pnl"] > 0) / wins) if wins else None,
-               "avg_loss": (sum(x["pnl"] for x in done if x["pnl"] <= 0) / (n - wins)) if n - wins else None}
+               "avg_loss": (sum(x["pnl"] for x in done if x["pnl"] <= 0) / (n - wins)) if n - wins else None,
+               "mdd_pct": mdd_pct, "mode": mode, "risk_pct": risk_pct,
+               "calmar": (total / capital * 100) / max(-mdd_pct, 0.1) if capital else None,
+               "skip_why": _count([x.get("why", "보유 중") for x in skipped])}
     return {"trades": done, "excluded": excluded, "skipped": skipped, "summary": summary, "daily": daily, "by_ticker": by_ticker}
+
+
+def _count(xs: list[str]) -> dict:
+    out: dict = {}
+    for x in xs:
+        k = x.split(" (")[0]
+        out[k] = out.get(k, 0) + 1
+    return out
 
 
 # ---------------------------------------------------------------------------

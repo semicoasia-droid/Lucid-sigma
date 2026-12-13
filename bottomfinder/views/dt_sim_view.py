@@ -11,6 +11,11 @@ from .. import dt_sim as S
 
 MK = {"all": "🌐 전체", "kr": "🇰🇷 한국", "us": "🇺🇸 미국", "crypto": "₿ 코인"}
 FLAG = {"kr": "🇰🇷", "us": "🇺🇸", "crypto": "₿"}
+MODES = {"equal": "매번 같은 돈", "compound": "번 돈까지 다시 투자 (복리)", "risk": "🤖 위험 기준 (자동매매식)"}
+MODE_HELP = {"equal": "매 거래를 정한 돈으로 시작해요. 번 돈은 따로 빼 두고, 잃어도 다음엔 다시 정한 돈.",
+             "compound": "번 돈까지 계좌에 다시 넣어 다음 거래에 같이 써요 (잃으면 다음 거래 금액도 줄어요).",
+             "risk": "자동매매 프로그램의 기본 방식: 손절 한 번에 잃는 돈이 계좌의 정한 % 가 되도록 살 금액을 정해요. "
+                     "손절폭이 넓은 종목은 적게, 좁은 종목은 많이 사요 (한 종목 최대 25%). 하루 손실이 손절 3번 금액을 넘으면 그날은 쉬어요."}
 OUT_KO = {"T1": "목표가 매도", "SIG": "매도 신호", "STOP": "손절가 매도", "TIME": "마감 정리"}
 from .. import theme as TH
 UP, DN, MUTED = TH.UP, TH.DOWN, TH.MUTED      # 빨강 = 벌었음 · 파랑 = 잃었음 (앱 전체 같은 규칙)
@@ -90,7 +95,8 @@ def render():
         st.info("모의 투자 데이터가 아직 없습니다.")
         return
     st.markdown("<div class='sm-note'>💰 <b>모의 투자</b> — 과거 재현 기간(한국 1년 · 미국 2년 · 코인 2017년~) 동안 나온 <b>✅ 확실 추천</b>을 정한 돈으로 그대로 따라 했다면 얼마를 벌었을지 계산해요.<br>"
-                "· 매번 <b>같은 돈</b>으로 삽니다. 번 돈은 따로 빼 두고, 잃어도 다음 거래는 다시 정한 돈으로 시작해요.<br>"
+                "· <b>운용 방식</b>: 기본은 매번 <b>같은 돈</b>으로 사요. '번 돈까지 다시 투자(복리)'나 자동매매 프로그램처럼 '🤖 위험 기준'으로 바꿔 볼 수 있고, "
+                "아래 <b>⚖️ 운용 방식 비교</b>에서 어느 방식이 덜 흔들리고 많이 벌었는지 한눈에 비교돼요.<br>"
                 "· 주식은 <b>1주 단위</b>로만 사요 (예: 1,000만원으로 400만원짜리는 2주). 1주도 못 사는 비싼 종목은 제외돼요.<br>"
                 "· 코인은 소수점으로 살 수 있어서 정한 돈을 전부 써요.<br>"
                 "· <b>동시에 들고 있을 종목 수</b>를 고를 수 있어요 (투자금을 똑같이 나눠 삼). 자리가 다 차 있으면 그 신호는 건너뛰어요.<br>"
@@ -107,9 +113,23 @@ def render():
         st.caption(f"= {man(cap)}")
     with c3:
         slots = st.selectbox("동시에 들고 있을 종목 수", [1, 2, 3, 5], index=0, key="sim_slots",
-                             format_func=lambda k: f"{k}종목 (한 종목에 {man(cap / k)})" if k > 1 else f"1종목 (한 종목에 {man(cap)})",
+                             format_func=lambda k: f"{k}종목 (같은 돈이면 한 종목에 {man(cap / k)})",
                              help="여러 신호가 동시에 나오면 투자금을 나눠 같이 삽니다. 1이면 한 번에 한 종목만.")
-    _overview(cap, slots)
+    m1, m2, m3 = st.columns([1.3, 1, 1])
+    with m1:
+        mode = st.selectbox("운용 방식", list(MODES), key="sim_mode", format_func=lambda k: MODES[k],
+                            help="\n\n".join(f"**{MODES[k]}** — {v}" for k, v in MODE_HELP.items()))
+    kw = {"mode": mode}
+    if mode == "risk":
+        with m2:
+            kw["risk_pct"] = st.selectbox("손절 한 번에 잃을 돈", [0.5, 1.0, 2.0, 3.0], index=1, key="sim_risk",
+                                          format_func=lambda v: f"계좌의 {v:g}% ({man(cap * v / 100)})")
+        with m3:
+            kw["guard"] = st.toggle("정지 스위치", key="sim_guard",
+                                    help="그 시장의 최근 20번 ✅ 거래 평균이 손해면 잠시 쉬고, 다시 + 가 되면 재개해요. "
+                                         "과거 재현에선 오히려 성적이 낮아져서(쉬는 동안 놓친 수익이 더 큼) 기본은 꺼 둬요.")
+    st.caption(f"ℹ️ {MODE_HELP[mode]}")
+    _overview(cap, slots, kw)
     mk = st.segmented_control("시장", list(MK), default="all", format_func=lambda k: MK[k], key="sim_mk",
                               label_visibility="collapsed") or "kr"
     c2 = st.container()
@@ -131,7 +151,7 @@ def render():
     elif isinstance(dsel, dt.date):
         d0 = dsel.isoformat()
 
-    res = S.run(mk, float(cap), d0, d1, None if tk == "__all__" else tk, slots=slots)
+    res = S.run(mk, float(cap), d0, d1, None if tk == "__all__" else tk, slots=slots, **kw)
     s = res["summary"]
     if not s["n"]:
         msg = "이 조건에서는 체결된 거래가 없어요."
@@ -149,10 +169,13 @@ def render():
         ("수익 난 날", f"{(s.get('day_win') or 0) * 100:.0f}%", f"{s['days']}일 중 {round((s.get('day_win') or 0) * s['days'])}일 수익"),
         ("이긴 거래 평균", f"<span style='color:{UP}'>{won(s['avg_win'])}</span>", "목표가·마감 정리 수익"),
         ("진 거래 평균", f"<span style='color:{DN}'>{won(s['avg_loss'])}</span>", "손절가·마감 정리 손실"),
-        ("가장 많이 빠졌을 때", f"<span style='color:{DN}'>{won(s['mdd'])}</span>", "누적 손익 고점에서"),
-        ("못 산 · 건너뛴 거래", f"{s['excluded']} · {s['skipped']}건", "비싸서 제외 · 보유 중이라 건너뜀"),
+        ("가장 많이 빠졌을 때", f"<span style='color:{DN}'>{won(s['mdd'])}</span>", f"고점 대비 {s['mdd_pct']:.1f}% (최대 낙폭)"),
+        ("수익 ÷ 최대 낙폭", f"{s['calmar']:.1f}" if s.get("calmar") is not None else "-",
+         "클수록 덜 흔들리고 많이 범 · 1 넘으면 양호 · 3 넘으면 좋음"),
+        ("못 산 · 건너뛴 거래", f"{s['excluded']} · {s['skipped']}건",
+         "비싸서 제외 · " + (" · ".join(f"{k} {v}" for k, v in (s.get("skip_why") or {}).items()) or "건너뜀 없음")),
     ]
-    st.markdown(f"<div style='color:{MUTED};font-size:12px'>{period} · 매번 {man(cap)}씩 · 수수료 {won(s['fees'], False)} 포함</div>"
+    st.markdown(f"<div style='color:{MUTED};font-size:12px'>{period} · {MODES[mode]} · 처음 {man(cap)} · 수수료 {won(s['fees'], False)} 포함</div>"
                 "<div class='sm-grid'>" + "".join(f"<div class='sm-c'><div class='k'>{k}</div><div class='v'>{v}</div><div class='s'>{x}</div></div>"
                                                   for k, v, x in cards) + "</div>", unsafe_allow_html=True)
 
@@ -165,6 +188,7 @@ def render():
                       yaxis=dict(tickformat=",.0f", gridcolor="#1E2433"), xaxis=dict(gridcolor="#1E2433"))
     st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
+    _compare(mk, cap, slots, d0, d1, None if tk == "__all__" else tk, mode)
     t1, t2, t3, t4 = st.tabs([":material/calendar_month: 날짜별", ":material/sell: 종목별", ":material/receipt_long: 거래 내역", ":material/block: 제외 · 건너뜀"])
     with t1:
         _daily(days)
@@ -176,17 +200,17 @@ def render():
         _excluded(res, mk == "all")
 
 
-def _overview(cap: float, slots: int):
+def _overview(cap: float, slots: int, kw: dict | None = None):
     """전체 성적표 — 시장별 · 전체를 같은 설정으로 한눈에."""
     rows = []
     for k in ("kr", "us", "crypto", "all"):
-        s = S.run(k, float(cap), slots=slots)["summary"]
+        s = S.run(k, float(cap), slots=slots, **(kw or {}))["summary"]
         if not s["n"]:
             continue
         rows.append((k, s))
     if not rows:
         return
-    head = "".join(f"<th>{h}</th>" for h in ("", "총 손익", "수익률", "승률", "수익 난 날", "거래", "가장 많이 빠졌을 때"))
+    head = "".join(f"<th>{h}</th>" for h in ("", "총 손익", "수익률", "승률", "수익 난 날", "거래", "가장 많이 빠졌을 때", "수익÷낙폭"))
     body = ""
     for k, s in rows:
         c = _col(s["total"])
@@ -194,7 +218,8 @@ def _overview(cap: float, slots: int):
         body += (f"<tr{' class=tot' if k == 'all' else ''}><td>{MK[k]}</td><td style='color:{c}'><b>{won(s['total'])}</b></td>"
                  f"<td style='color:{c}'>{s['ret_pct']:+.1f}%</td><td>{s['win'] * 100:.0f}%</td><td>{(s.get('day_win') or 0) * 100:.0f}%"
                  f" <span class=m>({s['days']}일)</span></td><td>{s['n']}회{live}</td>"
-                 f"<td style='color:{DN}'>{won(s['mdd'])}</td></tr>")
+                 f"<td style='color:{DN}'>{won(s['mdd'])} <span class=m>({s['mdd_pct']:.1f}%)</span></td>"
+                 f"<td>{s['calmar']:.1f}</td></tr>")
     st.markdown("<div style='font-weight:800;font-size:15px;margin:10px 0 4px'>전체 성적표 <span style='color:#8B90A0;font-size:12px;font-weight:500'>"
                 f"· 위 설정 그대로 · {rows[0][1]['from']} ~ 오늘 · 매일 자동으로 이어 붙음</span></div>"
                 "<div style='overflow-x:auto'><table class='sm-ov'><thead><tr>" + head + "</tr></thead><tbody>" + body + "</tbody></table></div>"
@@ -261,8 +286,66 @@ def _excluded(res: dict, allm: bool):
     exid = {id(x) for x in ex}
     body = ""
     for x in sorted(ex + sk, key=lambda x: x["kb"], reverse=True):
-        why = "1주 가격이 투자금보다 비싸서 못 삼" if id(x) in exid else "다른 종목을 들고 있어서 건너뜀"
+        why = "1주 가격이 투자금보다 비싸서 못 삼" if id(x) in exid else {
+            "보유 중": "다른 종목을 들고 있어서 건너뜀", "하루 손실 한도": "오늘 손실 한도에 닿아 쉼"}.get(x.get("why", "보유 중"), x.get("why", ""))
         flag = f"{FLAG.get(x['m'], '')} " if allm else ""
         body += (f"<div class='sr'><div class='l'><b>{flag}{html.escape(x['name'])}</b><span>{x['kb'] if allm else x['buy_ts']} · {why}</span></div>"
                  f"<div class='r'><b style='color:{MUTED}'>{man(x['px_krw'])}</b><span>1주(1개) 가격</span></div></div>")
     st.markdown(f"<div class='sl'>{body}</div>", unsafe_allow_html=True)
+
+
+def _compare(mk: str, cap: float, slots: int, d0, d1, tk, cur: str):
+    """같은 신호 · 같은 기간에 운용 방식만 바꿨다면? — 처음 보는 사람도 어느 방식이 나은지 바로 알 수 있게."""
+    cases = [("매번 같은 돈", {"mode": "equal"}), ("번 돈까지 다시 투자", {"mode": "compound"}),
+             ("🤖 위험 기준 1%", {"mode": "risk", "risk_pct": 1.0}), ("🤖 위험 기준 1% + 정지 스위치", {"mode": "risk", "risk_pct": 1.0, "guard": True})]
+    res = [(n, S.run(mk, float(cap), d0, d1, tk, slots=slots, **k)["summary"]) for n, k in cases]
+    res = [(n, s) for n, s in res if s["n"]]
+    if len(res) < 2:
+        return
+    best = max(res, key=lambda r: r[1]["calmar"] or -9)[0]
+    body = ""
+    for n, s in res:
+        c = _col(s["total"])
+        star = " ⭐" if n == best else ""
+        body += (f"<tr{' class=tot' if n == best else ''}><td>{n}{star}</td><td style='color:{c}'>{s['ret_pct']:+.1f}%</td>"
+                 f"<td style='color:{DN}'>{s['mdd_pct']:.1f}%</td><td><b>{s['calmar']:.1f}</b></td><td>{s['n']}회</td></tr>")
+    head = "".join(f"<th>{h}</th>" for h in ("운용 방식", "수익률", "최대 낙폭", "수익÷낙폭", "거래"))
+    st.markdown("<div style='font-weight:800;font-size:15px;margin:12px 0 4px'>⚖️ 운용 방식 비교 <span style='color:#8B90A0;font-size:12px;font-weight:500'>"
+                f"· 같은 ✅ 신호 · 같은 기간 · {slots}종목까지 · 돈 쓰는 방법만 다르게</span></div>"
+                "<div style='overflow-x:auto'><table class='sm-ov'><thead><tr>" + head + "</tr></thead><tbody>" + body + "</tbody></table></div>"
+                f"<div class='sm-note' style='margin-top:6px'>⭐ <b>{best}</b> 이(가) 이 조건에서 "
+                "<b>수익 ÷ 최대 낙폭</b>이 가장 좋아요 (적게 흔들리면서 많이 범). "
+                "수익률만 보면 '번 돈까지 다시 투자'가 커 보일 수 있지만, 중간에 빠지는 폭도 같이 커져요.</div>", unsafe_allow_html=True)
+    _verify_note()
+
+
+def _verify_note():
+    """🔬 자동매매 검증 결과 (data/dt_engine.json · data_raw/scripts/engine_wf.py) — 왜 규칙을 매달 바꾸지 않는지."""
+    import json
+    from pathlib import Path
+    p = Path(S.PATH).parent / "dt_engine.json"
+    try:
+        js = json.loads(p.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return
+    ko = {"kr": "🇰🇷 한국", "us": "🇺🇸 미국", "crypto": "₿ 코인"}
+    rows = ""
+    for k in ("kr", "us", "crypto"):
+        m = (js.get("markets") or {}).get(k)
+        if not m:
+            continue
+        o = m["oos"]
+        c = _col(o["ret"])
+        rows += (f"<tr><td>{ko[k]}</td><td>{m['oos_from']} ~ {m['period'][1]}</td><td>{o['n']}회</td>"
+                 f"<td style='color:{c}'>{o['ret'] * 100:+.1f}%</td><td style='color:{DN}'>{o['maxdd'] * 100:.1f}%</td></tr>")
+    if not rows:
+        return
+    with st.expander("🔬 '매달 가장 좋았던 규칙으로 바꾸면 더 벌까?' — 검증 결과", expanded=False):
+        st.markdown("많은 자동매매 프로그램이 <b>지난 기록에서 가장 잘 벌던 규칙</b>을 골라 다음 달에 쓰는 방식을 써요. 그대로 해 봤어요: "
+                    "매달 초, <b>그 달 이전 기록만</b> 보고 600여 가지 조건 × 270가지 청산법 중 <b>수익 ÷ 최대 낙폭</b>이 가장 좋은 것을 골라 "
+                    "그 달에 매매 → 이렇게 <b>처음 보는 달</b>의 성적만 이어 붙였어요 (미래 정보 없음).", unsafe_allow_html=True)
+        st.markdown("<div style='overflow-x:auto'><table class='sm-ov'><thead><tr><th>시장</th><th>검증 기간</th><th>거래</th><th>수익률</th><th>최대 낙폭</th></tr></thead>"
+                    f"<tbody>{rows}</tbody></table></div>", unsafe_allow_html=True)
+        st.markdown("<div class='sm-note' style='margin-top:6px'>📌 결론: 지난 기록에 딱 맞춘 규칙은 <b>처음 보는 달에서 대부분 손해</b>였어요 "
+                    "(과거에만 잘 맞는 '끼워 맞추기'). 그래서 앱은 규칙을 매달 바꾸지 않고, 여러 기간·이웃 설정에서 꾸준했던 <b>✅ 확실 추천 규칙을 고정</b>해서 써요. "
+                    f"<span style='color:#8B90A0'>· 계산 {js.get('asof', '')}</span></div>", unsafe_allow_html=True)

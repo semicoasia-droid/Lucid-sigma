@@ -107,6 +107,51 @@ for t, want in cases:
     got = NF.tag(t)
     check(f"{want or '중립'} · {t[:30]}", got == want, f"결과 {got or '중립'}")
 
+# ── 💰 모의 투자 운용 방식 (같은 돈 · 복리 · 🤖 위험 기준 · 하루 손실 한도 · 정지 스위치) ──
+print("모의 투자 운용 방식")
+from bottomfinder import dt_sim as SIM  # noqa: E402
+from bottomfinder import costs as CSX  # noqa: E402
+ckr = CSX.pct("kr") / 100
+
+
+def _row(i, buy, sell, r, day="2026-01-05"):
+    h = 9 + i // 6
+    m = (i % 6) * 10
+    return {"m": "kr", "t": f"00{i:04d}.KS", "buy_ts": f"{day} {h:02d}:{m:02d}", "sell_ts": f"{day} {h:02d}:{m + 5:02d}",
+            "buy": buy, "sell": sell, "out": "T1" if sell > buy else "STOP", "r": r}
+
+
+def _sim(rows, **kw):
+    SIM.load, SIM.live_rows = (lambda: {"trades": rows, "fx": {}, "names": {}}), (lambda data=None: [])
+    return SIM.run("kr", 1_000_000, **kw)
+
+
+c0 = SIM.DT.COST_PCT["kr"] / 100
+check("손절폭 거꾸로 계산 (R 2원 · 100원 → 2%)", abs(SIM.stop_pct(_row(0, 100, 98, (-2 - c0 * 100) / 2)) - 0.02) < 1e-6)
+check("R 이 0 근처면 시장 대표값", SIM.stop_pct(_row(0, 100, 100, 0.0)) == SIM.DT.SURE_RISK_PCT["kr"] / 100)
+win = _row(0, 10_000, 11_000, 1.0)
+r = _sim([win])
+check("같은 돈: 1주 단위로 최대한", r["trades"][0]["qty"] == int(1_000_000 // (10_000 * (1 + ckr))), str(r["trades"][0]["qty"]))
+two = [_row(0, 10_000, 11_000, 1.0), _row(1, 10_000, 11_000, 1.0)]
+e, c = _sim(two)["trades"], _sim(two, mode="compound")["trades"]
+check("복리: 두 번째 거래는 번 돈까지 더 삼", c[1]["qty"] > c[0]["qty"] and e[1]["qty"] == e[0]["qty"], f"{c[0]['qty']}→{c[1]['qty']}")
+rk = _sim([_row(0, 100, 98, (-2 - c0 * 100) / 2)], mode="risk", risk_pct=1.0)["trades"][0]
+check("위험 기준: 손절폭 2% · 위험 1% → 한 종목 최대 25% 로 제한", rk["invested"] <= 250_000 + 1 and rk["invested"] > 240_000, f"{rk['invested']:,.0f}")
+rk2 = _sim([_row(0, 100, 90, (-10 - c0 * 100) / 10)], mode="risk", risk_pct=1.0)["trades"][0]
+check("위험 기준: 손절폭 10% → 약 1/10 만 삼 (손절 = 계좌 1%)", 80_000 < rk2["invested"] < 100_000, f"{rk2['invested']:,.0f}")
+loss = [_row(i, 100, 90, (-10 - c0 * 100) / 10) for i in range(5)]
+rl = _sim(loss, mode="risk", risk_pct=1.0)
+check("하루 손실 한도: 손절 3번 뒤 그날은 쉼", len(rl["trades"]) == 3 and rl["summary"]["skip_why"].get("하루 손실 한도") == 2,
+      f"{len(rl['trades'])}회 · {rl['summary']['skip_why']}")
+days = [f"2026-01-{d:02d}" for d in range(5, 31)]
+lose20 = [_row(0, 100, 99, -0.6, d) for d in days[:21]] + [_row(0, 100, 101, 0.6, days[21])]
+g1, g0 = _sim(lose20, mode="risk", guard=True), _sim(lose20, mode="risk")
+check("정지 스위치: 20번 평균 손해면 쉼 · 끄면 그대로", g1["summary"]["skip_why"].get("정지 스위치", 0) >= 1 and g0["summary"]["n"] == 22,
+      f"{g1['summary']['skip_why']} / {g0['summary']['n']}")
+s_ = _sim(loss[:1] + [_row(9, 100, 110, 1.0)])["summary"]
+check("수익÷낙폭 = 수익률 ÷ 최대 낙폭%", abs(s_["calmar"] - s_["ret_pct"] / max(-s_["mdd_pct"], 0.1)) < 1e-9 and s_["mdd_pct"] < 0,
+      f"{s_['calmar']:.2f}")
+
 print()
 if FAILS:
     print(f"❌ {len(FAILS)}개 실패: " + ", ".join(FAILS))
