@@ -435,7 +435,7 @@ def live_health(items: list[dict] | None = None) -> list[dict]:
             continue
         why = []
         if w < rule["win"] - HEALTH_DROP:
-            why.append(f"승률 {w * 100:.0f}% (과거 1년 {rule['win'] * 100:.0f}%)")
+            why.append(f"승률 {w * 100:.0f}% ({DT.long_period(mk)} {rule['win'] * 100:.0f}%)")
         if n >= 15 and ar is not None and ar < 0:
             why.append(f"평균 손익이 손해 ({ar:+.2f}R)")
         if why:
@@ -457,7 +457,7 @@ def _health_notify():
             if now - float(sent.get(b["market"]) or 0) < HEALTH_GAP_DAYS * 86400:
                 continue
             msg = (f"⚠️ <b>단타 ✅ {MK_NAME.get(b['market'], b['market'])} 성적 경고</b>\n실제 {b['n']}번 거래 · {b['why']}\n"
-                   "과거 1년 성적보다 크게 나빠요. 조건을 다시 점검하기 전까지는 투자금을 줄이세요.")
+                   "과거 재현 성적보다 크게 나빠요. 조건을 다시 점검하기 전까지는 투자금을 줄이세요.")
             if NT.phone(msg):
                 sent[b["market"]] = now
                 changed = True

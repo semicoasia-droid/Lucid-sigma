@@ -2592,6 +2592,11 @@ def backtest_stats() -> dict:
         return {}
 
 
+def long_period(market: str) -> str:
+    """성적표 재현 기간 글자 ('과거 2년' 등) — dt_backtest_long.json 의 그 시장 period."""
+    return ((backtest_long().get("markets") or {}).get(market) or {}).get("period") or "과거 1년"
+
+
 def backtest_long() -> dict:
     """긴 기간 재현 결과 (코인 1년 실제 1분봉 · 한국/미국 60일 5분봉 근사) — data/dt_backtest_long.json."""
     try:

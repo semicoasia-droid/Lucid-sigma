@@ -1,6 +1,6 @@
 """단타 긴 기간 성적 — 최근 1년 재현 기록을 매일 이어 붙여 승률을 매일 갱신한다.
 
-data/dt_trades_long.json.gz : 재현 거래 기록 (시장별, 최근 365일만 유지)
+data/dt_trades_long.json.gz : 재현 거래 기록 (시장별 · 한국 1년 · 미국 2년 · 코인 2017~ — KEEP_DAYS)
 data/dt_backtest_long.json  : 성적표가 읽는 요약 (롱만 · 현재 ✅ 확실 조건을 기록된 RVOL·시장 방향·VWAP 기울기로 다시 판정)
 
 매일(GitHub Actions dt-daily): 최근 3일을 실제 1분봉으로 다시 재현해 그 날짜들을 교체 → 365일 넘는 기록은 버림 → 요약 갱신.
@@ -26,7 +26,7 @@ from . import daytrade_track as TR
 ROOT = Path(__file__).resolve().parent.parent / "data"
 TRADES = ROOT / "dt_trades_long.json.gz"
 SUMMARY = ROOT / "dt_backtest_long.json"
-KEEP_DAYS = 365
+KEEP_DAYS = {"kr": 365, "us": 740, "crypto": 3500}   # 1분봉을 구할 수 있는 만큼 — 한국 1년(한투) · 미국 2년(Polygon 무료) · 코인 2017~(바이낸스)
 KEEP_FIELDS = ("date", "ts", "ticker", "market", "setup_key", "side", "grade", "score", "status_at_log", "rr", "risk_pct", "rvol",
                "bias", "vw_slope", "ext", "trend", "chg", "net_rr", "hm", "outcome", "triggered", "r_multiple", "src")
 
@@ -59,7 +59,7 @@ def merge(data: dict, market: str, new: list[dict], src: str) -> dict:
     days = {t["date"] for t in new}
     old = [t for t in data.get(market, []) if t["date"] not in days]
     allt = sorted(old + [_clean(t, src) for t in new], key=lambda t: (t["date"], str(t.get("ts"))))
-    cut = str((datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)).date())
+    cut = str((datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS.get(market, 365))).date())
     data[market] = [t for t in allt if t["date"] >= cut]
     return data
 
@@ -136,6 +136,12 @@ def _periods(trades: list[dict], n: int = 4) -> list[dict]:
     return out
 
 
+def period_text(span_days: int) -> str:
+    if span_days >= 330:
+        return f"과거 {max(1, round(span_days / 365))}년"
+    return f"과거 {round(span_days / 30)}개월" if span_days >= 60 else f"과거 {span_days}일"
+
+
 def summarize(data: dict | None = None) -> dict:
     data = load() if data is None else data
     res = {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "markets": {}}
@@ -151,7 +157,7 @@ def summarize(data: dict | None = None) -> dict:
         n_days = len(dates)
         span = (datetime.fromisoformat(dates[-1]) - datetime.fromisoformat(dates[0])).days + 1
         src5 = sum(t.get("src") == "5m" for t in lt)
-        period = "과거 1년" if span >= 330 else f"과거 {round(span / 30)}개월" if span >= 60 else f"과거 {span}일"
+        period = period_text(span)
         per = _periods(sure)
         ok = sum((p.get("avg_r") or 0) > 0 for p in per if p.get("n"))
         note = (f"{dates[0]} ~ {dates[-1]} · {n_days}거래일" + (f" · 기간을 4등분하면 {ok}/{len(per)}구간 수익" if per else "")

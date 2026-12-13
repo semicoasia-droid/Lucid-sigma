@@ -224,7 +224,7 @@ def run(market: str, capital: float, d0: str | None = None, d1: str | None = Non
 # 매일 자동 갱신 (GitHub Actions dt-daily → dt_long.update 가 호출)
 # ---------------------------------------------------------------------------
 
-KEEP_DAYS = 365
+KEEP_DAYS = {"kr": 365, "us": 740, "crypto": 3500}   # dt_long.KEEP_DAYS 와 같게
 KR_NAMES_FALLBACK: dict = {}
 
 
@@ -253,15 +253,15 @@ def _fx_recent(days: int = 10) -> dict:
 
 
 def update_from(market: str, trades: list[dict], cut: str, names: dict | None = None, log=print) -> int:
-    """cut(YYYY-MM-DD) 이후 그 시장의 모의 투자 행을 새 재현 결과로 교체 · 1년 넘은 행 삭제 · 환율·이름 보충. 추가된 행 수."""
+    """cut(YYYY-MM-DD) 이후 그 시장의 모의 투자 행을 새 재현 결과로 교체 · 보관 기간(KEEP_DAYS) 넘은 행 삭제 · 환율·이름 보충. 추가된 행 수."""
     data = json.loads(PATH.read_text(encoding="utf-8")) if PATH.exists() else {"fx": {}, "trades": [], "names": {}}
     new = rows_from_replay(market, trades)
     keep = [x for x in data.get("trades", []) if not (x["m"] == market and x["buy_ts"][:10] >= cut)]
     rows = sorted(keep + new, key=lambda x: x["buy_ts"])
     if rows:
         import datetime as _dt
-        oldest = (_dt.date.fromisoformat(rows[-1]["buy_ts"][:10]) - _dt.timedelta(days=KEEP_DAYS)).isoformat()
-        rows = [x for x in rows if x["buy_ts"][:10] >= oldest]
+        oldest = (_dt.date.fromisoformat(rows[-1]["buy_ts"][:10]) - _dt.timedelta(days=KEEP_DAYS.get(market, 365))).isoformat()
+        rows = [x for x in rows if x["m"] != market or x["buy_ts"][:10] >= oldest]
     fx = {**(data.get("fx") or {}), **_fx_recent()}
     nm = data.get("names") or {}
     for x in new:

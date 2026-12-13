@@ -1344,6 +1344,108 @@ def _pick_chart(p: dict | None, ticker: str, mk: str):
         st.markdown("<div class='dt-note'>차트 데이터가 없습니다.</div>", unsafe_allow_html=True)
 
 
+def _hm_txt(m: int | None) -> str:
+    return "" if m is None else f"{m // 60}:{m % 60:02d}"
+
+
+def _time_machine(p: dict):
+    """⏳ 타임머신 — 이 계획으로 지금 들어가면, 최근 60일 같은 시각의 흐름으로 남은 시간을 1만 번 재현."""
+    from .. import timemachine as TM
+    st.markdown("<div class='dt-sec'>⏳ 타임머신 <span class='src'>들어가기 전에 오늘 남은 시간을 1만 번 미리 돌려 보기</span></div>",
+                unsafe_allow_html=True)
+    if p.get("side") != "long":
+        st.caption("매수(롱) 계획만 재현할 수 있어요.")
+        return
+    key = f"tm|{p['ticker']}|{p['entry']}|{p['stop']}|{p.get('t1')}|{p.get('hold')}"
+    res = st.session_state.get(key)
+    if res is None:
+        if not st.button(":material/history: 1만 번 재현해 보기", key=f"tm_go_{p['market']}", width="stretch",
+                         help="최근 60거래일의 같은 시각 5분봉을 무작위로 이어 붙여 목표·손절에 먼저 닿는 확률을 셉니다 (몇 초 걸려요)"):
+            st.caption("이 종목의 최근 60일 5분봉으로 '오늘 남은 시간'을 1만 번 다시 돌려, 목표가와 손절가 중 어디에 먼저 닿는지 셉니다.")
+            return
+        with st.spinner("1만 번 재현하는 중…"):
+            try:
+                res = TM.run(p)
+            except Exception as e:  # noqa: BLE001
+                res = {"err": f"재현하지 못했어요 ({type(e).__name__})."}
+        if not res.get("err"):
+            res.pop("hist", None)
+        st.session_state[key] = res
+    if res.get("err"):
+        st.markdown(f"<div class='dt-note'>{esc(res['err'])}</div>", unsafe_allow_html=True)
+        return
+    cur = _cur(p["market"])
+    tone = {"good": GOOD, "bad": "#FF5252", "flat": WARN}[res["tone"]]
+    if res.get("end_min") is None:
+        span = DT.hold_short(p["market"], res["minutes"])
+    else:
+        to_close = int(p.get("hold") or 0) >= 390 or res["end_min"] >= (900 if p["market"] == "kr" else 955)
+        span = f"{_hm_txt(res['start_min'])}~{'장 마감' if to_close else _hm_txt(res['end_min'])}"
+    cards = []
+    if res.get("target"):
+        cards.append(card("목표 먼저", f"{res['p_target']:.0%}", f"{px(res['target'], cur)} 도달", GOOD))
+    cards.append(card("손절 먼저", f"{res['p_stop']:.0%}", f"{px(res['stop'], cur)} 도달", "#FF5252"))
+    cards.append(card("시간 끝까지 안 닿음", f"{res['p_open']:.0%}", f"{span} 끝나면 그때 가격으로 정리", MUTED))
+    cards.append(card("비용 뺀 평균", f"{res['avg_ret']:+.2f}%", f"이익으로 끝난 비율 {res['win']:.0%} · 비용 {res['cost']:.2f}%",
+                      GOOD if res["avg_ret"] > 0 else "#FF5252"))
+    st.markdown("<div class='dt-grid'>" + "".join(cards) + "</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='dt-note' style='color:{tone};font-weight:700'>{esc(res['verdict'])}</div>", unsafe_allow_html=True)
+    lines = []
+    if res["p_open"] >= 0.2 or not res.get("target"):
+        lines.append(f"끝났을 때 가격: 가운데 {px(res['q50'], cur)} · 90%가 {px(res['q05'], cur)} ~ {px(res['q95'], cur)} 사이")
+    try:
+        from .. import dt_long as L
+        n_, avg_ = L.ticker_record(p["market"], p["ticker"])
+        if n_:
+            lines.append(f"이 종목 실제 기록 (과거 재현 ✅ 거래 {n_}번): 평균 {avg_:+.2f}R")
+    except Exception:  # noqa: BLE001
+        pass
+    if res.get("note"):
+        lines.append(res["note"])
+    lines.append(f"{res['source']} 중 하루를 다 채운 {res['days']}일 · 같은 시각(±10분) 봉을 무작위로 이어 붙임 · 씨앗 {res['seed']} (다시 눌러도 같은 숫자)")
+    lines.append("예측이 아니라 '최근 60일이 오늘도 되풀이된다면' 의 확률이에요. 실적 발표·큰 뉴스가 있는 날은 맞지 않을 수 있어요.")
+    st.caption("  \n".join(lines))
+
+
+def _news_flags(p: dict):
+    """📰 호재·악재 — 최근 3일 그 종목 뉴스 제목 + 실적 발표 임박 경고."""
+    from .. import newsflag as NFL
+    tk = p["ticker"]
+    r, _ = DT.gather({"h": (NFL.headlines, tk, p.get("name")), "e": (NFL.earnings_soon, tk)}, 5)
+    items, earn = r.get("h") or [], r.get("e")
+    st.markdown("<div class='dt-sec'>📰 호재 · 악재 <span class='src'>최근 3일 이 종목 뉴스 제목</span></div>", unsafe_allow_html=True)
+    if earn:
+        d = int(earn["days"])
+        st.markdown(f"<div class='dt-note' style='color:{WARN};font-weight:700'>⚠️ 실적 발표 {'오늘' if d == 0 else f'{d}일 뒤'} "
+                    f"({esc(earn['date'])}) — 발표 전후엔 가격이 크게 튀어 손절가를 건너뛸 수 있어요. 단타는 발표 전에 정리하세요.</div>",
+                    unsafe_allow_html=True)
+    if not items:
+        st.caption("최근 3일 동안 이 종목 이름이 들어간 뉴스가 없어요. 큰 호재·악재 없이 움직이는 중일 수 있어요.")
+        return
+    ko = {}
+    en = [x["title"] for x in items if not any("가" <= ch <= "힣" for ch in x["title"])]
+    if en:
+        try:
+            from .. import news_feed as NF
+            NF._batch_ko(en, workers=3)  # noqa: SLF001
+            ko = {t: NF._cache_get(NF._WS.sub(" ", t).strip()) for t in en}  # noqa: SLF001
+        except Exception:  # noqa: BLE001
+            ko = {}
+    chip = {"호재": ("#00E676", "호재"), "악재": ("#FF5252", "악재"), "": (MUTED, "중립")}
+    rows = []
+    for x in items:
+        c, lab = chip[x["tag"]]
+        t = ko.get(x["title"]) or x["title"]
+        when = x["time"].strftime("%m/%d %H:%M") if x.get("time") else ""
+        link = f"<a href='{esc(x['url'])}' target='_blank' style='color:{TEXT};text-decoration:none'>{esc(t)}</a>" if x.get("url") else esc(t)
+        rows.append(f"<div style='display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid {BORDER}'>"
+                    f"<span style='flex:0 0 auto;font-size:11px;font-weight:800;color:{c};border:1px solid {c};border-radius:6px;padding:1px 5px'>{lab}</span>"
+                    f"<span style='font-size:13px;line-height:1.4'>{link}<br><span style='color:{MUTED};font-size:11px'>{esc(x.get('source') or '')} · {when}</span></span></div>")
+    st.markdown("<div class='dt-card'>" + "".join(rows) + "</div>", unsafe_allow_html=True)
+    n_up, n_dn = sum(x["tag"] == "호재" for x in items), sum(x["tag"] == "악재" for x in items)
+    st.caption(f"호재 {n_up} · 악재 {n_dn} — 제목 단어로만 고른 표시라 틀릴 수 있어요. 악재가 보이면 계획보다 작게, 또는 쉬어 가세요.")
+
+
 def _size_calc(p: dict):
     """얼마나 살까 — 공용 계산기 (총 투자금은 기기별 저장, 기본 위험 % 는 시장 신호등)."""
     from .. import signals as SG
@@ -1625,6 +1727,8 @@ def _pick_detail(sel: str, picks: list, r: dict, mf: dict, market: str):
     if ok_plan:
         watch_toggle(p, f"dt_wp_{market}", label="🔔 이 계획 감시 (ENTRY·목표·STOP 알림)")
         st.markdown(plan_box(p), unsafe_allow_html=True)
+        _time_machine(p)
+        _news_flags(p)
         _size_calc(p)
     else:
         st.markdown(f"<div class='dt-note'>이 종목은 지금 유효한 단타 셋업이 없습니다 ({esc((p or {}).get('skip', '계산 불가'))}). "
@@ -1705,11 +1809,11 @@ def picks_body(market: str, paused: bool, every: int | None):
             thin = (" · <span style='color:#FFD54F'>비용을 빼면 남는 게 거의 없어요 — ⚙️ 설정에서 내 수수료를 확인하세요</span>"
                     if rs["avg_pct"] < 0.1 else "")
             st.markdown(f"<div class='pk-banner info'>✅ 확실 조건을 통과한 종목만 보여 드려요 · "
-                        f"<b>과거 1년 승률 {rs['win'] * 100:.0f}%</b> · 거래당 <b style='color:{ac}'>{rs['avg_pct']:+.2f}%</b> "
+                        f"<b>{DT.long_period(market)} 승률 {rs['win'] * 100:.0f}%</b> · 거래당 <b style='color:{ac}'>{rs['avg_pct']:+.2f}%</b> "
                         f"({rs['n']}회 · {_cost_txt(market)}){thin}</div>", unsafe_allow_html=True)
         else:
             st.markdown(f"<div class='pk-banner info'>✅ 확실 조건을 통과한 종목만 보여 드려요 · "
-                        f"<b>과거 1년 승률 {rule['win'] * 100:.0f}%</b> ({rule['n']}회, 수수료 포함)</div>", unsafe_allow_html=True)
+                        f"<b>{DT.long_period(market)} 승률 {rule['win'] * 100:.0f}%</b> ({rule['n']}회, 수수료 포함)</div>", unsafe_allow_html=True)
     else:
         st.markdown("<div class='pk-banner warn'>🇰🇷 한국은 과거 검증에서 <b>꾸준히 수익이 난 조건을 찾지 못해</b> ✅ 확실 추천을 내지 않습니다. "
                     "</div>", unsafe_allow_html=True)

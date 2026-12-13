@@ -232,7 +232,7 @@ def _daytrade_tab():
         four = ((mks.get(mk) or {}).get("overall") or {}).get("all") or {}
         body += (f"<div class='drs'><div class='dh'>{MK_KO.get(mk, mk)}</div>"
                  + line("📒 실제 ✅ 확실 추천 기록", (live.get("sure_by_market") or {}).get(mk), None, True)
-                 + line(f"🧪 ✅ 확실 추천 · 과거 {'1년' if lm else '4주'} 재현", past, mk, True)
+                 + line(f"🧪 ✅ 확실 추천 · {lm.get('period') or '과거 1년' if lm else '과거 4주'} 재현", past, mk, True)
                  + line("🧪 전체 추천(🟢/🟡) · 최근 4주 재현", four, mk, False)
                  + "</div>")
     st.markdown(

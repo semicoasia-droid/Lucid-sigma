@@ -279,10 +279,10 @@ def _cost_section(s: dict):
     st.markdown(f"**한 번 사고팔 때 비용: {parts['합계']:.2f}%**<br><span style='color:#8C92A6;font-size:13px'>{line}</span>", unsafe_allow_html=True)
     if rs:
         col = "#EF5350" if rs["avg_pct"] > 0 else "#5B9CFF"
-        st.markdown(f"<div style='font-size:14px;margin:4px 0 8px'>이 비용이면 미국 ✅ 과거 1년({rs['n']}회): 승률 <b>{rs['win'] * 100:.0f}%</b> · "
+        st.markdown(f"<div style='font-size:14px;margin:4px 0 8px'>이 비용이면 미국 ✅ {__import__('bottomfinder.daytrade_data', fromlist=['x']).long_period('us')}({rs['n']}회): 승률 <b>{rs['win'] * 100:.0f}%</b> · "
                     f"거래당 <b style='color:{col}'>{rs['avg_pct']:+.2f}%</b> · 비용 전 평균 {rs['gross_avg']:+.2f}% → "
                     f"<b>왕복 비용이 {rs['breakeven']:.2f}%를 넘으면 손해</b></div>", unsafe_allow_html=True)
-        with st.expander("비용별로 비교하면 (미국 ✅ 과거 1년)"):
+        with st.expander(f"비용별로 비교하면 (미국 ✅ {__import__('bottomfinder.daytrade_data', fromlist=['x']).long_period('us')})"):
             rows = CS.scenarios(rs["gross"])
             st.dataframe([{"경우": r["name"], "왕복 비용": f"{r['cost']:.2f}%", "승률": f"{r['win'] * 100:.0f}%",
                            "거래당": f"{r['avg']:+.2f}%", "1년 합계": f"{r['total']:+.1f}%"} for r in rows],
