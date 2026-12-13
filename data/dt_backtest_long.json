@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-12T23:43:47+00:00",
+ "generated": "2026-12-13T11:47:01+00:00",
  "markets": {
   "kr": {
    "period": "과거 1년",
@@ -13,20 +13,20 @@
    "overall": {
     "all": {
      "days": 192,
-     "day_win": 0.391,
-     "day_avg_pct": -0.339,
+     "day_win": 0.396,
+     "day_avg_pct": -0.337,
      "day_best": 4.63,
      "day_worst": -4.59,
-     "n": 948,
-     "signals": 1362,
+     "n": 949,
+     "signals": 1363,
      "win": 0.44,
-     "avg_r": -0.107,
+     "avg_r": -0.106,
      "pf": 0.74,
      "t2": 0.0,
      "stop": 0.247,
      "nofill": 0.304,
      "maxdd": 144.87,
-     "total_r": -101.24
+     "total_r": -100.96
     },
     "is": {
      "days": 132,
@@ -47,39 +47,39 @@
     },
     "oos": {
      "days": 60,
-     "day_win": 0.383,
-     "day_avg_pct": -0.28,
+     "day_win": 0.4,
+     "day_avg_pct": -0.273,
      "day_best": 3.89,
      "day_worst": -3.2,
-     "n": 257,
-     "signals": 368,
-     "win": 0.471,
-     "avg_r": -0.049,
+     "n": 258,
+     "signals": 369,
+     "win": 0.473,
+     "avg_r": -0.048,
      "pf": 0.87,
      "t2": 0.0,
-     "stop": 0.214,
-     "nofill": 0.302,
+     "stop": 0.213,
+     "nofill": 0.301,
      "maxdd": 26.26,
-     "total_r": -12.61
+     "total_r": -12.33
     }
    },
    "sure": {
     "all": {
-     "days": 75,
-     "day_win": 0.627,
-     "day_avg_pct": 0.522,
+     "days": 76,
+     "day_win": 0.632,
+     "day_avg_pct": 0.535,
      "day_best": 10.45,
      "day_worst": -6.21,
-     "n": 135,
-     "signals": 180,
-     "win": 0.622,
-     "avg_r": 0.077,
-     "pf": 1.58,
+     "n": 136,
+     "signals": 181,
+     "win": 0.625,
+     "avg_r": 0.078,
+     "pf": 1.59,
      "t2": 0.0,
      "stop": 0.037,
-     "nofill": 0.25,
+     "nofill": 0.249,
      "maxdd": 4.84,
-     "total_r": 10.33
+     "total_r": 10.54
     },
     "is": {
      "days": 51,
@@ -99,21 +99,21 @@
      "total_r": 7.81
     },
     "oos": {
-     "days": 24,
-     "day_win": 0.583,
-     "day_avg_pct": 0.636,
+     "days": 25,
+     "day_win": 0.6,
+     "day_avg_pct": 0.671,
      "day_best": 9.31,
      "day_worst": -3.92,
-     "n": 38,
-     "signals": 47,
-     "win": 0.632,
-     "avg_r": 0.066,
-     "pf": 1.48,
+     "n": 39,
+     "signals": 48,
+     "win": 0.641,
+     "avg_r": 0.07,
+     "pf": 1.52,
      "t2": 0.0,
      "stop": 0.0,
-     "nofill": 0.191,
+     "nofill": 0.188,
      "maxdd": 1.88,
-     "total_r": 2.52
+     "total_r": 2.73
     }
    },
    "sure_periods": [
@@ -177,227 +177,33 @@
     {
      "from": "2026-09-04",
      "to": "2026-12-09",
-     "days": 21,
-     "day_win": 0.571,
-     "day_avg_pct": 0.575,
+     "days": 22,
+     "day_win": 0.591,
+     "day_avg_pct": 0.618,
      "day_best": 9.31,
      "day_worst": -3.92,
-     "n": 33,
-     "signals": 41,
-     "win": 0.606,
-     "avg_r": 0.059,
-     "pf": 1.39,
+     "n": 34,
+     "signals": 42,
+     "win": 0.618,
+     "avg_r": 0.063,
+     "pf": 1.44,
      "t2": 0.0,
      "stop": 0.0,
-     "nofill": 0.195,
-     "maxdd": 1.88,
-     "total_r": 1.94
-    }
-   ]
-  },
-  "us": {
-   "period": "과거 1년",
-   "days": [
-    "2025-12-12",
-    "2026-12-11"
-   ],
-   "n_days": 244,
-   "split": "2026-08-18",
-   "note": "2025-12-12 ~ 2026-12-11 · 244거래일 · 기간을 4등분하면 2/4구간 수익",
-   "overall": {
-    "all": {
-     "days": 242,
-     "day_win": 0.207,
-     "day_avg_pct": -0.638,
-     "day_best": 1.37,
-     "day_worst": -3.29,
-     "n": 3469,
-     "signals": 4438,
-     "win": 0.355,
-     "avg_r": -0.529,
-     "pf": 0.27,
-     "t2": 0.0,
-     "stop": 0.319,
-     "nofill": 0.218,
-     "maxdd": 1834.83,
-     "total_r": -1834.83
-    },
-    "is": {
-     "days": 160,
-     "day_win": 0.212,
-     "day_avg_pct": -0.595,
-     "day_best": 1.37,
-     "day_worst": -3.29,
-     "n": 2336,
-     "signals": 2941,
-     "win": 0.365,
-     "avg_r": -0.501,
-     "pf": 0.29,
-     "t2": 0.0,
-     "stop": 0.306,
-     "nofill": 0.206,
-     "maxdd": 1169.44,
-     "total_r": -1169.34
-    },
-    "oos": {
-     "days": 82,
-     "day_win": 0.195,
-     "day_avg_pct": -0.721,
-     "day_best": 1.05,
-     "day_worst": -2.38,
-     "n": 1133,
-     "signals": 1497,
-     "win": 0.334,
-     "avg_r": -0.587,
-     "pf": 0.23,
-     "t2": 0.0,
-     "stop": 0.347,
-     "nofill": 0.243,
-     "maxdd": 665.49,
-     "total_r": -665.49
-    }
-   },
-   "sure": {
-    "all": {
-     "days": 38,
-     "day_win": 0.658,
-     "day_avg_pct": -0.169,
-     "day_best": 1.72,
-     "day_worst": -5.53,
-     "n": 69,
-     "signals": 95,
-     "win": 0.768,
-     "avg_r": -0.024,
-     "pf": 0.86,
-     "t2": 0.0,
-     "stop": 0.101,
-     "nofill": 0.274,
-     "maxdd": 4.41,
-     "total_r": -1.68
-    },
-    "is": {
-     "days": 26,
-     "day_win": 0.615,
-     "day_avg_pct": -0.374,
-     "day_best": 1.39,
-     "day_worst": -5.53,
-     "n": 44,
-     "signals": 62,
-     "win": 0.773,
-     "avg_r": -0.083,
-     "pf": 0.62,
-     "t2": 0.0,
-     "stop": 0.136,
-     "nofill": 0.29,
-     "maxdd": 4.41,
-     "total_r": -3.65
-    },
-    "oos": {
-     "days": 12,
-     "day_win": 0.75,
-     "day_avg_pct": 0.276,
-     "day_best": 1.72,
-     "day_worst": -1.87,
-     "n": 25,
-     "signals": 33,
-     "win": 0.76,
-     "avg_r": 0.079,
-     "pf": 1.74,
-     "t2": 0.0,
-     "stop": 0.04,
-     "nofill": 0.242,
-     "maxdd": 1.15,
-     "total_r": 1.97
-    }
-   },
-   "sure_periods": [
-    {
-     "from": "2025-12-19",
-     "to": "2026-02-27",
-     "days": 9,
-     "day_win": 0.667,
-     "day_avg_pct": -0.427,
-     "day_best": 0.4,
-     "day_worst": -2.14,
-     "n": 17,
-     "signals": 26,
-     "win": 0.824,
-     "avg_r": -0.108,
-     "pf": 0.44,
-     "t2": 0.0,
-     "stop": 0.059,
-     "nofill": 0.346,
-     "maxdd": 2.87,
-     "total_r": -1.83
-    },
-    {
-     "from": "2026-03-06",
-     "to": "2026-05-29",
-     "days": 9,
-     "day_win": 0.444,
-     "day_avg_pct": -0.057,
-     "day_best": 1.39,
-     "day_worst": -2.09,
-     "n": 15,
-     "signals": 20,
-     "win": 0.667,
-     "avg_r": -0.106,
-     "pf": 0.61,
-     "t2": 0.0,
-     "stop": 0.2,
-     "nofill": 0.25,
-     "maxdd": 1.95,
-     "total_r": -1.58
-    },
-    {
-     "from": "2026-07-15",
-     "to": "2026-08-28",
-     "days": 10,
-     "day_win": 0.7,
-     "day_avg_pct": -0.576,
-     "day_best": 1.48,
-     "day_worst": -5.53,
-     "n": 17,
-     "signals": 21,
-     "win": 0.824,
-     "avg_r": 0.025,
-     "pf": 1.15,
-     "t2": 0.0,
-     "stop": 0.118,
      "nofill": 0.19,
-     "maxdd": 2.29,
-     "total_r": 0.43
-    },
-    {
-     "from": "2026-09-02",
-     "to": "2026-12-07",
-     "days": 10,
-     "day_win": 0.8,
-     "day_avg_pct": 0.37,
-     "day_best": 1.72,
-     "day_worst": -1.29,
-     "n": 20,
-     "signals": 28,
-     "win": 0.75,
-     "avg_r": 0.065,
-     "pf": 1.65,
-     "t2": 0.0,
-     "stop": 0.05,
-     "nofill": 0.286,
-     "maxdd": 1.15,
-     "total_r": 1.3
+     "maxdd": 1.88,
+     "total_r": 2.15
     }
    ]
   },
   "crypto": {
    "period": "과거 1년",
    "days": [
-    "2025-12-16",
+    "2025-12-11",
     "2026-12-08"
    ],
-   "n_days": 176,
+   "n_days": 177,
    "split": "2026-08-21",
-   "note": "2025-12-16 ~ 2026-12-08 · 176거래일 · 기간을 4등분하면 4/4구간 수익",
+   "note": "2025-12-11 ~ 2026-12-08 · 177거래일 · 기간을 4등분하면 4/4구간 수익",
    "overall": {
     "all": {
      "days": 121,
@@ -406,13 +212,13 @@
      "day_best": 2.64,
      "day_worst": -4.28,
      "n": 459,
-     "signals": 885,
+     "signals": 890,
      "win": 0.547,
      "avg_r": -0.085,
      "pf": 0.72,
      "t2": 0.0,
      "stop": 0.155,
-     "nofill": 0.481,
+     "nofill": 0.484,
      "maxdd": 39.72,
      "total_r": -39.16
     },
@@ -423,13 +229,13 @@
      "day_best": 2.64,
      "day_worst": -4.28,
      "n": 239,
-     "signals": 521,
+     "signals": 526,
      "win": 0.527,
      "avg_r": -0.1,
      "pf": 0.66,
      "t2": 0.0,
      "stop": 0.126,
-     "nofill": 0.541,
+     "nofill": 0.546,
      "maxdd": 24.15,
      "total_r": -23.88
     },
@@ -582,6 +388,87 @@
      "total_r": 0.88
     }
    ]
+  },
+  "us": {
+   "period": "과거 2년",
+   "days": [
+    "2024-12-17",
+    "2026-12-11"
+   ],
+   "n_days": 486,
+   "split": "2026-04-21",
+   "note": "2024-12-17 ~ 2026-12-11 · 486거래일",
+   "overall": {
+    "all": {
+     "days": 484,
+     "day_win": 0.165,
+     "day_avg_pct": -0.683,
+     "day_best": 1.76,
+     "day_worst": -3.3,
+     "n": 7082,
+     "signals": 9027,
+     "win": 0.349,
+     "avg_r": -0.531,
+     "pf": 0.28,
+     "t2": 0.0,
+     "stop": 0.332,
+     "nofill": 0.215,
+     "maxdd": 3759.51,
+     "total_r": -3758.86
+    },
+    "is": {
+     "days": 323,
+     "day_win": 0.136,
+     "day_avg_pct": -0.688,
+     "day_best": 1.76,
+     "day_worst": -3.3,
+     "n": 4973,
+     "signals": 6321,
+     "win": 0.349,
+     "avg_r": -0.534,
+     "pf": 0.28,
+     "t2": 0.0,
+     "stop": 0.334,
+     "nofill": 0.213,
+     "maxdd": 2656.62,
+     "total_r": -2655.98
+    },
+    "oos": {
+     "days": 161,
+     "day_win": 0.224,
+     "day_avg_pct": -0.674,
+     "day_best": 1.37,
+     "day_worst": -3.02,
+     "n": 2109,
+     "signals": 2706,
+     "win": 0.349,
+     "avg_r": -0.523,
+     "pf": 0.28,
+     "t2": 0.0,
+     "stop": 0.327,
+     "nofill": 0.221,
+     "maxdd": 1102.89,
+     "total_r": -1102.89
+    }
+   },
+   "sure": {
+    "all": {
+     "n": 0,
+     "signals": 0,
+     "nofill": null
+    },
+    "is": {
+     "n": 0,
+     "signals": 0,
+     "nofill": null
+    },
+    "oos": {
+     "n": 0,
+     "signals": 0,
+     "nofill": null
+    }
+   },
+   "sure_periods": []
   }
  }
 }
