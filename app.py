@@ -1813,6 +1813,7 @@ elif "error" in st.query_params and "state" in st.query_params:
     st.session_state["_kakao_msg"] = (False, "카카오 로그인을 취소했거나 동의하지 않았어요.")
 if "_kakao_msg" in st.session_state:
     _ok, _why = st.session_state.pop("_kakao_msg")
+    st.session_state["_kakao_banner"] = (_ok, _why)          # ⚙️ 설정 맨 위에 결과를 계속 보여 줌 (토스트는 금방 사라짐)
     st.toast("💬 카카오톡 알림이 연결됐어요! 카톡 '나와의 채팅'을 확인하세요." + (f" ({_why})" if _why else "") if _ok else f"카카오톡 연결 실패 — {_why}",
              icon="✅" if _ok else "⚠️")
 if "home" in st.query_params:            # 왼쪽 위 Lucid-sigma 로고를 누르면 홈으로

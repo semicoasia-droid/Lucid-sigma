@@ -10,6 +10,15 @@ from .. import watchlist as W
 
 def render(pages: list[str], labels: dict):
     st.markdown("## :material/settings: 설정")
+    kb = st.session_state.get("_kakao_banner")
+    if kb:
+        ok, why = kb
+        (st.success if ok else st.error)(
+            ("💬 **카카오톡 알림이 연결됐어요!** 카카오톡 '나와의 채팅'에 연결 완료 메시지가 왔는지 확인하세요." + (f"\n\n⚠️ {why}" if why else ""))
+            if ok else f"💬 **카카오톡 연결 실패** — {why}\n\n아래 🔔 알림 › 💬 카카오톡 알림에서 다시 눌러 주세요. 계속 안 되면 이 문구를 알려 주세요.")
+        if st.button("확인", key="kb_ok"):
+            st.session_state.pop("_kakao_banner", None)
+            st.rerun()
     _link_section()
     st.divider()
     st.caption("설정은 이 기기(또는 연결한 기기들)에 저장됩니다.")

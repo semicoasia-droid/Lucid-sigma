@@ -327,7 +327,13 @@ def kakao_callback(code: str, state: str) -> tuple[bool, str]:
     if not state or len(state) < 16:
         return False, "잘못된 연결 요청이에요."
     who = None
-    for u in US.all_users():
+    try:                                   # 1) 지금 이 기기(같은 브라우저로 돌아온 경우)
+        cur = US.get("settings", {}, max_age=0) or {}
+        if cur.get("kakao_state") == state:
+            who = (W.current_user(), cur)
+    except Exception:  # noqa: BLE001
+        pass
+    for u in ([] if who else US.all_users()):   # 2) 다른 브라우저로 열렸으면 모든 사용자 중에서
         s = u.get("settings") or {}
         if s.get("kakao_state") == state:
             who = (u.get("email") or W.LOCAL, s)
