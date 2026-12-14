@@ -219,7 +219,7 @@ def _kakao_setup():
         fr = bool(A.kakao_sender().get("kakao_refresh"))
         st.link_button("💬 카카오톡 연결", A.kakao_login_url(cfg["kakao_state"], friends=fr), type="primary", width="stretch")
         st.caption("가족은 각자 자기 휴대폰에서 연결하면 각자 카톡으로 받아요. 대화 내용은 보지 않아요."
-                   + (" '친구 목록' 동의는 알림 전용 계정이 나를 찾아 보내는 데만 써요." if fr else ""))
+                   + (" '친구 목록' 동의는 알림 전용 계정이 나를 찾아 보내는 데만 써요." if fr else "") + f" (요청 {cfg['kakao_state'][:3]})")
     _sender_setup()
     if cfg.get("ntfy_topic"):
         with st.expander("예전 방식(ntfy) 쓰는 중", expanded=False):

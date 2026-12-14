@@ -428,7 +428,20 @@ def kakao_send(settings: dict, text: str) -> tuple[bool, str]:
     return _send_parts(f"{KAPI}/v2/api/talk/memo/default/send", tok, text)
 
 
+_KDONE: dict = {}   # 처리 끝난 state → (시각, 결과) — 사이트가 돌아온 주소를 두 번 열어도 같은 결과 (두 번째가 '못 찾음'으로 덮지 않게)
+
+
 def kakao_callback(code: str, state: str) -> tuple[bool, str]:
+    done = _KDONE.get(state)
+    if done and time.time() - done[0] < 600:
+        return done[1]
+    res = _kakao_callback(code, state)
+    if res[0] or "찾지 못했어요" not in res[1]:
+        _KDONE[state] = (time.time(), res)
+    return res
+
+
+def _kakao_callback(code: str, state: str) -> tuple[bool, str]:
     """카카오 로그인에서 돌아왔을 때: state 로 누구인지 찾아(다른 브라우저로 열렸어도) refresh 토큰 저장 → 연결 확인 메시지.
     연결되면 예전 ntfy 주소는 지움 (카카오톡으로 바꿈)."""
     from . import userstore as US
@@ -465,7 +478,8 @@ def kakao_callback(code: str, state: str) -> tuple[bool, str]:
             who = (u.get("email") or W.LOCAL, s)
             break
     if not who:
-        return False, "연결 요청을 찾지 못했어요 — 알림 화면에서 '카카오톡 연결'을 다시 눌러 주세요."
+        return False, (f"연결 요청을 찾지 못했어요 — 알림 화면에서 '카카오톡 연결'을 다시 눌러 주세요. "
+                       f"[진단 p{len(_KPEND)} d{len(_KDONE)} s{state[:3]}]")
     email, s = who
     try:
         s["kakao_refresh"] = kakao_exchange(code)

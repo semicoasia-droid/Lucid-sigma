@@ -266,10 +266,11 @@ AL.kakao_send = lambda s, t: (True, "")
 AL.kakao_pending("S" * 24, "dev:abc")
 okc = AL.kakao_callback("c1", "S" * 24)
 bad = AL.kakao_callback("c2", "Z" * 24)
+again = AL.kakao_callback("c1", "S" * 24)    # 사이트가 같은 주소를 두 번 열어도 첫 결과 그대로
 _US._read, _US._write, AL.kakao_exchange, AL.kakao_send, _US.all_users, _US.get = _r, _w, _ex, _ks, _au, _g
 check("카톡 연결: 카카오에서 돌아올 때 기기를 몰라도 서버가 기억한 요청으로 그 사람에게 저장 · ntfy 끔 · 모르는 요청은 거절",
       okc[0] and _store["dev:abc"].get("kakao_refresh") == "RT-c1" and _store["dev:abc"].get("ntfy_topic") == "" and "kakao_state" not in _store["dev:abc"]
-      and not bad[0], f"{okc} {bad} {_store}")
+      and not bad[0] and again == okc, f"{okc} {bad} {again} {_store}")
 _sv = (AL.kakao_sender, AL._sender_tok, AL._friend_uuid, AL._send_parts, AL.kakao_ready, AL._kaccess)
 _calls = []
 AL.kakao_ready = lambda: True
