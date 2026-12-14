@@ -274,19 +274,24 @@ export default function (component) {
   const { data, setTriggerValue } = component;
   const srvAll = data.server || {};
   const keys = data.keys || [];
-  const snapK = k => 'bf_sync_snap:' + k;
+  const snapK = k => 'bf_sync_snap:' + k, seenK = k => 'bf_sync_seen:' + k;
+  // seen = 이 기기가 마지막으로 본 서버 값. 서버 값이 '새로 바뀌었을 때만' 받아 온다
+  //   (방금 보낸 값이 아직 서버에 안 들어가 예전 값이 내려와도 이 기기의 새 설정을 덮어쓰지 않게)
   function check() {
     for (const k of keys) {
-      const local = localStorage.getItem(k), snap = localStorage.getItem(snapK(k)), srv = srvAll[k] || null;
+      const local = localStorage.getItem(k), snap = localStorage.getItem(snapK(k)), srv = srvAll[k] || null, seen = localStorage.getItem(seenK(k));
       if (snap === null && srv) {                       // 이 기기에서 처음 맞추기 → 서버(다른 기기) 값을 따른다
-        localStorage.setItem(k, srv); localStorage.setItem(snapK(k), srv); continue;
+        localStorage.setItem(k, srv); localStorage.setItem(snapK(k), srv); localStorage.setItem(seenK(k), srv); continue;
       }
       if (local !== null && local !== snap) {            // 이 기기에서 바뀜 → 서버로
         localStorage.setItem(snapK(k), local);
         if (local !== srv) { setTriggerValue('push', JSON.stringify({k: k, v: local, ts: Date.now()})); return; }
         continue;
       }
-      if (srv && srv !== local) { localStorage.setItem(k, srv); localStorage.setItem(snapK(k), srv); }   // 다른 기기에서 바뀜 → 받기
+      if (!srv || srv === seen) continue;
+      localStorage.setItem(seenK(k), srv);
+      if (seen === null) continue;                       // 예전 버전에서 넘어옴: 지금 값만 기억 (덮어쓰지 않음)
+      if (srv !== local) { localStorage.setItem(k, srv); localStorage.setItem(snapK(k), srv); }   // 다른 기기에서 바뀜 → 받기
     }
   }
   window.__bfSyncCheck = () => { try { check(); } catch (e) {} };

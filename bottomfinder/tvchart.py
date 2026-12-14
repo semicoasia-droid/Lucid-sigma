@@ -623,7 +623,7 @@ const wrap = document.getElementById('wrap'), col = document.getElementById('col
 function addPane(k) { mkPane(k, PANES[k].h, ch => PANES[k].build(ch), () => togglePane(k, false)); }
 function mkPane(k, h0, build, onX, onGear) {
   if (panes[k]) return;
-  const el = document.createElement('div'); el.className = 'pane'; el.style.height = (MOBILE ? Math.round(h0 * 0.8) : h0) + 'px';
+  const el = document.createElement('div'); el.className = 'pane'; el.dataset.h0 = MOBILE ? Math.round(h0 * 0.8) : h0; el.style.height = el.dataset.h0 + 'px';
   const lg = document.createElement('div'); lg.className = 'legend'; el.appendChild(lg);
   const x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.title = '지우기'; x.onclick = onX; el.appendChild(x);
   if (onGear) { const g = document.createElement('button'); g.className = 'x g'; g.textContent = '⚙'; g.title = '설정'; g.onclick = onGear; el.appendChild(g); }
@@ -635,8 +635,18 @@ function mkPane(k, h0, build, onX, onGear) {
   ch.subscribeCrosshairMove(p => crossFrom(ch, p));
   const r = main.timeScale().getVisibleLogicalRange(); if (r) ch.timeScale().setVisibleLogicalRange(r);
   lg.innerHTML = info.leg(N - 1);
+  fitPanes();
 }
-function removePane(k) { const p = panes[k]; if (!p) return; charts.splice(charts.indexOf(p.ch), 1); p.ch.remove(); p.el.remove(); delete panes[k]; }
+// 아래 패널이 많아져도 가격 차트는 높이의 55% 이상 남긴다 (패널들을 고르게 줄임)
+function fitPanes() {
+  const els = Object.values(panes).map(p => p.el); if (!els.length) return;
+  const tot = col.clientHeight || 0; if (tot < 200) return;
+  const want = els.reduce((a, e) => a + (+e.dataset.h0 || 100), 0), room = tot * 0.45;
+  const k = want > room ? room / want : 1;
+  els.forEach(e => { e.style.height = Math.max(MOBILE ? 44 : 52, Math.round((+e.dataset.h0 || 100) * k)) + 'px'; });
+}
+window.addEventListener('resize', () => { try { fitPanes(); } catch (e) {} });
+function removePane(k) { const p = panes[k]; if (!p) return; charts.splice(charts.indexOf(p.ch), 1); p.ch.remove(); p.el.remove(); delete panes[k]; fitPanes(); }
 function togglePane(k, on) {
   on ? addPane(k) : removePane(k);
   PREF.panels = Object.keys(panes).filter(x => PANES[x]); if (k === 'score') PREF.noScore = !on; savePref();
