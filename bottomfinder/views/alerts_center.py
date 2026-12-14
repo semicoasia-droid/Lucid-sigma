@@ -210,7 +210,7 @@ def _kakao_setup():
             US.put("settings", cfg)
         st.markdown("1. 아래 **카카오톡 연결**을 누르고 카카오 계정으로 로그인\n"
                     "2. **'카카오톡 메시지 전송'에 동의** → 이 앱으로 돌아오면 끝\n"
-                    "3. 카카오톡 **'나와의 채팅'**에 연결 완료 메시지가 와요")
+                    "3. 카카오톡 '나와의 채팅'에 **연결 완료** 메시지가 와요")
         st.link_button("💬 카카오톡 연결", A.kakao_login_url(cfg["kakao_state"]), type="primary", width="stretch")
         st.caption("가족은 각자 자기 휴대폰에서 연결하면 각자 카톡으로 받아요. 이 앱은 '나에게 보내기'만 쓰고, 친구 목록 · 대화 내용은 보지 않아요.")
     if cfg.get("ntfy_topic"):
