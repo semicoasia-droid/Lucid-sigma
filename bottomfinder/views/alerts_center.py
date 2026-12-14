@@ -193,14 +193,13 @@ def _kakao_setup():
     cfg = US.get("settings", {}) or {}
     if not A.kakao_ready():
         st.info("카카오톡 알림 준비 중이에요 — 관리자가 카카오 앱 키를 넣으면 여기서 바로 연결할 수 있어요. (설정 방법: 카카오톡알림_설정방법.md)")
-    elif cfg.get("kakao_refresh") and not (A.kakao_sender().get("kakao_refresh") and not cfg.get("kakao_friends")):
-        where = "📣 알림 전용 계정과의 채팅방" if A.kakao_sender().get("kakao_refresh") else "내 카톡 '나와의 채팅'"
+    elif cfg.get("kakao_refresh"):
         st.markdown(f"<span style='color:#00E676;font-weight:700'>● 카카오톡 연결됨</span> "
-                    f"<span class='small'>({cfg.get('kakao_at', '')} 연결 · {where}으로 와요)</span>", unsafe_allow_html=True)
+                    f"<span class='small'>({cfg.get('kakao_at', '')} 연결 · 내 카톡 '나와의 채팅'으로 와요)</span>", unsafe_allow_html=True)
         c1, c2 = st.columns(2)
         if c1.button("📨 테스트 메시지", key="kk_test", width="stretch"):
             ok, why = A.kakao_send(cfg, "✅ Lucid-sigma 알림 테스트\n카카오톡 알림이 잘 연결돼 있어요.")
-            (st.success if ok else st.error)("보냈어요. 카카오톡을 확인하세요." if ok else f"보내지 못했어요 — {why}")
+            (st.success if ok else st.error)("보냈어요. 카카오톡 '나와의 채팅'을 확인하세요." if ok else f"보내지 못했어요 — {why}")
         if c2.button(":material/link_off: 연결 끊기", key="kk_off", width="stretch"):
             cfg["kakao_refresh"] = ""
             US.put("settings", cfg)
@@ -210,17 +209,11 @@ def _kakao_setup():
             cfg["kakao_state"] = secrets.token_urlsafe(24)
             US.put("settings", cfg)
         A.kakao_pending(cfg["kakao_state"], W.current_user())
-        if cfg.get("kakao_refresh"):
-            st.info("📣 알림 전용 계정이 생겼어요 — 그 계정에서 알림을 받으려면 아래 **카카오톡 연결**을 한 번 더 눌러 "
-                    "**'친구 목록'에도 동의**해 주세요. (그 전까지는 '나와의 채팅'으로 와요)")
         st.markdown("1. 아래 **카카오톡 연결**을 누르고 카카오 계정으로 로그인\n"
                     "2. **'카카오톡 메시지 전송'에 동의** → 이 앱으로 돌아오면 끝\n"
                     "3. 카카오톡 '나와의 채팅'에 **연결 완료** 메시지가 와요")
-        fr = bool(A.kakao_sender().get("kakao_refresh"))
-        st.link_button("💬 카카오톡 연결", A.kakao_login_url(cfg["kakao_state"], friends=fr), type="primary", width="stretch")
-        st.caption("가족은 각자 자기 휴대폰에서 연결하면 각자 카톡으로 받아요. 대화 내용은 보지 않아요."
-                   + (" '친구 목록' 동의는 알림 전용 계정이 나를 찾아 보내는 데만 써요." if fr else "") + f" (요청 {cfg['kakao_state'][:3]})")
-    _sender_setup()
+        st.link_button("💬 카카오톡 연결", A.kakao_login_url(cfg["kakao_state"]), type="primary", width="stretch")
+        st.caption("가족은 각자 자기 휴대폰에서 연결하면 각자 카톡으로 받아요. 이 앱은 '나에게 보내기'만 쓰고, 친구 목록 · 대화 내용은 보지 않아요.")
     if cfg.get("ntfy_topic"):
         with st.expander("예전 방식(ntfy) 쓰는 중", expanded=False):
             st.caption("카카오톡을 연결하면 ntfy 는 자동으로 꺼져요. 그 전까지는 ntfy 로 계속 와요.")
@@ -228,31 +221,6 @@ def _kakao_setup():
                 cfg["ntfy_topic"] = ""
                 US.put("settings", cfg)
                 st.rerun()
-
-
-def _sender_setup():
-    """📣 관리자: 알림 전용 카카오 계정 등록 — 이 계정이 가족에게 1:1 로 보낸다."""
-    import secrets
-    if not A.kakao_ready():
-        return
-    snd = A.kakao_sender(max_age=0)
-    me = W.current_user()
-    with st.expander("📣 관리자 · 알림 보내는 계정", expanded=False):
-        if snd.get("kakao_refresh"):
-            st.markdown(f"<span style='color:#00E676;font-weight:700'>● 알림 전용 계정 등록됨</span> "
-                        f"<span class='small'>({snd.get('kakao_at', '')})</span>", unsafe_allow_html=True)
-            st.caption("가족에게 알림이 이 계정과의 1:1 채팅방으로 가요. 받으려면 이 계정과 카톡 친구 + 카카오 개발자 앱 멤버여야 해요.")
-            if snd.get("by") == me and st.button("등록 해제", key="ks_off"):
-                A.kakao_sender_clear()
-                st.rerun()
-            return
-        st.caption("알림 전용으로 만든 카카오 계정(예: Lucid-sigma 알림)으로 로그인하세요. "
-                   "**지금 내 카카오 계정이 아니라 알림용 계정**이어야 해요 — 카카오 로그인 화면에서 '다른 계정으로 로그인'을 누르세요.")
-        key = "_ks_state"
-        if key not in st.session_state:
-            st.session_state[key] = secrets.token_urlsafe(24)
-        A.kakao_pending(st.session_state[key], "sender|" + me)
-        st.link_button("📣 알림 전용 계정으로 로그인", A.kakao_login_url(st.session_state[key], friends=True), width="stretch")
 
 
 def _setup(is_local: bool):

@@ -220,117 +220,11 @@ def kakao_ready() -> bool:
     return bool(kakao_keys()["rest"])
 
 
-def kakao_login_url(state: str, friends: bool = False) -> str:
-    """friends=True → 알림 전용 계정에서 보내기에 필요한 '친구 목록' 동의도 함께 받음."""
+def kakao_login_url(state: str) -> str:
     from urllib.parse import urlencode
     k = kakao_keys()
     return f"{KAUTH}/oauth/authorize?" + urlencode({"client_id": k["rest"], "redirect_uri": k["redirect"], "response_type": "code",
-                                                   "scope": "talk_message,friends" if friends else "talk_message", "state": state})
-
-
-# ---- 📣 알림 전용 계정 (보내는 사람) ----
-#   관리자가 'Lucid-sigma 알림' 같은 카카오 계정을 한 번 등록해 두면, 그 계정이 가족(카톡 친구 · 앱 멤버)에게 1:1 로 보낸다
-#   ('친구에게 보내기'). 등록 안 했거나 실패하면 예전처럼 각자 '나와의 채팅'으로.
-SENDER_ROW, SENDER_FIELD = "_kakao_sender", "kakao_sender"
-_KSEND: dict = {}   # {"t": 읽은 시각, "v": 보내는 계정 정보}
-_KFR: dict = {}     # {"t": 시각, "map": {카카오 회원번호: uuid}}
-
-
-def kakao_sender(max_age: float = 300) -> dict:
-    """{kakao_refresh, kakao_id, kakao_at, by} 또는 {}."""
-    from . import userstore as US
-    if _KSEND and time.time() - _KSEND["t"] < max_age:
-        return _KSEND["v"]
-    try:
-        v = US._read(SENDER_ROW, SENDER_FIELD, {}) or {}  # noqa: SLF001
-    except Exception:  # noqa: BLE001
-        v = _KSEND.get("v", {})
-    _KSEND.update(t=time.time(), v=v)
-    return v
-
-
-def _save_sender(v: dict) -> None:
-    from . import userstore as US
-    US._write(SENDER_ROW, SENDER_FIELD, v)  # noqa: SLF001
-    _KSEND.update(t=time.time(), v=v)
-    _KFR.clear()
-
-
-def kakao_sender_clear() -> None:
-    _save_sender({})
-
-
-def _kakao_me(tok: str) -> str:
-    r = requests.get(f"{KAPI}/v2/user/me", headers={"Authorization": f"Bearer {tok}"}, timeout=10)
-    r.raise_for_status()
-    return str(r.json().get("id", ""))
-
-
-def _sender_tok(snd: dict) -> str:
-    old = snd.get("kakao_refresh")
-    tok = _kaccess(snd)
-    if snd.get("kakao_refresh") != old:          # refresh 토큰이 새로 나오면 저장
-        try:
-            _save_sender(snd)
-        except Exception:  # noqa: BLE001
-            pass
-    return tok
-
-
-def _friend_uuid(snd: dict, tok: str, kid: str) -> str:
-    """보내는 계정의 카톡 친구(이 앱에 연결 · 친구목록 동의한 사람) 중 회원번호 kid 의 uuid."""
-    if not _KFR or time.time() - _KFR["t"] > 600 or kid not in _KFR["map"]:
-        m, off = {}, 0
-        for _ in range(5):
-            r = requests.get(f"{KAPI}/v1/api/talk/friends", headers={"Authorization": f"Bearer {tok}"},
-                             params={"limit": 100, "offset": off}, timeout=10)
-            if not r.ok:
-                break
-            el = r.json().get("elements") or []
-            m.update({str(e.get("id")): e.get("uuid") for e in el if e.get("uuid")})
-            if len(el) < 100:
-                break
-            off += 100
-        _KFR.update(t=time.time(), map=m)
-    return _KFR["map"].get(kid, "")
-
-
-def _send_parts(url: str, tok: str, text: str, extra: dict | None = None) -> tuple[bool, str]:
-    import json as _json
-    link = {"web_url": SITE, "mobile_web_url": SITE}
-    for c in kakao_chunks(text):
-        obj = {"object_type": "text", "text": c, "link": link, "button_title": "앱 열기"}
-        try:
-            r = requests.post(url, headers={"Authorization": f"Bearer {tok}"},
-                              data={**(extra or {}), "template_object": _json.dumps(obj, ensure_ascii=False)}, timeout=10)
-        except Exception as e:  # noqa: BLE001
-            return False, f"카카오에 연결하지 못했어요 ({type(e).__name__})"
-        if not r.ok:
-            try:
-                code = r.json().get("code")
-            except Exception:  # noqa: BLE001
-                code = r.status_code
-            return False, f"카카오가 거절했어요 ({code})"
-    return True, ""
-
-
-def kakao_via_sender(settings: dict, text: str) -> tuple[bool, str]:
-    """알림 전용 계정 → 이 사람에게 1:1. (성공, 이유)"""
-    import json as _json
-    snd, kid = kakao_sender(), str(settings.get("kakao_id") or "")
-    if not snd.get("kakao_refresh"):
-        return False, "알림 전용 계정이 없어요."
-    if not kid or kid == str(snd.get("kakao_id")):
-        return False, "본인이 알림 계정이에요." if kid else "카카오톡을 한 번 더 연결해 주세요."
-    try:
-        tok = _sender_tok(snd)
-        uuid = _friend_uuid(snd, tok, kid)
-    except Exception as e:  # noqa: BLE001
-        return False, f"알림 계정 로그인이 만료됐어요 ({e})"
-    if not uuid:
-        return False, "알림 계정과 카톡 친구가 아니거나(또는 앱 멤버가 아님) 친구목록 동의가 없어요."
-    return _send_parts(f"{KAPI}/v1/api/talk/friends/message/default/send", tok, text,
-                       {"receiver_uuids": _json.dumps([uuid])})
+                                                   "scope": "talk_message", "state": state})
 
 
 def _ktoken(data: dict) -> dict:
@@ -409,14 +303,8 @@ def kakao_chunks(text: str) -> list[str]:
 
 
 def kakao_send(settings: dict, text: str) -> tuple[bool, str]:
-    """알림 전용 계정이 있으면 그 계정이 1:1 로 · 아니면(실패해도) 내 카카오톡 '나와의 채팅'으로. 길면 나눠 보냄. (성공, 이유)"""
-    if settings.get("kakao_id") and kakao_ready():
-        try:
-            ok, _ = kakao_via_sender(settings, text)
-            if ok:
-                return True, ""
-        except Exception:  # noqa: BLE001
-            pass
+    """내 카카오톡(나와의 채팅)으로. 길면 나눠 보냄. (성공, 이유)"""
+    import json as _json
     if not settings.get("kakao_refresh"):
         return False, "카카오톡이 연결돼 있지 않아요."
     if not kakao_ready():
@@ -425,7 +313,21 @@ def kakao_send(settings: dict, text: str) -> tuple[bool, str]:
         tok = _kaccess(settings)
     except Exception as e:  # noqa: BLE001
         return False, f"카카오 로그인이 만료됐어요 — 다시 연결해 주세요 ({e})"
-    return _send_parts(f"{KAPI}/v2/api/talk/memo/default/send", tok, text)
+    link = {"web_url": SITE, "mobile_web_url": SITE}
+    for c in kakao_chunks(text):
+        obj = {"object_type": "text", "text": c, "link": link, "button_title": "앱 열기"}
+        try:
+            r = requests.post(f"{KAPI}/v2/api/talk/memo/default/send", headers={"Authorization": f"Bearer {tok}"},
+                              data={"template_object": _json.dumps(obj, ensure_ascii=False)}, timeout=10)
+        except Exception as e:  # noqa: BLE001
+            return False, f"카카오에 연결하지 못했어요 ({type(e).__name__})"
+        if not r.ok:
+            try:
+                code = r.json().get("code")
+            except Exception:  # noqa: BLE001
+                code = r.status_code
+            return False, f"카카오가 거절했어요 ({code})"
+    return True, ""
 
 
 _KDONE: dict = {}   # 처리 끝난 state → (시각, 결과) — 사이트가 돌아온 주소를 두 번 열어도 같은 결과 (두 번째가 '못 찾음'으로 덮지 않게)
@@ -449,18 +351,6 @@ def _kakao_callback(code: str, state: str) -> tuple[bool, str]:
         return False, "잘못된 연결 요청이에요."
     who = None
     p = _KPEND.get(state)
-    if p and time.time() - p[1] <= 3600 and str(p[0]).startswith("sender|"):   # 📣 알림 전용 계정 등록
-        try:
-            rt = kakao_exchange(code)
-            kid = _kakao_me(_KTOK[rt][0])
-        except Exception as e:  # noqa: BLE001
-            return False, f"카카오 로그인 확인에 실패했어요 ({e})"
-        _KPEND.pop(state, None)
-        _save_sender({"kakao_refresh": rt, "kakao_id": kid, "by": p[0][7:], "kakao_at": datetime.now().strftime("%Y-%m-%d %H:%M")})
-        _kaccess({"kakao_refresh": rt})
-        _send_parts(f"{KAPI}/v2/api/talk/memo/default/send", _KTOK[rt][0],
-                             "📣 Lucid-sigma 알림 전용 계정으로 등록됐어요.\n이제 이 계정이 가족에게 알림을 보내요.")[0]
-        return True, "📣 알림 전용 계정 등록 완료 — 이제 가족 각자 '카카오톡 연결'을 한 번 더 눌러 주세요."
     if p and time.time() - p[1] <= 3600:   # 0) 서버가 기억해 둔 요청 (가장 확실)
         try:
             who = (p[0], US._read(p[0], "settings", {}) or {})  # noqa: SLF001
@@ -485,17 +375,12 @@ def _kakao_callback(code: str, state: str) -> tuple[bool, str]:
         s["kakao_refresh"] = kakao_exchange(code)
     except Exception as e:  # noqa: BLE001
         return False, f"카카오 로그인 확인에 실패했어요 ({e})"
-    try:
-        s["kakao_id"] = _kakao_me(_KTOK[s["kakao_refresh"]][0])
-    except Exception:  # noqa: BLE001
-        pass
     s.pop("kakao_state", None)
     _KPEND.pop(state, None)
-    s["kakao_friends"] = bool(kakao_sender().get("kakao_refresh"))
     s["kakao_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
     s["ntfy_topic"] = ""
     US._write(email, "settings", s)  # noqa: SLF001
-    ok, why = kakao_send(s, "✅ Lucid-sigma 카카오톡 알림 연결 완료\n이제 손절 · 익절 · 가격 알림 · 속보 · 아침/저녁 브리핑이 이 채팅방으로 와요.")
+    ok, why = kakao_send(s, "✅ Lucid-sigma 카카오톡 알림 연결 완료\n이제 손절 · 익절 · 가격 알림 · 속보 · 아침/저녁 브리핑이 여기 '나와의 채팅'으로 와요.")
     return True, "" if ok else f"연결은 됐지만 시험 메시지를 못 보냈어요 ({why})"
 
 
