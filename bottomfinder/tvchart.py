@@ -433,6 +433,28 @@ class Overlay {
   _bg(target) {
     target.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => {
       const ts = this.chart.timeScale(), s = this.series;
+      if (this.heats) { const HS = this.heats, r = ts.getVisibleLogicalRange();
+        if (HS.lqh && r) {   // 🔥 청산 히트맵 (봉마다 가격대별 색)
+          const g = HS.lqh, from = Math.max(g.s, Math.floor(r.from) - 1), to = Math.min(N - 1, Math.ceil(r.to) + 1);
+          const xa = ts.timeToCoordinate(D.t[from]), xb = ts.timeToCoordinate(D.t[Math.min(N - 1, from + 1)]), bw = Math.max(1, xa != null && xb != null ? xb - xa : 3);
+          const ys = []; for (let b = 0; b <= g.B; b++) ys.push(s.priceToCoordinate(g.lo + b * g.w));
+          for (let i = from; i <= to; i++) { const x = ts.timeToCoordinate(D.t[i]); if (x == null) continue;
+            for (let b = 0; b < g.B; b++) { const v = g.grid[i * g.B + b]; if (v <= g.mx * 0.05) continue; const y1 = ys[b + 1], y2 = ys[b]; if (y1 == null || y2 == null) continue;
+              const t = Math.min(1, v / g.mx); ctx.fillStyle = heatColor(t, 0.16 + 0.62 * t); ctx.fillRect(x - bw / 2, y1, bw + 0.6, Math.max(1, y2 - y1)); } }
+          ctx.font = '700 11px Pretendard, sans-serif'; ctx.fillStyle = 'rgba(253,231,37,.85)'; ctx.fillText('🔥 청산 히트맵 (모델 · 밝을수록 청산 물량 많음)', 8, sz.height - 10);
+        }
+        if (HS.obh) {   // 🧱 호가 벽 (지금 호가창)
+          const g = HS.obh, W = sz.width * 0.2;
+          for (let b = 0; b < g.B; b++) { const y1 = s.priceToCoordinate(g.lo + (b + 1) * g.w), y2 = s.priceToCoordinate(g.lo + b * g.w); if (y1 == null || y2 == null) continue;
+            const hgt = Math.max(1, y2 - y1), vb = g.bb[b] / g.mx, va = g.ab[b] / g.mx;
+            if (vb > 0.06) { ctx.fillStyle = `rgba(0,230,118,${Math.min(.42, vb * .5)})`; ctx.fillRect(0, y1, sz.width, hgt); }
+            if (va > 0.06) { ctx.fillStyle = `rgba(255,82,82,${Math.min(.42, va * .5)})`; ctx.fillRect(0, y1, sz.width, hgt); }
+            if (vb > 0) { ctx.fillStyle = 'rgba(0,230,118,.55)'; ctx.fillRect(sz.width - vb * W - 2, y1, vb * W, hgt); }
+            if (va > 0) { ctx.fillStyle = 'rgba(255,82,82,.55)'; ctx.fillRect(sz.width - va * W - 2, y1, va * W, hgt); } }
+          ctx.font = '700 11px Pretendard, sans-serif'; ctx.fillStyle = 'rgba(0,229,255,.85)';
+          ctx.fillText(`🧱 호가 벽 · OKX ${D.coin}-USDT 현물 · ${g.at.toLocaleTimeString()} (10초마다)`, 8, sz.height - (HS.lqh ? 26 : 10));
+        }
+      }
       if (this.zones) {
         const z = this.zones;
         ctx.font = '600 10.5px Pretendard, sans-serif';

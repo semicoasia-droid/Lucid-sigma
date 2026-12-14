@@ -243,6 +243,23 @@ def quick_chart(ticker: str, name: str = ""):
     return SimpleNamespace(ticker=tk, name=name or tk, market=market, px=px, bf=T.bottom_finder(px), tf=T.top_finder(px), plan=None)
 
 
+def _wait_dx(k: str):
+    """코인 파생 데이터가 뒤에서 다 받아지면 차트를 한 번 다시 그린다 (최대 약 40초)."""
+    st.session_state["_dx_n"] = 0
+
+    @st.fragment(run_every=2)
+    def _poll():
+        from bottomfinder import swr as SW
+        n = st.session_state.get("_dx_n", 0) + 1
+        st.session_state["_dx_n"] = n
+        if n > 20:
+            return
+        if SW.age(k) is not None:
+            st.session_state["_dx_n"] = 99
+            st.rerun(scope="app")
+    _poll()
+
+
 def _wait_full(raw: str | None, tk: str):
     """뒤에서 계산 중인 전체 분석 · 일정이 끝나면 화면을 한 번만 다시 그린다 (최대 약 60초 기다림)."""
     st.session_state["_wf_n"] = 0
@@ -447,6 +464,19 @@ def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: boo
     _rb = _tech_badge(a)
     if _rb:
         _extra["rating"] = _rb
+    _dxk = None
+    try:   # 🪙 코인: 파생·주문흐름 지표(미결제약정 · 펀딩비 · 롱숏 · 테이커 · 프리미엄 · 청산 히트맵)용 데이터 — 뒤에서 받고 화면은 안 기다림
+        from bottomfinder import derivs as DX, swr as SW
+        _coin = DX.coin_of(a.ticker)
+        if _coin:
+            _dxk = f"dx|{a.ticker}|{tfsel}"
+            _rw = SW.get(_dxk, lambda: DX.raw(a.ticker, tfsel), fresh=180, stale=3600, block=False)
+            _extra["coin"] = _coin
+            _extra["dx"] = DX.align(_rw, px) if _rw else {"wait": 1}
+            if _rw:
+                _dxk = None
+    except Exception:  # noqa: BLE001
+        _dxk = None
     if page:   # 📍 가격 알림: 저장 통로(숨은 입력칸) + 이 종목 알림 목록
         @st.fragment
         def _bus():   # 조각 안에 두어 알림을 저장해도 이 칸만 다시 그림 (화면 전체가 다시 계산되지 않아 로딩 표시 · 차트 새로 고침 없음)
@@ -466,6 +496,8 @@ def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: boo
                     currency=cur, events=_events_now(a.ticker) if not intraday or tfsel in ("1시간", "2시간", "3시간", "4시간") else [],
                     default_days=TF_DEFAULT_DAYS.get(tfsel), height=height, page=page, name=a.name or "", extra=_extra)
     components.html(html, height=height + 4)
+    if _dxk:
+        _wait_dx(_dxk)
     if not page and not _is_ready("ev", a.ticker):
         _wait_full(None, a.ticker)
     st.markdown(CHART_KEY_HTML + (f"<div class='small' style='margin-top:4px'>{note.lstrip(' ·')}</div>" if note else ""), unsafe_allow_html=True)

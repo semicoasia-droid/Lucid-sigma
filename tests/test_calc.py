@@ -271,6 +271,13 @@ _US._read, _US._write, AL.kakao_exchange, AL.kakao_send, _US.all_users, _US.get 
 check("카톡 연결: 카카오에서 돌아올 때 기기를 몰라도 서버가 기억한 요청으로 그 사람에게 저장 · ntfy 끔 · 모르는 요청은 거절",
       okc[0] and _store["dev:abc"].get("kakao_refresh") == "RT-c1" and _store["dev:abc"].get("ntfy_topic") == "" and "kakao_state" not in _store["dev:abc"]
       and not bad[0] and again == okc, f"{okc} {bad} {again} {_store}")
+import bottomfinder.derivs as DXM  # noqa: E402
+_px = pd.DataFrame({"close": [100.0, 101, 102, 103, 104]}, index=pd.date_range("2026-01-01", periods=5, freq="h"))
+_al = DXM.align({"oi": pd.Series([10.0, 12, 15], index=pd.date_range("2026-01-01 02:00", periods=3, freq="h")),
+                 "fr": pd.Series([0.01], index=[pd.Timestamp("2026-01-01 00:30")])}, _px)
+check("코인 파생: 차트 봉 시각에 맞춤 · 받기 전 구간은 빼고 [시작 위치, 값] · 펀딩비는 직전 값 유지",
+      _al["oi"] == [2, [10.0, 12.0, 15.0]] and _al["fr"] == [1, [0.01, 0.01, 0.01, 0.01]] and DXM.align({"none": True}, _px) == {"none": 1}
+      and DXM.coin_of("BTC-USD") == "BTC" and DXM.coin_of("AAPL") is None, str(_al))
 utc = lambda y, m, d, h, mi: _dt(y, m, d, h, mi, tzinfo=_tz.utc)  # noqa: E731
 check("브리핑: 평일 아침 07:30~ · 저녁 18:00~ (한국 시간) · 주말 없음 · 하루 1번",
       BRF.due_briefs({}, {}, utc(2026, 12, 13, 22, 40)) == ["morning"] and BRF.due_briefs({}, {}, utc(2026, 12, 14, 9, 30)) == ["evening"]

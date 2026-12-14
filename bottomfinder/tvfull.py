@@ -975,6 +975,142 @@ const PICKS = [
   ['🛡 손절 관리', '슈퍼트렌드 + ATR', [['st', {}], ['atr2', {}]]],
   ['📐 이평 정배열', '이평 5·20·60 + 이격도', [['ma3', {}], ['disp', {}]]],
 ];
+// ================= 🧠 전문가 지표 (코인글래스식) — 코인 파생 · 주문 흐름 · 히트맵 · 빠져 있던 기술적 지표 =================
+const DX = (() => { const o = {}, dx = D.dx || {};
+  Object.keys(dx).forEach(k => { const v = dx[k]; if (!Array.isArray(v) || v.length !== 2 || !Array.isArray(v[1])) return;
+    const a = new Array(N).fill(null); v[1].forEach((x, j) => { if (v[0] + j < N) a[v[0] + j] = x; }); o[k] = a; });
+  return o; })();
+const fsv = v => v == null || !isFinite(v) ? '-' : (v < 0 ? '-' : '+') + fvol(Math.abs(v));
+const fpc = d => v => v == null || !isFinite(v) ? '-' : (v > 0 ? '+' : '') + v.toFixed(d) + '%';
+const f2 = d => v => v == null || !isFinite(v) ? '-' : v.toFixed(d);
+function needOk(def) {
+  if (!def.need) return true;
+  if (!D.coin) { say2('🪙 코인 차트에서만 볼 수 있어요 (선물 · 거래소 데이터)'); return false; }
+  const dx = D.dx || {};
+  if (def.need === 'coin') return true;
+  if (dx.wait) { say2('🪙 코인 선물 데이터를 받는 중이에요 — 몇 초 뒤 저절로 보여요'); return false; }
+  if (dx.none) { say2('🪙 이 코인은 OKX 선물이 없어 볼 수 없어요'); return false; }
+  const ok = (Array.isArray(def.need) ? def.need : [def.need]).every(k => DX[k]);
+  if (!ok) say2(def.need === 'kp' ? '🇰🇷 이 코인은 업비트 원화 마켓이 없어 김치 프리미엄을 볼 수 없어요' : '이 봉에서는 아직 데이터가 없어요');
+  return ok; }
+const diff = a => a.map((x, i) => x == null || i === 0 || a[i - 1] == null ? null : x - a[i - 1]);
+const cum = a => { let s = null; return a.map(x => x == null ? s : (s = (s || 0) + x)); };
+const tkd = () => DX.tb.map((b, i) => b == null || DX.ts[i] == null ? null : b - DX.ts[i]);
+// 캔들로 추정한 매수·매도 거래량 (모든 종목) — 종가가 봉의 위쪽일수록 매수 쪽
+const vdel = () => C.map((c, i) => { const r = H[i] - L[i]; return r > 0 ? (V[i] || 0) * ((c - L[i]) - (H[i] - c)) / r : 0; });
+
+Object.assign(CATN, {deriv: '🪙 코인 선물 (OI · 펀딩비 · 롱숏)', flow: '🌊 주문 흐름 (CVD · 델타)', heat: '🔥 히트맵'});
+Object.assign(IND, {
+  // ---- 🔥 히트맵 (가격 위에 색으로) ----
+  lqh: {nm: '청산 히트맵 (모델)', al: 'liquidation heatmap 청산 히트맵 coinglass 코인글래스 liq', cat: 'heat', ov: 1, heat: 'lqh', need: 'oi',
+    ps: [['s', '세기 (1~5)', 3]], cs: ['#FDE725'], desc: '코인 · 미결제약정이 늘어난 봉마다 10·25·50·100배 레버리지 청산 가격을 쌓아 색칠 — 밝을수록 청산 물량이 몰린 가격 (자석처럼 끌려가기 쉬움)',
+    calc: () => [], lab: () => '청산 히트맵'},
+  obh: {nm: '호가 히트맵 (실시간 호가 벽)', al: 'liquidity heatmap orderbook 호가 히트맵 유동성 벽 depth', cat: 'heat', ov: 1, heat: 'obh', need: 'coin',
+    ps: [], cs: ['#00E5FF'], desc: '코인 · OKX 현물 호가창(위·아래 ±12%)을 10초마다 받아 큰 주문이 쌓인 가격을 띠로 — 초록 = 매수 벽 · 빨강 = 매도 벽',
+    calc: () => [], lab: () => '호가 벽'},
+  // ---- 🪙 코인 선물 ----
+  oi: {nm: '미결제약정 (OI)', al: 'open interest oi 미결제 약정', cat: 'deriv', need: 'oi', ps: [], cs: ['#FFB300'], desc: '코인 · 아직 청산 안 된 선물 계약 총액($) — 가격과 같이 오르면 새 돈이 추세를 밀어 줌', fmt: v => '$' + fvol(v),
+    calc: () => [{v: DX.oi}], lab: () => 'OI (OKX USDT 무기한)'},
+  oid: {nm: '미결제약정 변화 (OI Delta)', al: 'open interest delta oi change 변화', cat: 'deriv', need: 'oi', ps: [], cs: ['#FFB300'], desc: '코인 · 봉마다 늘어난(+)/줄어든(−) 계약 — 급감 = 청산·포지션 정리', fmt: v => '$' + fsv(v),
+    calc: () => [{h: diff(DX.oi)}], lab: () => 'OI 변화'},
+  fr: {nm: '펀딩비', al: 'funding rate 펀딩 펀딩비 funding', cat: 'deriv', need: 'fr', ps: [], cs: ['#FF7043'], desc: '코인 · + = 롱이 숏에게 이자(롱 과열) · − = 숏 과열 — 극단이면 반대로 꺾이기 쉬움 (8시간마다)', fmt: fpc(4),
+    calc: () => [{h: DX.fr}], lv: () => [0.01, 0, -0.01], lab: () => '펀딩비 %'},
+  ls: {nm: '롱/숏 계정 비율', al: 'long short ratio accounts 롱숏 비율 계정', cat: 'deriv', need: 'ls', ps: [], cs: ['#26C6DA'], desc: '코인 · 롱 계정 수 ÷ 숏 계정 수 (개인 심리) — 너무 높으면 개미 롱 쏠림', fmt: f2(2),
+    calc: () => [{v: DX.ls}], lv: () => [1], lab: () => '롱/숏 계정'},
+  topls: {nm: '상위 트레이더 롱/숏 (계정·포지션)', al: 'top trader long short positions accounts 고래 상위 큰손', cat: 'deriv', need: ['ta', 'tp'], ps: [], cs: ['#AB47BC', '#FFD54F'],
+    desc: '코인 · 큰손(상위 트레이더)의 롱/숏 — 보라 = 계정 수 비율 · 노랑 = 포지션 크기 비율', fmt: f2(2),
+    calc: () => [{v: DX.ta}, {v: DX.tp}], lv: () => [1], lab: () => '상위 트레이더 롱/숏 (계정 · 포지션)'},
+  tkd: {nm: '테이커 매수−매도 (선물)', al: 'taker buy sell delta volume 테이커 매수 매도 델타', cat: 'flow', need: ['tb', 'ts'], ps: [], cs: ['#9AA0B4'],
+    desc: '코인 · 시장가로 산 돈 − 판 돈($) — 빨강 = 공격적 매수 우위', fmt: v => '$' + fsv(v), calc: () => [{h: tkd()}], lab: () => '테이커 델타'},
+  cvdx: {nm: 'CVD (선물 누적 델타)', al: 'cvd cumulative volume delta futures 누적 델타', cat: 'flow', need: ['tb', 'ts'], ps: [], cs: ['#00E5FF'],
+    desc: '코인 · 테이커 델타를 계속 더한 선 — 가격은 오르는데 CVD 가 내리면 힘 빠진 상승', fmt: v => '$' + fsv(v), calc: () => [{v: cum(tkd())}], lab: () => '선물 CVD'},
+  tkr: {nm: '테이커 매수/매도 비율', al: 'taker buy sell ratio 테이커 비율', cat: 'flow', need: ['tb', 'ts'], ps: [], cs: ['#66BB6A'], desc: '코인 · 1 위 = 매수 우위', fmt: f2(3),
+    calc: () => [{v: DX.tb.map((b, i) => b == null || !DX.ts[i] ? null : b / DX.ts[i])}], lv: () => [1], lab: () => '테이커 매수/매도'},
+  cbp: {nm: '코인베이스 프리미엄', al: 'coinbase premium index 코인베이스 프리미엄 미국', cat: 'deriv', need: 'cbp', ps: [], cs: ['#2962FF'],
+    desc: '코인 · 코인베이스(미국) 가격이 해외보다 비싼 정도 — + 면 미국 큰손 매수세', fmt: fpc(3), calc: () => [{h: DX.cbp}], lv: () => [0], lab: () => '코인베이스 프리미엄 %'},
+  kp: {nm: '김치 프리미엄', al: 'kimchi premium 김프 김치 프리미엄 업비트', cat: 'deriv', need: 'kp', ps: [], cs: ['#EF5350'],
+    desc: '코인 · 업비트 원화 가격이 해외(OKX × 원/달러)보다 비싼 정도 — 너무 높으면 국내 과열 · 마이너스(역프)면 국내 공포', fmt: fpc(2), calc: () => [{h: DX.kp}], lv: () => [0], lab: () => '김치 프리미엄 %'},
+  fng: {nm: '공포·탐욕 지수 (코인)', al: 'fear greed index 공포 탐욕', cat: 'deriv', need: 'fng', ps: [], cs: ['#FFCA28'],
+    desc: '코인 · 0 극단 공포 ~ 100 극단 탐욕 (하루 단위) — 공포에 사고 탐욕에 팔기', fmt: f2(0), calc: () => [{v: DX.fng}], lv: () => [75, 50, 25], rg: [0, 100], lab: () => '공포·탐욕'},
+  // ---- 🌊 주문 흐름 (모든 종목 · 캔들로 추정) ----
+  vdel: {nm: '거래량 델타 (추정)', al: 'volume delta buy sell 매수 매도 델타 추정', cat: 'flow', ps: [], cs: ['#9AA0B4'],
+    desc: '모든 종목 · 봉 안에서 종가 위치로 매수·매도 거래량을 나눈 추정치 — 빨강 = 매수 우위', fmt: fsv, calc: () => [{h: vdel()}], lab: () => '거래량 델타 (추정)'},
+  cvd: {nm: 'CVD (누적 거래량 델타 · 추정)', al: 'cvd cumulative volume delta 누적 델타 추정', cat: 'flow', ps: [], cs: ['#00E5FF'],
+    desc: '모든 종목 · 거래량 델타를 계속 더한 선 — 가격과 반대로 가면 다이버전스', fmt: fsv, calc: () => [{v: cum(vdel())}], lab: () => 'CVD (추정)'},
+  // ---- 빠져 있던 기술적 지표 ----
+  kdj: {nm: 'KDJ', al: 'kdj 스토캐스틱 j', cat: 'osc', ps: [['n', '기간', 9], ['a', 'K 평활', 3], ['b', 'D 평활', 3]], cs: ['#FFD54F', '#26C6DA', '#EC407A'], desc: 'K·D 교차 + J(=3K−2D) 로 과열·침체를 빨리',
+    calc: p => { const hi = hh(H, p.n), lo = ll(L, p.n); let k = 50, d = 50; const K = [], Dd = [], J = [];
+      C.forEach((c, i) => { if (hi[i] == null) { K.push(null); Dd.push(null); J.push(null); return; } const rsv = hi[i] === lo[i] ? 50 : (c - lo[i]) / (hi[i] - lo[i]) * 100;
+        k = ((p.a - 1) * k + rsv) / p.a; d = ((p.b - 1) * d + k) / p.b; K.push(k); Dd.push(d); J.push(3 * k - 2 * d); });
+      return [{v: K}, {v: Dd}, {v: J}]; }, lv: () => [80, 20], lab: p => `KDJ ${p.n}, ${p.a}, ${p.b}`},
+  psy: {nm: '심리선 (PSY)', al: 'psychological line psy 심리도', cat: 'osc', ps: [['n', '기간', 12], ['m', '평균', 6]], cs: ['#FF7043', '#9AA0B4'], desc: 'N봉 중 오른 봉 비율 — 75 위 과열 · 25 아래 침체',
+    calc: p => { const up = C.map((c, i) => i && c > C[i - 1] ? 1 : 0), s = sma(up, p.n).map(x => x == null ? null : x * 100); return [{v: s}, {v: smaN(s, p.m)}]; }, lv: () => [75, 25], rg: [0, 100], lab: p => `PSY ${p.n}`},
+  vr: {nm: '거래량 비율 (VR)', al: 'volume ratio vr 거래량 비율', cat: 'vol', ps: [['n', '기간', 26]], cs: ['#42A5F5'], desc: '오른 날 거래량 ÷ 내린 날 거래량 ×100 — 70 아래 바닥권 · 300 위 과열',
+    calc: p => [{v: C.map((c, i) => { if (i < p.n) return null; let u = 0, d = 0; for (let j = i - p.n + 1; j <= i; j++) { const v = V[j] || 0; if (C[j] > C[j - 1]) u += v; else if (C[j] < C[j - 1]) d += v; else { u += v / 2; d += v / 2; } } return d ? u / d * 100 : null; })}],
+    lv: () => [300, 150, 70], lab: p => `VR ${p.n}`},
+  cr: {nm: '에너지 지표 (CR)', al: 'cr energy index 중간값', cat: 'osc', ps: [['n', '기간', 26]], cs: ['#AB47BC'], desc: '전날 중간값 대비 오늘 힘 — 40 아래 바닥 · 300 위 과열',
+    calc: p => [{v: C.map((_, i) => { if (i < p.n) return null; let a = 0, b = 0; for (let j = i - p.n + 1; j <= i; j++) { const m = (H[j - 1] + L[j - 1]) / 2; a += Math.max(0, H[j] - m); b += Math.max(0, m - L[j]); } return b ? a / b * 100 : null; })}],
+    lv: () => [300, 100, 40], lab: p => `CR ${p.n}`},
+  brar: {nm: 'BRAR (인기·의욕 지표)', al: 'brar ar br 인기 의욕', cat: 'osc', ps: [['n', '기간', 26]], cs: ['#FFD54F', '#26C6DA'], desc: 'AR = 시가 기준 매수 인기 · BR = 전날 종가 기준 의욕 — 둘 다 50 아래 바닥권',
+    calc: p => { const ar = [], br = []; C.forEach((_, i) => { if (i < p.n) { ar.push(null); br.push(null); return; } let a1 = 0, a2 = 0, b1 = 0, b2 = 0;
+      for (let j = i - p.n + 1; j <= i; j++) { a1 += H[j] - O[j]; a2 += O[j] - L[j]; b1 += Math.max(0, H[j] - C[j - 1]); b2 += Math.max(0, C[j - 1] - L[j]); }
+      ar.push(a2 ? a1 / a2 * 100 : null); br.push(b2 ? b1 / b2 * 100 : null); }); return [{v: ar}, {v: br}]; }, lv: () => [150, 100, 50], lab: p => `BRAR ${p.n}`},
+  sqz: {nm: '스퀴즈 모멘텀 (LazyBear)', al: 'squeeze momentum lazybear ttm 스퀴즈', cat: 'osc', ps: [['n', 'BB 기간', 20], ['k', 'KC 배수', 1.5]], cs: ['#9AA0B4'],
+    desc: '볼린저가 켈트너 안으로 좁아지면 에너지 응축 → 막대 방향으로 터지기 쉬움', fmt: f2(2),
+    calc: p => { const hi = hh(H, p.n), lo = ll(L, p.n), m = sma(C, p.n); const x = C.map((c, i) => hi[i] == null || m[i] == null ? null : c - ((hi[i] + lo[i]) / 2 + m[i]) / 2);
+      return [{h: linreg(x.map(v => v ?? 0), p.n).map((v, i) => x[i] == null ? null : v)}]; }, lv: () => [0], lab: p => `Squeeze ${p.n}, ${p.k}`},
+  wt: {nm: '웨이브트렌드 (LazyBear)', al: 'wavetrend wave trend lazybear 웨이브', cat: 'osc', ps: [['a', '채널', 10], ['b', '평균', 21]], cs: ['#26C6DA', '#EF5350'],
+    desc: '두 선 교차 — +60 위 과열에서 아래로 꺾이면 매도 · −60 아래에서 위로 꺾이면 매수',
+    calc: p => { const ap = C.map((c, i) => (H[i] + L[i] + c) / 3), esa = ema(ap, p.a), dd = ema(ap.map((v, i) => esa[i] == null ? null : Math.abs(v - esa[i])), p.a);
+      const ci = ap.map((v, i) => esa[i] == null || !dd[i] ? null : (v - esa[i]) / (0.015 * dd[i])), w1 = ema(ci, p.b); return [{v: w1}, {v: smaN(w1, 4)}]; },
+    lv: () => [60, 0, -60], lab: p => `WaveTrend ${p.a}, ${p.b}`},
+  sd: {nm: '표준편차', al: 'standard deviation stdev 표준편차 변동성', cat: 'vol', ps: [['n', '기간', 20]], cs: ['#FF9800'], desc: '가격이 평균에서 흩어진 정도 — 커지면 변동성 확대', calc: p => [{v: stdev(C, p.n)}], lab: p => `StdDev ${p.n}`},
+  bbi: {nm: '불·베어 지수 (BBI)', al: 'bbi bull bear index 다空', cat: 'trend', ov: 1, ps: [], cs: ['#E040FB'], desc: '3·6·12·24 이평 평균 — 가격이 위면 강세',
+    calc: () => { const a = sma(C, 3), b = sma(C, 6), c = sma(C, 12), d = sma(C, 24); return [{v: C.map((_, i) => d[i] == null ? null : (a[i] + b[i] + c[i] + d[i]) / 4)}]; }, lab: () => 'BBI'},
+});
+PICKS.push(['🧲 청산 사냥 (코인)', '청산 히트맵 + 미결제약정 + 펀딩비 — 코인글래스 인기 조합', [['lqh', {}], ['oi', {}], ['fr', {}]]],
+           ['🌊 주문 흐름 (코인)', '호가 벽 + 선물 CVD + 테이커 델타', [['obh', {}], ['cvdx', {}], ['tkd', {}]]],
+           ['🐋 큰손 따라가기 (코인)', '상위 트레이더 롱숏 + 롱숏 계정 + 코인베이스 프리미엄', [['topls', {}], ['ls', {}], ['cbp', {}]]]);
+
+// ---- 🔥 히트맵 계산 ----
+const HEATS = {};
+function liqHeat(p) {   // 코인글래스 방식 모델: OI 가 늘어난 봉 = 새 포지션 → 레버리지별 청산 가격에 쌓고, 가격이 지나가면 지움
+  const oi = DX.oi; let s = oi.findIndex(x => x != null); if (s < 1) s = 1;
+  let lo = Infinity, hi = -Infinity; for (let i = s; i < N; i++) { lo = Math.min(lo, L[i]); hi = Math.max(hi, H[i]); }
+  lo *= 0.88; hi *= 1.12; const B = 180, w = (hi - lo) / B, LEV = [[10, .3], [25, .3], [50, .25], [100, .15]];
+  const lb = new Float64Array(B), sb = new Float64Array(B), grid = new Float32Array(N * B); let mx = 0; const vals = [];
+  for (let i = s; i < N; i++) {
+    for (let b = 0; b < B; b++) { const pb = lo + (b + .5) * w; if (pb >= L[i]) lb[b] = 0; if (pb <= H[i]) sb[b] = 0; lb[b] *= 0.997; sb[b] *= 0.997; }
+    const d = oi[i] != null && oi[i - 1] != null ? oi[i] - oi[i - 1] : 0;
+    if (d > 0) { const ls = DX.ls && DX.ls[i] ? DX.ls[i] / (1 + DX.ls[i]) : 0.5;
+      LEV.forEach(([lv, wt]) => { const pl = C[i] * (1 - 1 / lv + 0.005), ps = C[i] * (1 + 1 / lv - 0.005);
+        const bl = Math.floor((pl - lo) / w), bs = Math.floor((ps - lo) / w);
+        if (bl >= 0 && bl < B) lb[bl] += d * wt * ls; if (bs >= 0 && bs < B) sb[bs] += d * wt * (1 - ls); }); }
+    for (let b = 0; b < B; b++) { const v = lb[b] + sb[b]; grid[i * B + b] = v; if (v > 0) vals.push(v); }
+  }
+  vals.sort((a, b) => a - b); mx = vals.length ? vals[Math.floor(vals.length * (0.995 - (p.s - 3) * 0.02))] || vals[vals.length - 1] : 1;
+  return {kind: 'grid', lo, w, B, grid, s, mx};
+}
+function heatColor(t, a) {   // 보라 → 청록 → 노랑 (코인글래스와 비슷한 색)
+  t = Math.max(0, Math.min(1, t)); const st = [[59, 15, 112], [33, 145, 140], [94, 201, 98], [253, 231, 37]]; const x = t * 3, k = Math.min(2, Math.floor(x)), f = x - k;
+  const c = st[k].map((v, j) => Math.round(v + (st[k + 1][j] - v) * f)); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
+let obTimer = null;
+async function obPoll() {   // OKX 현물 호가 (브라우저에서 바로 · 10초마다)
+  try { const r = await fetch(`https://www.okx.com/api/v5/market/books-full?instId=${D.coin}-USDT&sz=5000`); const j = await r.json(); const b = j.data && j.data[0]; if (!b) return;
+    const bid = +b.bids[0][0], ask = +b.asks[0][0], mid = (bid + ask) / 2, k = C[N - 1] / mid;   // 원화 차트면 원화로 바꿈
+    const lo = mid * 0.88, hi = mid * 1.12, B = 160, w = (hi - lo) / B, bb = new Float64Array(B), ab = new Float64Array(B);
+    b.bids.forEach(([p, s]) => { const i = Math.floor((+p - lo) / w); if (i >= 0 && i < B) bb[i] += +p * +s; });
+    b.asks.forEach(([p, s]) => { const i = Math.floor((+p - lo) / w); if (i >= 0 && i < B) ab[i] += +p * +s; });
+    const mx = Math.max(...bb, ...ab) || 1;
+    HEATS.obh = {kind: 'band', lo: lo * k, w: w * k, B, bb, ab, mx, at: new Date()}; overlay.heats = HEATS; overlay.update();
+  } catch (e) {} }
+function setHeats() {
+  const on = new Set(PREF.ind.filter(x => IND[x.id] && IND[x.id].heat && !x.hide).map(x => x.id));
+  Object.keys(HEATS).forEach(k => { if (!on.has(k)) delete HEATS[k]; });
+  if (on.has('lqh')) { const inst = PREF.ind.find(x => x.id === 'lqh'); if (DX.oi) HEATS.lqh = liqHeat(pOf(inst)); }
+  if (on.has('obh') && D.coin) { if (!obTimer) { obPoll(); obTimer = setInterval(obPoll, 10000); } } else if (obTimer) { clearInterval(obTimer); obTimer = null; }
+  overlay.heats = HEATS; overlay.update(); }
+
 const POPULAR = ['rsi', 'macd', 'bb', 'ema', 'sma', 'vol2', 'stoch', 'ma3', 'st', 'adx', 'hma', 'vwma', 'pivot', 'ao', 'tsi', 'vortex'];
 const pOf = inst => { const o = {}; (IND[inst.id].ps || []).forEach(([k, , dv]) => o[k] = inst.p && inst.p[k] != null && isFinite(inst.p[k]) ? +inst.p[k] : dv); return o; };
 const MAPAL = ['#FFD54F', '#FF5252', '#66BB6A', '#42A5F5', '#AB47BC', '#FF9800', '#26C6DA', '#F06292'];
@@ -983,26 +1119,31 @@ const colOf = (inst, j) => (inst.c && inst.c[j]) ||
    : IND[inst.id].cs[j] || IND[inst.id].cs[0] || '#9AA0B4');
 let indSeries = [], indPanes = [];
 function clearInds() { indSeries.forEach(s => { try { main.removeSeries(s); } catch (e) {} }); indSeries = []; indPanes.forEach(k => removePane(k)); indPanes = []; }
-function fmtV(def, v) { return v == null || !isFinite(v) ? '-' : def.fv ? fvol(v) : def.pr ? f(v) : fx(v, def.nd != null ? D.nd + def.nd : Math.abs(v) >= 1000 ? 0 : 2); }
+function fmtV(def, v) { return v == null || !isFinite(v) ? '-' : def.fmt ? def.fmt(v) : def.fv ? fvol(v) : def.pr ? f(v) : fx(v, def.nd != null ? D.nd + def.nd : Math.abs(v) >= 1000 ? 0 : 2); }
 function applyInds() {
   clearInds();
   PREF.ind.filter(x => IND[x.id]).forEach(inst => {
-    const def = IND[inst.id], p = pOf(inst), out = def.calc(p);
+    const def = IND[inst.id];
+    if (def.need && !needOk(def)) return;
+    if (def.heat) return;   // 히트맵은 그림 레이어에 (아래 setHeats)
+    const p = pOf(inst), out = def.calc(p);
+    if (!out.length) return;
     if (def.ov) { if (inst.hide) return; out.forEach((o, j) => { if (!o.v) return;
         const s = main.addLineSeries({...lopt(colOf(inst, j), inst.w || def.w || 1, false), ...(def.dots ? {lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5} : {})});
         s.setData(ser(o.v)); indSeries.push(s); }); return; }
     const k = 'u:' + inst.u; indPanes.push(k);
     mkPane(k, def.fv ? 90 : 105, ch => { let first = null; const vals = [];
       out.forEach((o, j) => { let s;
-        if (o.h) { s = ch.addHistogramSeries({priceLineVisible: false, lastValueVisible: false, ...(o.vol ? {priceFormat: {type: 'volume'}} : {})});
+        if (o.h) { s = ch.addHistogramSeries({priceLineVisible: false, lastValueVisible: false, ...(o.vol ? {priceFormat: {type: 'volume'}} : def.fmt ? {priceFormat: {type: 'custom', formatter: def.fmt, minMove: 1e-6}} : {})});
           s.setData(o.h.map((v, i) => v == null ? {time: D.t[i]} : {time: D.t[i], value: v, color: o.vol ? (C[i] >= O[i] ? 'rgba(239,83,80,.6)' : 'rgba(41,98,255,.6)') : v >= 0 ? 'rgba(239,83,80,.7)' : 'rgba(41,98,255,.7)'})); }
-        else { s = ch.addLineSeries({color: colOf(inst, j), lineWidth: inst.w || 1.5, priceLineVisible: false, ...(def.pr ? {priceFormat: pf} : def.fv ? {priceFormat: {type: 'volume'}} : {})}); s.setData(ser(o.v)); }
+        else { s = ch.addLineSeries({color: colOf(inst, j), lineWidth: inst.w || 1.5, priceLineVisible: false, ...(def.pr ? {priceFormat: pf} : def.fv ? {priceFormat: {type: 'volume'}} : def.fmt ? {priceFormat: {type: 'custom', formatter: def.fmt, minMove: 1e-6}} : {})}); s.setData(ser(o.v)); }
         if (!first) first = s; vals.push(o.v || o.h); });
       (def.lv ? def.lv(p) : []).forEach(v => first.createPriceLine({price: v, color: '#5D6378', lineWidth: 1, lineStyle: LC.LineStyle.Dotted, axisLabelVisible: false}));
       if (def.rg) first.applyOptions({autoscaleInfoProvider: () => ({priceRange: {minValue: def.rg[0], maxValue: def.rg[1]}})});
       return {first, val: i => vals[0][i], leg: i => `${def.lab(p)} ` + vals.map((a, j) => `<b style="color:${out[j].h && !out[j].vol ? '#9AA0B4' : colOf(inst, j)}">${fmtV(def, a[i])}</b>`).join(' ')};
     }, () => removeInd(inst.u), () => openSet(inst.u));
   });
+  try { setHeats(); } catch (e) {}
   renderLg2(); legends(); try { btnSync(); } catch (e) {}
 }
 function addInd(id, p) { PREF.ind.push({u: uid(), id, p: p || {}}); savePref(); applyInds(); }
@@ -1040,7 +1181,7 @@ document.querySelectorAll('[data-o],[data-p]').forEach(b => { const m = b.datase
 // ---------- 지표 창 (검색 · 즐겨찾기 · 분류) ----------
 const dlg = document.getElementById('dlg'), qEl = document.getElementById('q'), catsEl = document.getElementById('cats'), itemsEl = document.getElementById('items');
 let CAT = 'pop';
-const CATS = [['fav', '⭐ 즐겨찾기'], ['pop', '🔥 많이 쓰는 지표'], ['all', '📈 기술적 지표'], ['app', '🎯 이 앱 전용'], ['pick', '🧩 추천 조합'], ['mine', '💾 내 지표 세트'], ['on', '✅ 지금 켠 지표']];
+const CATS = [['fav', '⭐ 즐겨찾기'], ['pro', '🧠 전문가 (코인글래스식)'], ['pop', '🔥 많이 쓰는 지표'], ['all', '📈 기술적 지표'], ['app', '🎯 이 앱 전용'], ['pick', '🧩 추천 조합'], ['mine', '💾 내 지표 세트'], ['on', '✅ 지금 켠 지표']];
 function openDlg(cat) { if (cat) CAT = cat; dlg.classList.add('show'); qEl.value = ''; renderCats(); renderItems(); if (!MOBILE) setTimeout(() => qEl.focus(), 30); }
 // 위쪽 버튼 · 이 앱 전용으로 켠 것 (가격 위 선 · 아래 패널 · 매물대/매매선/신호)
 function builtOn() { const out = [], seen = new Set();
@@ -1066,6 +1207,10 @@ function renderItems() {
     h = ids.map(indRow).join('') + apps.map(appRow).join(''); if (!h) h = `<div class="hint">'${qEl.value}' 와 맞는 지표가 없어요. 다른 이름(영어 약자도 돼요)으로 찾아보세요.</div>`; }
   else if (CAT === 'fav') h = PREF.fav.filter(id => IND[id]).map(indRow).join('') || `<div class="hint">☆ 를 눌러 자주 쓰는 지표를 모아 두세요.</div>`;
   else if (CAT === 'pop') h = POPULAR.map(indRow).join('');
+  else if (CAT === 'pro') h = `<div class="hint">코인글래스 같은 전문가 차트에서 많이 보는 것들 — 🪙 표시는 코인 차트 전용 (OKX 선물 · 코인베이스 · 업비트 데이터)</div>` +
+    [['heat', ['lqh', 'obh']], ['deriv', ['oi', 'oid', 'fr', 'ls', 'topls', 'cbp', 'kp', 'fng']], ['flow', ['tkd', 'cvdx', 'tkr', 'vdel', 'cvd']],
+     ['osc', ['kdj', 'sqz', 'wt', 'psy', 'cr', 'brar']], ['vol', ['vr', 'sd']], ['trend', ['bbi']]]
+      .map(([c, ids]) => `<div class="hint" style="font-weight:800;color:#B2B5BE">${CATN[c]}</div>` + ids.map(indRow).join('')).join('');
   else if (CAT === 'all') h = Object.keys(CATN).map(c => `<div class="hint" style="font-weight:800;color:#B2B5BE">${CATN[c]}</div>` + Object.keys(IND).filter(id => IND[id].cat === c).map(indRow).join('')).join('');
   else if (CAT === 'app') h = APPI.filter(a => !(a[0] === 'score' && !D.bot.length) && !(a[3] === 'plan' && !D.lines.some(l => l.g === a[0])) && !(a[0] === 'ev' && !D.ev.length)).map(appRow).join('');
   else if (CAT === 'pick') h = `<div class="hint">누르면 지금 켠 '추가 지표'가 이 조합으로 바뀌어요.</div>` + PICKS.map((p, i) => `<div class="it" data-pick="${i}"><div><div class="nm">${p[0]}</div><div class="ds">${p[1]}</div></div><span class="bt"><button>적용</button></span></div>`).join('');
