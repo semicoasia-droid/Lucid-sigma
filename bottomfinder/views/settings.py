@@ -14,7 +14,9 @@ def render(pages: list[str], labels: dict):
     if kb:
         ok, why = kb
         (st.success if ok else st.error)(
-            ("💬 **카카오톡 알림이 연결됐어요!** 카카오톡 '나와의 채팅'에 연결 완료 메시지가 왔는지 확인하세요." + (f"\n\n⚠️ {why}" if why else ""))
+            ("💬 **카카오톡 알림이 연결됐어요!** 카카오톡 '나와의 채팅'에 연결 완료 메시지가 왔는지 확인하세요.\n\n"
+             "이 화면이 새 창으로 열렸다면 닫고 원래 앱으로 돌아가셔도 돼요 — 앱도 몇 초 안에 '연결됨'으로 바뀌어요."
+             + (f"\n\n⚠️ {why}" if why else ""))
             if ok else f"💬 **카카오톡 연결 실패** — {why}\n\n아래 🔔 알림 › 💬 카카오톡 알림에서 다시 눌러 주세요. 계속 안 되면 이 문구를 알려 주세요.")
         if st.button("확인", key="kb_ok"):
             st.session_state.pop("_kakao_banner", None)

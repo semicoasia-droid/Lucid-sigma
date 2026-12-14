@@ -213,6 +213,7 @@ def _kakao_setup():
                     "2. **'카카오톡 메시지 전송'에 동의** → 이 앱으로 돌아오면 끝\n"
                     "3. 카카오톡 '나와의 채팅'에 **연결 완료** 메시지가 와요")
         st.link_button("💬 카카오톡 연결", A.kakao_login_url(cfg["kakao_state"]), type="primary", width="stretch")
+        _kakao_wait()
         st.caption("가족은 각자 자기 휴대폰에서 연결하면 각자 카톡으로 받아요. 이 앱은 '나에게 보내기'만 쓰고, 친구 목록 · 대화 내용은 보지 않아요.")
     if cfg.get("ntfy_topic"):
         with st.expander("예전 방식(ntfy) 쓰는 중", expanded=False):
@@ -221,6 +222,21 @@ def _kakao_setup():
                 cfg["ntfy_topic"] = ""
                 US.put("settings", cfg)
                 st.rerun()
+
+
+@st.fragment(run_every=4)
+def _kakao_wait():
+    """카카오 로그인이 다른 창에서 끝나면 이 화면도 스스로 '연결됨'으로 (앱을 다시 켜지 않아도). 10분 동안만 확인."""
+    import time
+    t0 = st.session_state.setdefault("_kk_wait_t0", time.time())
+    if time.time() - t0 > 600:
+        return
+    try:
+        if (US.get("settings", {}, max_age=0) or {}).get("kakao_refresh"):
+            st.session_state.pop("_kk_wait_t0", None)
+            st.rerun(scope="app")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _setup(is_local: bool):
