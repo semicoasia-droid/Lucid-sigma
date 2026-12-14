@@ -188,6 +188,16 @@ SITE = "https://lucid-sigma.streamlit.app"
 KMAX = 200          # 카카오 텍스트 메시지 한 개 최대 글자 수
 KPARTS = 6          # 긴 브리핑은 최대 6개로 나눠 보냄
 _KTOK: dict = {}    # refresh 토큰 → (access 토큰, 만료 시각)  (메모리에만)
+_KPEND: dict = {}   # 연결 요청 state → (사용자, 시각) — 서버 메모리. 카카오에서 돌아올 때 기기(브라우저)가 바뀌었거나
+                    # 아직 기기 ID 를 모를 때도 누구의 요청인지 알 수 있게 (1시간 유효)
+
+
+def kakao_pending(state: str, user: str) -> None:
+    """연결 버튼을 보여 줄 때 서버에 '이 요청 = 이 사람'을 기억."""
+    now = time.time()
+    for k in [k for k, v in _KPEND.items() if now - v[1] > 3600]:
+        _KPEND.pop(k, None)
+    _KPEND[state] = (user, now)
 
 
 def kakao_keys() -> dict:
@@ -327,9 +337,15 @@ def kakao_callback(code: str, state: str) -> tuple[bool, str]:
     if not state or len(state) < 16:
         return False, "잘못된 연결 요청이에요."
     who = None
+    p = _KPEND.get(state)
+    if p and time.time() - p[1] <= 3600:   # 0) 서버가 기억해 둔 요청 (가장 확실)
+        try:
+            who = (p[0], US._read(p[0], "settings", {}) or {})  # noqa: SLF001
+        except Exception:  # noqa: BLE001
+            who = None
     try:                                   # 1) 지금 이 기기(같은 브라우저로 돌아온 경우)
-        cur = US.get("settings", {}, max_age=0) or {}
-        if cur.get("kakao_state") == state:
+        cur = {} if who else (US.get("settings", {}, max_age=0) or {})
+        if not who and cur.get("kakao_state") == state:
             who = (W.current_user(), cur)
     except Exception:  # noqa: BLE001
         pass
@@ -346,6 +362,7 @@ def kakao_callback(code: str, state: str) -> tuple[bool, str]:
     except Exception as e:  # noqa: BLE001
         return False, f"카카오 로그인 확인에 실패했어요 ({e})"
     s.pop("kakao_state", None)
+    _KPEND.pop(state, None)
     s["kakao_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
     s["ntfy_topic"] = ""
     US._write(email, "settings", s)  # noqa: SLF001

@@ -208,6 +208,7 @@ def _kakao_setup():
         if not cfg.get("kakao_state"):
             cfg["kakao_state"] = secrets.token_urlsafe(24)
             US.put("settings", cfg)
+        A.kakao_pending(cfg["kakao_state"], W.current_user())
         st.markdown("1. 아래 **카카오톡 연결**을 누르고 카카오 계정으로 로그인\n"
                     "2. **'카카오톡 메시지 전송'에 동의** → 이 앱으로 돌아오면 끝\n"
                     "3. 카카오톡 '나와의 채팅'에 **연결 완료** 메시지가 와요")

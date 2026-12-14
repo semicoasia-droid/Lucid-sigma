@@ -254,6 +254,22 @@ AL.push({"kakao_refresh": "x", "ntfy_topic": "y"}, "d")
 AL.kakao_send, AL.ntfy_send = _k, _n
 check("알림 보내는 곳: 카카오톡 우선 · 연결 안 했으면 예전 ntfy · 카톡 실패면 ntfy 로 대신 · 둘 다 없으면 안 보냄",
       _sent == [("kakao", "a"), ("ntfy", "b"), ("kakao-fail", "d"), ("ntfy", "d")] and r0 is False and AL.has_push({"kakao_refresh": "x"}) and not AL.has_push({}), str(_sent))
+import bottomfinder.userstore as _US  # noqa: E402
+_store = {"dev:abc": {"kakao_state": "S" * 24, "ntfy_topic": "old"}}
+_r, _w, _ex, _ks, _au, _g = _US._read, _US._write, AL.kakao_exchange, AL.kakao_send, _US.all_users, _US.get
+_US._read = lambda u, f, d=None: dict(_store.get(u, {}))
+_US._write = lambda u, f, v: _store.__setitem__(u, v)
+_US.all_users = lambda: []
+_US.get = lambda *a, **k: {}
+AL.kakao_exchange = lambda code: "RT-" + code
+AL.kakao_send = lambda s, t: (True, "")
+AL.kakao_pending("S" * 24, "dev:abc")
+okc = AL.kakao_callback("c1", "S" * 24)
+bad = AL.kakao_callback("c2", "Z" * 24)
+_US._read, _US._write, AL.kakao_exchange, AL.kakao_send, _US.all_users, _US.get = _r, _w, _ex, _ks, _au, _g
+check("카톡 연결: 카카오에서 돌아올 때 기기를 몰라도 서버가 기억한 요청으로 그 사람에게 저장 · ntfy 끔 · 모르는 요청은 거절",
+      okc[0] and _store["dev:abc"].get("kakao_refresh") == "RT-c1" and _store["dev:abc"].get("ntfy_topic") == "" and "kakao_state" not in _store["dev:abc"]
+      and not bad[0], f"{okc} {bad} {_store}")
 utc = lambda y, m, d, h, mi: _dt(y, m, d, h, mi, tzinfo=_tz.utc)  # noqa: E731
 check("브리핑: 평일 아침 07:30~ · 저녁 18:00~ (한국 시간) · 주말 없음 · 하루 1번",
       BRF.due_briefs({}, {}, utc(2026, 12, 13, 22, 40)) == ["morning"] and BRF.due_briefs({}, {}, utc(2026, 12, 14, 9, 30)) == ["evening"]
