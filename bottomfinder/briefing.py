@@ -1,13 +1,13 @@
-"""📰 휴대폰(ntfy)으로 보내는 소식 — 속보 · 관심종목 뉴스 · 아침 브리핑 · 장 마감 요약.
+"""📰 휴대폰(카카오톡)으로 보내는 소식 — 속보는 실시간 · 나머지 뉴스는 아침/저녁 브리핑에 모아서.
 
 사이트 서버의 실시간 감시(realtime.py · 3분마다)가, 서버가 꺼져 있으면 GitHub 알림 작업(alerts_job.py)이 사용자마다 부른다. 뉴스는 '실시간 뉴스' 화면과 같은 자료(news_feed)를 쓴다.
 보낸 뉴스는 사용자 저장소의 news_state 에 기억해 두어 같은 소식을 두 번 보내지 않는다.
 
 설정(⚙️ › 알림 › 받을 소식) — 모두 기본 켜짐:
-  news_breaking  속보 · 중요 뉴스 (중요도 70 이상 또는 '속보' · 1시간 안 · 한 번에 최대 3건)
-  news_watch     내 관심종목이 제목에 나온 뉴스 (중요도 40 이상 · 1시간 30분 안 · 한 번에 최대 3건)
-  brief_morning  아침 브리핑 (평일 07:30~10:00 KST 첫 실행 때 1번)
-  brief_close    장 마감 요약 — 한국장(15:35~17:30) · 미국장(05:30~07:30, 화~토)
+  news_breaking  속보 · 중요 뉴스만 실시간 (중요도 70 이상 또는 '속보' · 1시간 안 · 한 번에 최대 3건)
+  brief_morning  아침 브리핑 (평일 07:30~10:00 KST 첫 실행 때 1번) — 미국장 마감 · 오늘 일정 · 주요 뉴스 · 내 관심종목 뉴스
+  brief_evening  저녁 브리핑 (평일 18:00~21:00 KST) — 한국장 마감 · 오늘 주요 뉴스 · 내 관심종목 뉴스 · 오늘 밤 일정
+  (2026-12-14 사용자 요청: 관심종목 뉴스를 실시간으로 보내지 않고 브리핑에 모음 · 장 마감 요약은 브리핑으로 합침)
 """
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ from zoneinfo import ZoneInfo
 
 KST = ZoneInfo("Asia/Seoul")
 ROOT = Path(__file__).resolve().parent.parent
-OPTIONS = {"news_breaking": "속보 · 중요 뉴스", "news_watch": "내 관심종목 뉴스", "brief_morning": "아침 시장 브리핑 (평일 아침)",
-           "brief_close": "장 마감 요약 (한국장 · 미국장)",
+OPTIONS = {"news_breaking": "🚨 속보 · 중요 뉴스 (실시간)", "brief_morning": "☀️ 아침 브리핑 (평일 07:30 · 관심종목 뉴스 포함)",
+           "brief_evening": "🌙 저녁 브리핑 (평일 18:00 · 관심종목 뉴스 포함)",
            "md_k1": "📅 한국 K1 신호 (며칠 보유)", "md_btc": "₿ 비트코인 200일선 바뀔 때"}
 _FEED: dict = {"t": 0.0, "v": None}
 
@@ -73,22 +73,6 @@ def news_messages(settings: dict, watch: list[dict] | None, sent: set, now: date
         br = sorted(br, key=lambda i: -i.get("importance", 0))[:3]
         if br:
             out.append(("🚨 <b>속보 · 중요 뉴스</b>\n" + "\n".join(_line(i) for i in br), [i["id"] for i in br]))
-    if on(settings, "news_watch") and watch:
-        pats = NF._watch_patterns(watch)  # noqa: SLF001
-        names = {d.get("ticker"): (d.get("name") or d.get("ticker")) for d in watch}
-        hit = []
-        for it in items:
-            if it["id"] in sent or _age_min(it, now) > 90 or it.get("importance", 0) < 40:
-                continue
-            text = f"{it.get('title', '')} {it.get('title_ko', '')}"
-            tks = [tk for tk, rx in pats if rx.search(text)]
-            if tks:
-                hit.append((it, tks))
-        hit = sorted(hit, key=lambda x: -x[0].get("importance", 0))[:3]
-        if hit:
-            out.append(("⭐ <b>내 관심종목 뉴스</b>\n" + "\n".join(
-                f"{_line(it)}\n   └ {html.escape(', '.join(names.get(t, t) for t in tks))}" for it, tks in hit),
-                [it["id"] for it, _ in hit]))
     return out
 
 
@@ -113,22 +97,44 @@ def _events(day: str) -> list[str]:
         return []
 
 
-def brief(kind: str, now: datetime | None = None) -> str:
-    """kind = morning | kr_close | us_close."""
+def _watch_news(watch: list[dict] | None, hours: float, now: datetime, n: int = 5) -> list[str]:
+    """내 관심종목이 제목에 나온 뉴스 (중요도 40 이상 · 최근 hours 시간)."""
+    from . import news_feed as NF
+    if not watch:
+        return []
+    pats = NF._watch_patterns(watch)  # noqa: SLF001
+    names = {d.get("ticker"): (d.get("name") or d.get("ticker")) for d in watch}
+    hit = []
+    for it in feed():
+        if _age_min(it, now) > hours * 60 or it.get("importance", 0) < 40:
+            continue
+        text = f"{it.get('title', '')} {it.get('title_ko', '')}"
+        tks = [tk for tk, rx in pats if rx.search(text)]
+        if tks:
+            hit.append((it, tks))
+    hit = sorted(hit, key=lambda x: -x[0].get("importance", 0))[:n]
+    return [f"{_line(it)} ({html.escape(', '.join(names.get(t, t) for t in tks))})" for it, tks in hit]
+
+
+def brief(kind: str, now: datetime | None = None, watch: list[dict] | None = None) -> str:
+    """kind = morning | evening."""
     from . import news_feed as NF
     now = now or datetime.now(timezone.utc)
     k = now.astimezone(KST)
-    head = {"morning": f"☀️ <b>아침 시장 브리핑</b> · {k:%m/%d (%a)}",
-            "kr_close": f"🇰🇷 <b>한국장 마감</b> · {k:%m/%d}",
-            "us_close": f"🇺🇸 <b>미국장 마감</b> · {(k - timedelta(days=1)):%m/%d} (뉴욕)"}[kind]
+    head = {"morning": f"☀️ <b>아침 브리핑</b> · {k:%m/%d (%a)} · 밤사이 미국장 마감",
+            "evening": f"🌙 <b>저녁 브리핑</b> · {k:%m/%d (%a)} · 한국장 마감"}[kind]
     parts = [head, _strip()]
-    if kind == "morning":
-        ev = _events(f"{k:%Y-%m-%d}")
-        if ev:
-            parts.append("📅 <b>오늘 일정</b>\n" + "\n".join(ev[:5]))
-    top = NF.top_stories(feed(), n=5, hours=12)
+    ev = _events(f"{k:%Y-%m-%d}")
+    if kind == "evening":
+        ev = [e for e in ev if e[2:4] >= "18" or not e[2:3].isdigit()]
+    if ev:
+        parts.append(("📅 <b>오늘 일정</b>\n" if kind == "morning" else "📅 <b>오늘 밤 일정</b>\n") + "\n".join(ev[:5]))
+    top = NF.top_stories(feed(), n=5, hours=12 if kind == "morning" else 10)
     if top:
         parts.append("📰 <b>주요 뉴스</b>\n" + "\n".join(_line(i) for i in top))
+    wn = _watch_news(watch, 14 if kind == "morning" else 10, now)
+    if wn:
+        parts.append("⭐ <b>내 관심종목 뉴스</b>\n" + "\n".join(wn))
     parts.append("<i>Lucid-sigma · 받을 소식은 ⚙️ 설정 › 알림에서 바꿀 수 있어요</i>")
     return "\n\n".join(p for p in parts if p)
 
@@ -141,11 +147,8 @@ def due_briefs(settings: dict, done: dict, now: datetime | None = None) -> list[
     due = []
     if on(settings, "brief_morning") and wd < 5 and 730 <= hm < 1000:
         due.append("morning")
-    if on(settings, "brief_close"):
-        if wd < 5 and 1535 <= hm < 1730:
-            due.append("kr_close")
-        if 1 <= wd <= 5 and 530 <= hm < 730:
-            due.append("us_close")
+    if on(settings, "brief_evening") and wd < 5 and 1800 <= hm < 2100:
+        due.append("evening")
     return [x for x in due if (done or {}).get(x) != day]
 
 
@@ -158,7 +161,7 @@ def run_for_user(settings: dict, watch: list[dict] | None, send, state: dict, no
     day = f"{now.astimezone(KST):%Y-%m-%d}"
     for kind in due_briefs(settings, done, now):
         try:
-            if send(brief(kind, now)):
+            if send(brief(kind, now, watch)):
                 n += 1
                 done[kind] = day
         except Exception as e:  # noqa: BLE001

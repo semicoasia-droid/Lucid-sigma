@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import streamlit as st
 
+from .. import alerts as A
 from .. import userstore as US
 from .. import watchlist as W
 
@@ -160,14 +161,14 @@ def _health_section(s: dict):
     c1, c2 = st.columns([1, 1])
     run_now = c1.button(":material/search: 지금 점검하기", key="hl_run", width="stretch")
     on = c2.toggle("고장 나면 휴대폰으로 알려 주기", value=bool(s.get("health_alerts")), key="hl_alert",
-                   disabled=not s.get("ntfy_topic"),
+                   disabled=not A.has_push(s),
                    help="2번 연속(약 1시간) 실패한 것만 알려요. 고쳐지면 '복구' 알림도 와요. 아래 휴대폰 알림을 연결해야 켤 수 있어요.")
     if on != bool(s.get("health_alerts")):
         s["health_alerts"] = on
         if US.put("settings", s):
             st.toast("🩺 고장 알림을 켰어요" if on else "고장 알림을 껐어요")
-    if not s.get("ntfy_topic"):
-        st.caption("아래 '휴대폰 알림 (ntfy)'을 먼저 연결하면 고장 알림을 켤 수 있어요.")
+    if not A.has_push(s):
+        st.caption("🔔 알림 › 휴대폰 알림에서 카카오톡을 먼저 연결하면 고장 알림을 켤 수 있어요.")
     if run_now:
         with st.spinner("11개 항목을 동시에 점검하는 중… (10초 안팎)"):
             res = H.run_all()

@@ -178,14 +178,193 @@ def ntfy_send(topic: str | None, text: str) -> tuple[bool, str]:
         return False, f"ntfy 에 연결하지 못했어요 ({type(e).__name__})"
 
 
+# ---------------------------------------------------------------------------
+# 💬 카카오톡 '나에게 보내기' — 가족 각자 자기 카카오 계정으로 1번 연결하면 내 카톡(나와의 채팅)으로 알림이 와요.
+#   앱 키(REST API 키 · Client Secret)는 Streamlit Secrets [kakao] / GitHub Secrets(KAKAO_REST_KEY · KAKAO_CLIENT_SECRET)에만.
+#   사용자마다 저장하는 것은 refresh 토큰(약 2달 · 쓸 때마다 자동 연장)뿐 — 화면·로그에 내보내지 않음.
+# ---------------------------------------------------------------------------
+KAUTH, KAPI = "https://kauth.kakao.com", "https://kapi.kakao.com"
+SITE = "https://lucid-sigma.streamlit.app"
+KMAX = 200          # 카카오 텍스트 메시지 한 개 최대 글자 수
+KPARTS = 6          # 긴 브리핑은 최대 6개로 나눠 보냄
+_KTOK: dict = {}    # refresh 토큰 → (access 토큰, 만료 시각)  (메모리에만)
+
+
+def kakao_keys() -> dict:
+    """{rest, secret, redirect} — 환경변수 → Streamlit Secrets. 없으면 빈 값."""
+    k = {"rest": os.getenv("KAKAO_REST_KEY", ""), "secret": os.getenv("KAKAO_CLIENT_SECRET", ""),
+         "redirect": os.getenv("KAKAO_REDIRECT", "")}
+    if not k["rest"]:
+        try:
+            import streamlit as st
+            sec = st.secrets.get("kakao", {})
+            k = {"rest": sec.get("rest_key", ""), "secret": sec.get("client_secret", ""), "redirect": sec.get("redirect_uri", "")}
+        except Exception:  # noqa: BLE001
+            pass
+    k = {x: str(v or "").strip() for x, v in k.items()}
+    k["redirect"] = k["redirect"] or SITE + "/"
+    return k
+
+
+def kakao_ready() -> bool:
+    return bool(kakao_keys()["rest"])
+
+
+def kakao_login_url(state: str) -> str:
+    from urllib.parse import urlencode
+    k = kakao_keys()
+    return f"{KAUTH}/oauth/authorize?" + urlencode({"client_id": k["rest"], "redirect_uri": k["redirect"], "response_type": "code",
+                                                   "scope": "talk_message", "state": state})
+
+
+def _ktoken(data: dict) -> dict:
+    k = kakao_keys()
+    data = {**data, "client_id": k["rest"], **({"client_secret": k["secret"]} if k["secret"] else {})}
+    r = requests.post(f"{KAUTH}/oauth/token", data=data, timeout=10)
+    j = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+    if not r.ok or "access_token" not in j:
+        raise RuntimeError(j.get("error_code") or j.get("error") or f"HTTP {r.status_code}")
+    return j
+
+
+def kakao_exchange(code: str) -> str:
+    """로그인 후 받은 code → refresh 토큰."""
+    j = _ktoken({"grant_type": "authorization_code", "redirect_uri": kakao_keys()["redirect"], "code": code})
+    _KTOK[j["refresh_token"]] = (j["access_token"], time.time() + int(j.get("expires_in", 21599)) - 120)
+    return j["refresh_token"]
+
+
+def _kakao_persist(old: str, new: str) -> None:
+    """refresh 토큰이 새로 나오면(만료 1달 전부터) 그 사람 설정에 바꿔 저장."""
+    from . import userstore as US
+    for u in US.all_users():
+        s = u.get("settings") or {}
+        if s.get("kakao_refresh") == old:
+            s["kakao_refresh"] = new
+            US._write(u.get("email") or W.LOCAL, "settings", s)  # noqa: SLF001
+
+
+def _kaccess(settings: dict) -> str:
+    rt = settings.get("kakao_refresh") or ""
+    a = _KTOK.get(rt)
+    if a and a[1] > time.time():
+        return a[0]
+    j = _ktoken({"grant_type": "refresh_token", "refresh_token": rt})
+    new = j.get("refresh_token")
+    if new and new != rt:
+        settings["kakao_refresh"] = new
+        try:
+            _kakao_persist(rt, new)
+        except Exception:  # noqa: BLE001
+            pass
+        rt = new
+    _KTOK[rt] = (j["access_token"], time.time() + int(j.get("expires_in", 21599)) - 120)
+    return j["access_token"]
+
+
+def kakao_chunks(text: str) -> list[str]:
+    """HTML 메시지 → 200자 이하 조각들 (줄 단위로 나눔 · 최대 KPARTS 개 · 넘치면 마지막에 '앱에서 더 보기')."""
+    body = "\n".join(ln.rstrip() for ln in _plain(text).strip().splitlines())
+    while "\n\n\n" in body:
+        body = body.replace("\n\n\n", "\n\n")
+    out, cur = [], ""
+    lim = KMAX if len(body) <= KMAX else KMAX - 8          # 여러 개면 앞에 "(1/3) " 붙일 자리
+    for ln in body.split("\n"):
+        while len(ln) > lim:                       # 한 줄이 너무 길면 자름
+            if cur:
+                out.append(cur)
+                cur = ""
+            out.append(ln[:lim])
+            ln = ln[lim:]
+        if len(cur) + len(ln) + 1 > lim:
+            out.append(cur)
+            cur = ln
+        else:
+            cur = f"{cur}\n{ln}" if cur else ln
+    if cur.strip():
+        out.append(cur)
+    out = [c.strip("\n") for c in out if c.strip()]
+    if len(out) > KPARTS:
+        out = out[:KPARTS]
+        out[-1] = out[-1][:KMAX - 14] + "\n…(앱에서 더 보기)"
+    if len(out) > 1:
+        out = [f"({i}/{len(out)}) {c}"[:KMAX] for i, c in enumerate(out, 1)]
+    return out
+
+
+def kakao_send(settings: dict, text: str) -> tuple[bool, str]:
+    """내 카카오톡(나와의 채팅)으로. 길면 나눠 보냄. (성공, 이유)"""
+    import json as _json
+    if not settings.get("kakao_refresh"):
+        return False, "카카오톡이 연결돼 있지 않아요."
+    if not kakao_ready():
+        return False, "앱에 카카오 키가 아직 없어요 (관리자 설정 필요)."
+    try:
+        tok = _kaccess(settings)
+    except Exception as e:  # noqa: BLE001
+        return False, f"카카오 로그인이 만료됐어요 — 다시 연결해 주세요 ({e})"
+    link = {"web_url": SITE, "mobile_web_url": SITE}
+    for c in kakao_chunks(text):
+        obj = {"object_type": "text", "text": c, "link": link, "button_title": "앱 열기"}
+        try:
+            r = requests.post(f"{KAPI}/v2/api/talk/memo/default/send", headers={"Authorization": f"Bearer {tok}"},
+                              data={"template_object": _json.dumps(obj, ensure_ascii=False)}, timeout=10)
+        except Exception as e:  # noqa: BLE001
+            return False, f"카카오에 연결하지 못했어요 ({type(e).__name__})"
+        if not r.ok:
+            try:
+                code = r.json().get("code")
+            except Exception:  # noqa: BLE001
+                code = r.status_code
+            return False, f"카카오가 거절했어요 ({code})"
+    return True, ""
+
+
+def kakao_callback(code: str, state: str) -> tuple[bool, str]:
+    """카카오 로그인에서 돌아왔을 때: state 로 누구인지 찾아(다른 브라우저로 열렸어도) refresh 토큰 저장 → 연결 확인 메시지.
+    연결되면 예전 ntfy 주소는 지움 (카카오톡으로 바꿈)."""
+    from . import userstore as US
+    if not state or len(state) < 16:
+        return False, "잘못된 연결 요청이에요."
+    who = None
+    for u in US.all_users():
+        s = u.get("settings") or {}
+        if s.get("kakao_state") == state:
+            who = (u.get("email") or W.LOCAL, s)
+            break
+    if not who:
+        return False, "연결 요청을 찾지 못했어요 — 알림 화면에서 '카카오톡 연결'을 다시 눌러 주세요."
+    email, s = who
+    try:
+        s["kakao_refresh"] = kakao_exchange(code)
+    except Exception as e:  # noqa: BLE001
+        return False, f"카카오 로그인 확인에 실패했어요 ({e})"
+    s.pop("kakao_state", None)
+    s["kakao_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+    s["ntfy_topic"] = ""
+    US._write(email, "settings", s)  # noqa: SLF001
+    ok, why = kakao_send(s, "✅ Lucid-sigma 카카오톡 알림 연결 완료\n이제 손절 · 익절 · 가격 알림 · 속보 · 아침/저녁 브리핑이 여기 '나와의 채팅'으로 와요.")
+    return True, "" if ok else f"연결은 됐지만 시험 메시지를 못 보냈어요 ({why})"
+
+
 def push(settings: dict | None, text: str) -> bool:
-    """내 휴대폰(ntfy)으로 보낸다. 연결 안 했으면 False."""
+    """내 휴대폰으로 보낸다 — 카카오톡(연결했으면) · 아니면 예전 ntfy. 아무것도 없으면 False."""
     s = settings or {}
+    if s.get("kakao_refresh"):
+        ok = kakao_send(s, text)[0]
+        if ok or not s.get("ntfy_topic"):
+            return ok
     return bool(s.get("ntfy_topic")) and ntfy_send(s["ntfy_topic"], text)[0]
 
 
 def has_push(settings: dict | None) -> bool:
-    return bool((settings or {}).get("ntfy_topic"))
+    s = settings or {}
+    return bool(s.get("kakao_refresh") or s.get("ntfy_topic"))
+
+
+def push_label(settings: dict | None) -> str:
+    s = settings or {}
+    return "카카오톡" if s.get("kakao_refresh") else "ntfy" if s.get("ntfy_topic") else ""
 
 
 # ---------------------------------------------------------------------------

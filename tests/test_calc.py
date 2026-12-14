@@ -232,6 +232,34 @@ kt = [{"d": "2026-01-02", "ts": "2026-01-02 09:10", "te": "2026-01-02 10:00", "g
 ks = AV.kc_stats("kr", kt, 0.25)
 check("한국·코인 성적: 한 번에 1종목 · 계좌 전부 · 복리 · 들고 있을 때 온 신호는 건너뜀",
       ks["n"] == 2 and ks["skipped"] == 1 and near(ks["tot"], 1.0175 * 1.0075 - 1) and ks["win"] == 1.0, f"{ks['tot']:.5f} {ks['n']} {ks['skipped']}")
+# ── 💬 카카오톡 알림 · 브리핑 ──
+print("카카오톡 알림 · 브리핑")
+from bottomfinder import alerts as AL  # noqa: E402
+from bottomfinder import briefing as BRF  # noqa: E402
+from datetime import datetime as _dt, timezone as _tz  # noqa: E402
+long = "☀️ <b>아침 브리핑</b>\n\n" + "\n".join(f"• 뉴스 {i} " + "가" * 40 for i in range(40))
+ck = AL.kakao_chunks(long)
+check("카톡: 200자 넘는 메시지는 줄 단위로 나눠 보냄 (모두 200자 이하 · 최대 6개 · 번호)",
+      1 < len(ck) <= AL.KPARTS and all(len(c) <= 200 for c in ck) and ck[0].startswith("(1/") and "앱에서 더 보기" in ck[-1], str([len(c) for c in ck]))
+check("카톡: 짧은 알림은 1개 · HTML 태그는 빼고", AL.kakao_chunks("🔴 <b>손절</b> NVDA") == ["🔴 손절 NVDA"])
+_sent = []
+_k, _n = AL.kakao_send, AL.ntfy_send
+AL.kakao_send = lambda s, t: (_sent.append(("kakao", t)), (True, ""))[1]
+AL.ntfy_send = lambda tp, t: (_sent.append(("ntfy", t)), (True, ""))[1]
+AL.push({"kakao_refresh": "x", "ntfy_topic": "y"}, "a")
+AL.push({"ntfy_topic": "y"}, "b")
+r0 = AL.push({}, "c")
+AL.kakao_send = lambda s, t: (_sent.append(("kakao-fail", t)), (False, "x"))[1]
+AL.push({"kakao_refresh": "x", "ntfy_topic": "y"}, "d")
+AL.kakao_send, AL.ntfy_send = _k, _n
+check("알림 보내는 곳: 카카오톡 우선 · 연결 안 했으면 예전 ntfy · 카톡 실패면 ntfy 로 대신 · 둘 다 없으면 안 보냄",
+      _sent == [("kakao", "a"), ("ntfy", "b"), ("kakao-fail", "d"), ("ntfy", "d")] and r0 is False and AL.has_push({"kakao_refresh": "x"}) and not AL.has_push({}), str(_sent))
+utc = lambda y, m, d, h, mi: _dt(y, m, d, h, mi, tzinfo=_tz.utc)  # noqa: E731
+check("브리핑: 평일 아침 07:30~ · 저녁 18:00~ (한국 시간) · 주말 없음 · 하루 1번",
+      BRF.due_briefs({}, {}, utc(2026, 12, 13, 22, 40)) == ["morning"] and BRF.due_briefs({}, {}, utc(2026, 12, 14, 9, 30)) == ["evening"]
+      and BRF.due_briefs({}, {}, utc(2026, 12, 12, 9, 30)) == [] and BRF.due_briefs({}, {"evening": "2026-12-14"}, utc(2026, 12, 14, 9, 30)) == [])
+check("실시간으로는 속보만 (관심종목 뉴스는 브리핑에)", "news_watch" not in BRF.OPTIONS and "brief_evening" in BRF.OPTIONS)
+
 print()
 if FAILS:
     print(f"❌ {len(FAILS)}개 실패: " + ", ".join(FAILS))

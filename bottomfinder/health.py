@@ -195,14 +195,14 @@ def _save_state(v: dict):
 
 
 def recipients() -> list[dict]:
-    """'고장 알림 받기'를 켜고 휴대폰 알림(ntfy)을 연결한 사람들 + (있으면) 환경변수 NTFY_TOPIC."""
+    """'고장 알림 받기'를 켜고 휴대폰 알림(카카오톡 · 예전 ntfy)을 연결한 사람들 + (있으면) 환경변수 NTFY_TOPIC."""
     from . import userstore as US
     out, seen = [], set()
     for u in US.all_users():
         s = u.get("settings") or {}
-        if s.get("health_alerts") and s.get("ntfy_topic"):
-            r = {"ntfy_topic": s.get("ntfy_topic")}
-            k = r["ntfy_topic"]
+        if s.get("health_alerts") and (s.get("kakao_refresh") or s.get("ntfy_topic")):
+            r = {k2: s[k2] for k2 in ("kakao_refresh", "ntfy_topic") if s.get(k2)}
+            k = r.get("kakao_refresh") or r.get("ntfy_topic")
             if k not in seen:
                 seen.add(k)
                 out.append(r)
@@ -246,7 +246,7 @@ def notify(res: dict, log=print) -> list[str]:
         for m in msgs:
             for c in chats:
                 if A.push(c, m):
-                    sent.append(c["ntfy_topic"][:10] + "…")
+                    sent.append(("카톡 " if c.get("kakao_refresh") else "ntfy ") + str(len(sent) + 1))
     return sent
 
 

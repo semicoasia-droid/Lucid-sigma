@@ -117,7 +117,7 @@ def once(news: bool, extras: bool, log=lambda *_: None) -> int:
     from . import briefing as BR
     from . import userstore as US
     from . import watchlist as W
-    users = [u for u in US.all_users() if (u.get("settings") or {}).get("ntfy_topic")]
+    users = [u for u in US.all_users() if A.has_push(u.get("settings"))]
     if not users:
         return 0
     tick = set()

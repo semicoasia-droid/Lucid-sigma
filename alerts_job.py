@@ -38,7 +38,7 @@ def main(argv=None) -> int:
             print("[알림 작업] 사이트 서버의 실시간 감시(1분마다)가 돌고 있어 이번 차례는 건너뜀 (중복 방지)")
             return 0
     users = US.all_users()
-    print(f"[알림 작업] 사용자 {len(users)}명 · 휴대폰 알림 연결 {sum(1 for u in users if (u.get('settings') or {}).get('ntfy_topic'))}명")
+    print(f"[알림 작업] 사용자 {len(users)}명 · 휴대폰 알림 연결 {sum(1 for u in users if A.has_push(u.get('settings')))}명 (카카오톡 {sum(1 for u in users if (u.get('settings') or {}).get('kakao_refresh'))}명)")
     t0, total = time.time(), 0
     for u in users:
         email = u.get("email") or W.LOCAL
@@ -46,7 +46,7 @@ def main(argv=None) -> int:
         cfg = u.setdefault("settings", {})
         if not cfg.get("ntfy_topic") and os.getenv("NTFY_TOPIC") and email == W.LOCAL:
             cfg["ntfy_topic"] = os.getenv("NTFY_TOPIC")
-        if not cfg.get("ntfy_topic"):
+        if not A.has_push(cfg):
             print(f"- {email[:3]}***: 휴대폰 알림 미연결 → 건너뜀")
             continue
         if args.test:

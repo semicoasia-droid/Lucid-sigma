@@ -1613,7 +1613,8 @@ def _phone(events: list[dict]):
         cfg = US.get("settings", {}) or {}
     except Exception:  # noqa: BLE001
         cfg = {}
-    if not cfg.get("ntfy_topic") or not events:
+    from .. import alerts as _AL
+    if not _AL.has_push(cfg) or not events:
         return
     text = "\n\n".join(e["text"] for e in events)
 
