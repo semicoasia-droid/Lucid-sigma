@@ -643,7 +643,7 @@ function fitPanes() {
   const tot = col.clientHeight || 0; if (tot < 200) return;
   const want = els.reduce((a, e) => a + (+e.dataset.h0 || 100), 0), room = tot * 0.45;
   const k = want > room ? room / want : 1;
-  els.forEach(e => { e.style.height = Math.max(MOBILE ? 44 : 52, Math.round((+e.dataset.h0 || 100) * k)) + 'px'; });
+  els.forEach(e => { e.style.height = Math.max(MOBILE ? 34 : 44, Math.round((+e.dataset.h0 || 100) * k)) + 'px'; });
 }
 window.addEventListener('resize', () => { try { fitPanes(); } catch (e) {} });
 function removePane(k) { const p = panes[k]; if (!p) return; charts.splice(charts.indexOf(p.ch), 1); p.ch.remove(); p.el.remove(); delete panes[k]; fitPanes(); }
