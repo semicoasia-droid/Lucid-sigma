@@ -200,9 +200,9 @@ def recipients() -> list[dict]:
     out, seen = [], set()
     for u in US.all_users():
         s = u.get("settings") or {}
-        if s.get("health_alerts") and (s.get("kakao_refresh") or s.get("ntfy_topic")):
-            r = {k2: s[k2] for k2 in ("kakao_refresh", "ntfy_topic") if s.get(k2)}
-            k = r.get("kakao_refresh") or r.get("ntfy_topic")
+        if s.get("health_alerts") and (s.get("telegram_chat") or s.get("kakao_refresh") or s.get("ntfy_topic")):
+            r = {k2: s[k2] for k2 in ("telegram_chat", "kakao_refresh", "ntfy_topic") if s.get(k2)}
+            k = str(r.get("telegram_chat") or r.get("kakao_refresh") or r.get("ntfy_topic"))
             if k not in seen:
                 seen.add(k)
                 out.append(r)
@@ -246,7 +246,7 @@ def notify(res: dict, log=print) -> list[str]:
         for m in msgs:
             for c in chats:
                 if A.push(c, m):
-                    sent.append(("카톡 " if c.get("kakao_refresh") else "ntfy ") + str(len(sent) + 1))
+                    sent.append(A.push_label(c) + " " + str(len(sent) + 1))
     return sent
 
 

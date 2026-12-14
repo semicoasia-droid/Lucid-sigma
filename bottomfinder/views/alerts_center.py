@@ -230,6 +230,55 @@ def _kakao_setup():
                 st.rerun()
 
 
+def _telegram_setup():
+    """🤖 텔레그램 봇으로 알림 받기 — '연결' 누르고 봇 대화방에서 [시작] 한 번."""
+    import secrets
+    st.markdown("#### :material/smart_toy: 텔레그램 알림 (봇이 보내요)")
+    if not A.tg_ready():
+        st.caption("관리자가 텔레그램 봇 토큰을 넣으면 여기서 연결할 수 있어요. (설정 방법: 텔레그램알림_설정방법.md)")
+        return
+    cfg = US.get("settings", {}) or {}
+    if cfg.get("telegram_chat"):
+        st.markdown(f"<span style='color:#00E676;font-weight:700'>● 텔레그램 연결됨</span> "
+                    f"<span class='small'>({cfg.get('telegram_at', '')} 연결 · 알림은 텔레그램으로 먼저 와요)</span>", unsafe_allow_html=True)
+        c1, c2 = st.columns(2)
+        if c1.button("📨 테스트 메시지", key="tg_test", width="stretch"):
+            ok, why = A.tg_send(cfg["telegram_chat"], "✅ <b>Lucid-sigma 알림 테스트</b>\n텔레그램 알림이 잘 연결돼 있어요.")
+            (st.success if ok else st.error)("보냈어요. 텔레그램을 확인하세요." if ok else f"보내지 못했어요 — {why}")
+        if c2.button(":material/link_off: 연결 끊기", key="tg_off", width="stretch"):
+            cfg["telegram_chat"] = ""
+            US.put("settings", cfg)
+            st.rerun()
+        return
+    if not cfg.get("telegram_state"):
+        cfg["telegram_state"] = secrets.token_urlsafe(18)
+        US.put("settings", cfg)
+    A.tg_pending(cfg["telegram_state"], W.current_user())
+    try:
+        if A.tg_poll():                       # 봇에서 [시작]을 누르고 돌아왔으면 바로 연결
+            US.get("settings", {}, max_age=0)
+            st.rerun()
+        link = A.tg_link(cfg["telegram_state"])
+    except Exception as e:  # noqa: BLE001
+        st.warning(f"텔레그램 봇에 연결하지 못했어요 — 봇 토큰을 확인해 주세요. ({str(e)[:60]})")
+        return
+    st.markdown("1. 휴대폰에 **텔레그램** 앱 설치 · 가입 (처음 한 번)\n"
+                "2. 아래 **텔레그램 연결** → 봇 대화방에서 **[시작]** 누르기\n"
+                "3. 이 앱으로 돌아와 **연결 확인** → 봇이 '연결 완료'를 보내요")
+    c1, c2 = st.columns(2)
+    c1.link_button("🤖 텔레그램 연결", link, type="primary", width="stretch")
+    if c2.button(":material/refresh: 연결 확인", key="tg_chk", width="stretch"):
+        try:
+            n = A.tg_poll()
+        except Exception as e:  # noqa: BLE001
+            n = 0
+            st.error(f"확인하지 못했어요 ({str(e)[:60]})")
+        if n:
+            US.get("settings", {}, max_age=0)
+            st.rerun()
+        st.info("아직 [시작]이 안 왔어요 — 봇 대화방에서 [시작](또는 START)을 누른 뒤 다시 확인해 주세요.")
+
+
 def _sender_setup():
     """📣 관리자: 알림 전용 카카오 계정 등록 — 이 계정이 가족에게 1:1 로 보낸다."""
     import secrets
@@ -257,6 +306,7 @@ def _sender_setup():
 
 def _setup(is_local: bool):
     from .. import briefing as BR
+    _telegram_setup()
     _kakao_setup()
     st.markdown("##### 받을 소식")
     cfg = US.get("settings", {}) or {}
