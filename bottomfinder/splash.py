@@ -99,7 +99,13 @@ _CSS = """
 
 
 def show():
-    """맨 처음 그리는 요소로 부른다 (다시 그려도 같은 요소라 애니메이션은 한 번만)."""
+    """맨 처음 그리는 요소로 부른다. 접속하고 처음 5초 동안만 시작 화면을 넣고, 그 뒤로는 같은 자리에 빈 칸만 둔다
+    (같은 종류 요소라 다른 화면 요소는 그대로 · 메뉴를 옮길 때 시작 화면이 다시 재생되던 문제 방지)."""
+    import time
+    t0 = st.session_state.setdefault("_splash_t0", time.time())
+    if time.time() - t0 > 5:
+        st.markdown("<div id='bfsp-done' style='display:none'></div>", unsafe_allow_html=True)
+        return
     st.markdown(_CSS + f"""<div id="bfsp" aria-hidden="true">{_chip_svg()}
 <div class="wm">Lucid<b>-sigma</b></div>
 <div class="tg">Market Intelligence</div>
