@@ -270,6 +270,22 @@ _US._read, _US._write, AL.kakao_exchange, AL.kakao_send, _US.all_users, _US.get 
 check("카톡 연결: 카카오에서 돌아올 때 기기를 몰라도 서버가 기억한 요청으로 그 사람에게 저장 · ntfy 끔 · 모르는 요청은 거절",
       okc[0] and _store["dev:abc"].get("kakao_refresh") == "RT-c1" and _store["dev:abc"].get("ntfy_topic") == "" and "kakao_state" not in _store["dev:abc"]
       and not bad[0], f"{okc} {bad} {_store}")
+_sv = (AL.kakao_sender, AL._sender_tok, AL._friend_uuid, AL._send_parts, AL.kakao_ready, AL._kaccess)
+_calls = []
+AL.kakao_ready = lambda: True
+AL.kakao_sender = lambda max_age=300: {"kakao_refresh": "SR", "kakao_id": "999"}
+AL._sender_tok = lambda snd: "STOK"
+AL._kaccess = lambda st_: "MYTOK"
+AL._send_parts = lambda url, tok, text, extra=None: (_calls.append((url.split("/api/")[1], tok, (extra or {}).get("receiver_uuids"))) or (True, ""))
+AL._friend_uuid = lambda snd, tok, kid: {"111": "U-111"}.get(kid, "")
+AL.kakao_send({"kakao_refresh": "R", "kakao_id": "111"}, "a")     # 친구 → 알림 계정이 보냄
+AL.kakao_send({"kakao_refresh": "R", "kakao_id": "222"}, "b")     # 친구 아님 → 나와의 채팅
+AL.kakao_send({"kakao_refresh": "R"}, "c")                        # 예전 연결(회원번호 없음) → 나와의 채팅
+AL.kakao_send({"kakao_refresh": "R", "kakao_id": "999"}, "d")     # 본인이 알림 계정 → 나와의 채팅
+(AL.kakao_sender, AL._sender_tok, AL._friend_uuid, AL._send_parts, AL.kakao_ready, AL._kaccess) = _sv
+check("카톡: 알림 전용 계정이 있으면 그 계정이 친구에게 1:1 · 친구 아님/예전 연결/본인이면 '나와의 채팅'으로",
+      _calls == [("talk/friends/message/default/send", "STOK", '["U-111"]'), ("talk/memo/default/send", "MYTOK", None),
+                 ("talk/memo/default/send", "MYTOK", None), ("talk/memo/default/send", "MYTOK", None)], str(_calls))
 utc = lambda y, m, d, h, mi: _dt(y, m, d, h, mi, tzinfo=_tz.utc)  # noqa: E731
 check("브리핑: 평일 아침 07:30~ · 저녁 18:00~ (한국 시간) · 주말 없음 · 하루 1번",
       BRF.due_briefs({}, {}, utc(2026, 12, 13, 22, 40)) == ["morning"] and BRF.due_briefs({}, {}, utc(2026, 12, 14, 9, 30)) == ["evening"]
