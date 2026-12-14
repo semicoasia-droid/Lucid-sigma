@@ -287,19 +287,6 @@ AL.kakao_send({"kakao_refresh": "R", "kakao_id": "999"}, "d")     # 본인이 �
 check("카톡: 알림 전용 계정이 있으면 그 계정이 친구에게 1:1 · 친구 아님/예전 연결/본인이면 '나와의 채팅'으로",
       _calls == [("talk/friends/message/default/send", "STOK", '["U-111"]'), ("talk/memo/default/send", "MYTOK", None),
                  ("talk/memo/default/send", "MYTOK", None), ("talk/memo/default/send", "MYTOK", None)], str(_calls))
-_tv = (AL.tg_send, AL.kakao_send, AL.ntfy_send)
-_sent = []
-AL.tg_send = lambda c, t: (_sent.append("tg") or (c != "bad", ""))
-AL.kakao_send = lambda s_, t: (_sent.append("kk") or (True, ""))
-AL.ntfy_send = lambda tp, t: (_sent.append("nt") or (True, ""))
-r1 = AL.push({"telegram_chat": 1, "kakao_refresh": "R"}, "x")
-r2 = AL.push({"telegram_chat": "bad", "kakao_refresh": "R"}, "x")
-(AL.tg_send, AL.kakao_send, AL.ntfy_send) = _tv
-check("텔레그램: 연결했으면 텔레그램 먼저 · 실패하면 카카오톡으로 대신 · 라벨",
-      r1 and r2 and _sent == ["tg", "tg", "kk"] and AL.push_label({"telegram_chat": 5, "kakao_refresh": "R"}) == "텔레그램"
-      and AL.has_push({"telegram_chat": 5}), str(_sent))
-_ch = AL.tg_chunks("\n".join(["가" * 100] * 100))
-check("텔레그램: 긴 메시지는 3,900자 이하로 줄 단위 나눔", all(len(c) <= 3900 for c in _ch) and len(_ch) == 3, str([len(c) for c in _ch]))
 utc = lambda y, m, d, h, mi: _dt(y, m, d, h, mi, tzinfo=_tz.utc)  # noqa: E731
 check("브리핑: 평일 아침 07:30~ · 저녁 18:00~ (한국 시간) · 주말 없음 · 하루 1번",
       BRF.due_briefs({}, {}, utc(2026, 12, 13, 22, 40)) == ["morning"] and BRF.due_briefs({}, {}, utc(2026, 12, 14, 9, 30)) == ["evening"]

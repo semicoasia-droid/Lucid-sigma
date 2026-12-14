@@ -117,10 +117,6 @@ def once(news: bool, extras: bool, log=lambda *_: None) -> int:
     from . import briefing as BR
     from . import userstore as US
     from . import watchlist as W
-    try:                                   # 🤖 텔레그램 봇에서 [시작]을 누른 사람 연결 (앱으로 안 돌아와도)
-        A.tg_poll()
-    except Exception:  # noqa: BLE001
-        pass
     users = [u for u in US.all_users() if A.has_push(u.get("settings"))]
     if not users:
         return 0

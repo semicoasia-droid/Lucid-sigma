@@ -499,148 +499,9 @@ def _kakao_callback(code: str, state: str) -> tuple[bool, str]:
     return True, "" if ok else f"연결은 됐지만 시험 메시지를 못 보냈어요 ({why})"
 
 
-# ---------------------------------------------------------------------------
-# 🤖 텔레그램 봇 — 관리자가 @BotFather 로 만든 봇 1개가 가족 각자에게 보낸다 (무료 · 진짜 '봇 계정'이 보냄).
-#   봇 토큰은 Streamlit Secrets [telegram] bot_token / GitHub Secrets TELEGRAM_BOT_TOKEN 에만.
-#   사용자마다 저장하는 것은 텔레그램 채팅 번호(telegram_chat)뿐.
-#   연결: 앱의 '텔레그램 연결' → 봇 대화방에서 [시작] → 앱이 봇에 온 '/start 요청번호'를 읽어 그 사람과 짝지음.
-# ---------------------------------------------------------------------------
-TGAPI = "https://api.telegram.org"
-_TGPEND: dict = {}   # 요청번호 → (사용자, 시각)
-_TGBOT: dict = {}    # {"name": 봇 아이디}
-_TGOFF: dict = {"o": 0}
-
-
-def tg_token() -> str:
-    t = os.getenv("TELEGRAM_BOT_TOKEN", "")
-    if not t:
-        try:
-            import streamlit as st
-            t = st.secrets.get("telegram", {}).get("bot_token", "")
-        except Exception:  # noqa: BLE001
-            t = ""
-    return str(t or "").strip()
-
-
-def tg_ready() -> bool:
-    return bool(tg_token())
-
-
-def _tg(method: str, **params):
-    try:                                   # 주소에 토큰이 들어가므로 오류 문구에는 종류만 (토큰 노출 방지)
-        r = requests.post(f"{TGAPI}/bot{tg_token()}/{method}", json=params, timeout=15)
-    except Exception as e:  # noqa: BLE001
-        raise RuntimeError(f"연결 실패 {type(e).__name__}") from None
-    try:
-        j = r.json()
-    except Exception:  # noqa: BLE001
-        j = {}
-    if not j.get("ok"):
-        raise RuntimeError(j.get("description") or f"HTTP {r.status_code}")
-    return j.get("result")
-
-
-def tg_bot_name() -> str:
-    if not _TGBOT.get("name"):
-        _TGBOT["name"] = (_tg("getMe") or {}).get("username", "")
-    return _TGBOT["name"]
-
-
-def tg_link(state: str) -> str:
-    return f"https://t.me/{tg_bot_name()}?start={state}"
-
-
-def tg_pending(state: str, user: str) -> None:
-    now = time.time()
-    for k in [k for k, v in _TGPEND.items() if now - v[1] > 3600]:
-        _TGPEND.pop(k, None)
-    _TGPEND[state] = (user, now)
-
-
-def tg_chunks(text: str, n: int = 3900) -> list[str]:
-    out, cur = [], ""
-    for ln in (text or "").split("\n"):
-        if len(cur) + len(ln) + 1 > n and cur:
-            out.append(cur)
-            cur = ""
-        cur = f"{cur}\n{ln}" if cur else ln[:n]
-    if cur.strip():
-        out.append(cur)
-    return out[:5]
-
-
-def tg_send(chat, text: str) -> tuple[bool, str]:
-    """봇 → 이 사람. HTML(<b>·<a>)은 그대로 살리고, 텔레그램이 거절하면 글자만 보냄."""
-    if not chat:
-        return False, "텔레그램이 연결돼 있지 않아요."
-    if not tg_ready():
-        return False, "앱에 텔레그램 봇 토큰이 아직 없어요 (관리자 설정 필요)."
-    for c in tg_chunks(text):
-        try:
-            _tg("sendMessage", chat_id=chat, text=c, parse_mode="HTML", disable_web_page_preview=True)
-        except Exception:  # noqa: BLE001
-            try:
-                _tg("sendMessage", chat_id=chat, text=_plain(c), disable_web_page_preview=True)
-            except Exception as e:  # noqa: BLE001
-                return False, f"텔레그램이 거절했어요 ({str(e)[:80]})"
-    return True, ""
-
-
-def tg_poll() -> int:
-    """봇에 온 '/start 요청번호'를 읽어 사람과 짝짓기. 새로 연결된 사람 수."""
-    from . import userstore as US
-    if not tg_ready():
-        return 0
-    ups = _tg("getUpdates", offset=_TGOFF["o"], timeout=0, allowed_updates=["message"]) or []
-    n, users = 0, None
-    for u in ups:
-        _TGOFF["o"] = max(_TGOFF["o"], int(u.get("update_id", 0)) + 1)
-        m = u.get("message") or {}
-        txt, chat = (m.get("text") or "").strip(), (m.get("chat") or {}).get("id")
-        if not chat or not txt.startswith("/start"):
-            continue
-        st_ = txt[6:].strip()
-        who = None
-        p = _TGPEND.get(st_)
-        if st_ and p and time.time() - p[1] <= 3600:
-            try:
-                who = (p[0], US._read(p[0], "settings", {}) or {})  # noqa: SLF001
-            except Exception:  # noqa: BLE001
-                who = None
-        if not who and len(st_) >= 16:
-            users = US.all_users() if users is None else users
-            for x in users:
-                s = x.get("settings") or {}
-                if s.get("telegram_state") == st_:
-                    who = (x.get("email") or W.LOCAL, s)
-                    break
-        if not who:
-            try:
-                _tg("sendMessage", chat_id=chat, text="Lucid-sigma 앱 ⚙️ 설정 › 🔔 알림에서 '텔레그램 연결'을 눌러 주세요.")
-            except Exception:  # noqa: BLE001
-                pass
-            continue
-        email, s = who
-        s["telegram_chat"] = chat
-        s.pop("telegram_state", None)
-        s["telegram_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-        US._write(email, "settings", s)  # noqa: SLF001
-        _TGPEND.pop(st_, None)
-        tg_send(chat, "✅ <b>Lucid-sigma 알림 연결 완료</b>\n이제 손절 · 익절 · 가격 알림 · 속보 · 아침/저녁 브리핑이 여기로 와요.")
-        n += 1
-    if ups:
-        try:
-            _tg("getUpdates", offset=_TGOFF["o"], timeout=0)   # 읽은 것 정리
-        except Exception:  # noqa: BLE001
-            pass
-    return n
-
-
 def push(settings: dict | None, text: str) -> bool:
-    """내 휴대폰으로 보낸다 — 텔레그램(연결했으면) → 카카오톡 → 예전 ntfy. 아무것도 없으면 False."""
+    """내 휴대폰으로 보낸다 — 카카오톡(연결했으면) · 아니면 예전 ntfy. 아무것도 없으면 False."""
     s = settings or {}
-    if s.get("telegram_chat") and tg_send(s["telegram_chat"], text)[0]:
-        return True
     if s.get("kakao_refresh"):
         ok = kakao_send(s, text)[0]
         if ok or not s.get("ntfy_topic"):
@@ -650,12 +511,12 @@ def push(settings: dict | None, text: str) -> bool:
 
 def has_push(settings: dict | None) -> bool:
     s = settings or {}
-    return bool(s.get("telegram_chat") or s.get("kakao_refresh") or s.get("ntfy_topic"))
+    return bool(s.get("kakao_refresh") or s.get("ntfy_topic"))
 
 
 def push_label(settings: dict | None) -> str:
     s = settings or {}
-    return ("텔레그램" if s.get("telegram_chat") else "카카오톡" if s.get("kakao_refresh") else "ntfy" if s.get("ntfy_topic") else "")
+    return "카카오톡" if s.get("kakao_refresh") else "ntfy" if s.get("ntfy_topic") else ""
 
 
 # ---------------------------------------------------------------------------
