@@ -274,9 +274,13 @@ export default function (component) {
   const { data, setTriggerValue } = component;
   const srvAll = data.server || {};
   const keys = data.keys || [];
-  const snapK = k => 'bf_sync_snap:' + k, seenK = k => 'bf_sync_seen:' + k;
-  // seen = 이 기기가 마지막으로 본 서버 값. 서버 값이 '새로 바뀌었을 때만' 받아 온다
-  //   (방금 보낸 값이 아직 서버에 안 들어가 예전 값이 내려와도 이 기기의 새 설정을 덮어쓰지 않게)
+  const snapK = k => 'bf_sync_snap:' + k, seenK = k => 'bf_sync_seen:' + k, mineK = k => 'bf_sync_mine:' + k;
+  // seen = 이 기기가 마지막으로 본 서버 값 · mine = 이 기기가 보낸 값들(지문).
+  //   서버 값이 새로 바뀌었고, 그게 이 기기가 보낸 값이 아닐 때만(= 다른 기기에서 바꿈) 받아 온다.
+  //   (보낸 값이 늦게 되돌아오거나, 예전 서버 값이 내려와도 이 기기의 새 설정을 덮어쓰지 않게)
+  const fp = v => { let h = 0; for (let i = 0; i < v.length; i++) h = (h * 31 + v.charCodeAt(i)) | 0; return v.length + ':' + h; };
+  const mine = k => { try { return JSON.parse(localStorage.getItem(mineK(k)) || '[]'); } catch (e) { return []; } };
+  const addMine = (k, v) => { const m = mine(k).filter(x => x !== fp(v)); m.push(fp(v)); localStorage.setItem(mineK(k), JSON.stringify(m.slice(-30))); };
   function check() {
     for (const k of keys) {
       const local = localStorage.getItem(k), snap = localStorage.getItem(snapK(k)), srv = srvAll[k] || null, seen = localStorage.getItem(seenK(k));
@@ -285,12 +289,13 @@ export default function (component) {
       }
       if (local !== null && local !== snap) {            // 이 기기에서 바뀜 → 서버로
         localStorage.setItem(snapK(k), local);
+        addMine(k, local);
         if (local !== srv) { setTriggerValue('push', JSON.stringify({k: k, v: local, ts: Date.now()})); return; }
         continue;
       }
       if (!srv || srv === seen) continue;
       localStorage.setItem(seenK(k), srv);
-      if (seen === null) continue;                       // 예전 버전에서 넘어옴: 지금 값만 기억 (덮어쓰지 않음)
+      if (seen === null || mine(k).includes(fp(srv))) continue;   // 예전 버전에서 넘어옴 · 이 기기가 보낸 값 → 덮어쓰지 않음
       if (srv !== local) { localStorage.setItem(k, srv); localStorage.setItem(snapK(k), srv); }   // 다른 기기에서 바뀜 → 받기
     }
   }
