@@ -157,7 +157,7 @@ def _us():
     stt = v["st"]
     if stt.get("n"):
         live_n = sum(1 for t in trades if t.get("live"))
-        st.markdown(f"<div class='au-h'>📊 {js.get('period', ['', ''])[0]} ~ {trades[-1]['d']} 성적 <span>· 내 비용 {v['rt']:.2f}% 뺀 값 · "
+        st.markdown(f"<div class='au-h'>{UO.period_info(trades, v['rt'])['label']} 성적 <span>· 내 비용 {v['rt']:.2f}% 뺀 값 · "
                     f"매번 계좌 전부로 1종목 · 번 돈 다시 투자{f' · 실시간 {live_n}회 포함' if live_n else ''}</span></div>", unsafe_allow_html=True)
         cards = [("연 수익률", f"<span style='color:{_c(stt['ann'])}'>{_pct(stt['ann'] * 100)}</span>", f"전체 {_pct(stt['tot'] * 100, 0)}"),
                  ("최대 낙폭", f"<span style='color:{DN}'>{_pct(-stt['mdd'] * 100)}</span>", "고점에서 가장 많이 빠졌을 때"),

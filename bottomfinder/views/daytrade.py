@@ -2272,8 +2272,9 @@ def scorecard_body():
                 v = UO.verdict()
                 stt = v["st"]
                 c = TH.UP if stt["avg"] > 0 else TH.DOWN
-                pr = UO.load().get("period") or ["", ""]
-                cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · 🤖 ORB · {pr[0][:7]} ~</span></div>"
+                pi = UO.period_info(rt=v["rt"])
+                qn = f" · 기간을 4등분하면 {pi['quarters']}/4구간 수익" if pi.get("quarters") is not None else ""
+                cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · ORB · {pi['label']}{qn}</span></div>"
                              f"<div class='v' style='color:{c}'>{stt['avg']:+.2f}% <span style='font-size:13px;color:{MUTED}'>거래당</span></div>"
                              f"<div class='sub'>{stt['n']}회 · 승률 {stt['win'] * 100:.0f}% · 연 {stt['ann'] * 100:+.0f}% · 최대 낙폭 {stt['mdd'] * 100:.0f}% · "
                              f"내 비용 {v['rt']:.2f}% {'✅' if v['ok'] else '⚠️ 너무 높음'}<br>조건: SPY 첫 5분 양봉 날 · 거래량 몰린 종목 중 가장 높게 시작한 1종목 "
