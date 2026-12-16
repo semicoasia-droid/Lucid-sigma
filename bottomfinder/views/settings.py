@@ -24,6 +24,13 @@ def render(pages: list[str], labels: dict):
     _link_section()
     st.divider()
     st.caption("설정은 이 기기(또는 연결한 기기들)에 저장됩니다.")
+    easy0 = bool(US.setting("easy_mode", False))
+    easy = st.toggle("🙂 쉬운 화면 (가족용)", value=easy0,
+                     help="꼭 필요한 것만 보여요 — 차트의 지표 추가 · 그리기 도구, 전문가용 시장 화면(매크로 · 스마트머니 · 모멘텀 · 바닥권 종목)을 숨겨요. "
+                          "차트 위쪽 '종합' 한 줄이 무엇을 하면 좋을지 알려 줘요. 언제든 다시 끌 수 있어요.")
+    if easy != easy0:
+        US.set_setting("easy_mode", easy)
+        st.rerun()
     s = US.get("settings", {}) or {}
     start = st.selectbox("시작 화면", pages, index=pages.index(s.get("start_page", pages[0])) if s.get("start_page") in pages else 0,
                          format_func=lambda k: labels.get(k, k).strip())

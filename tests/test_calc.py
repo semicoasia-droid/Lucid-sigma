@@ -271,6 +271,66 @@ _US._read, _US._write, AL.kakao_exchange, AL.kakao_send, _US.all_users, _US.get 
 check("카톡 연결: 카카오에서 돌아올 때 기기를 몰라도 서버가 기억한 요청으로 그 사람에게 저장 · ntfy 끔 · 모르는 요청은 거절",
       okc[0] and _store["dev:abc"].get("kakao_refresh") == "RT-c1" and _store["dev:abc"].get("ntfy_topic") == "" and "kakao_state" not in _store["dev:abc"]
       and not bad[0] and again == okc, f"{okc} {bad} {again} {_store}")
+
+import time as _tm  # noqa: E402
+import bottomfinder.realtime as _RT  # noqa: E402
+_ks = {"kakao_refresh": "zz-test-only"}
+_A_mod = __import__("bottomfinder.alerts", fromlist=["x"])
+_A_mod._kakao_mark(_ks, "로그인 만료"); _e1 = _ks.get("kakao_err")
+_A_mod._kakao_mark(_ks, "다른 이유"); _e2 = _ks.get("kakao_err")
+_A_mod._kakao_mark(_ks, None); _e3 = _ks.get("kakao_err")
+_RT._H.update(at=_tm.time(), v={"rt": _tm.time() - 5 * 3600, "job": _tm.time() - 600}); _h1 = _RT.health()
+_RT._H.update(at=_tm.time(), v={"rt": _tm.time() - 5 * 3600, "job": _tm.time() - 6 * 3600}); _h2 = _RT.health()
+_RT._H.update(at=0, v=None)
+# 🌐 브라우저 쪽 코드 점검 (node 가 있을 때만) — 서버 점검(smoke)만으로는 못 잡는 차트 문법 오류 · 설정 맞추기 버그
+import os, re as _re, shutil as _sh, subprocess as _sp, tempfile as _tf  # noqa: E401,E402
+if _sh.which("node"):
+    import numpy as _np  # noqa: E402
+    from bottomfinder import tvchart as _TV, ui as _UI  # noqa: E402
+    _idx = pd.date_range("2025-01-01", periods=300, freq="D")
+    _c = 100 + _np.cumsum(_np.random.default_rng(1).normal(0, 1, 300))
+    _px = pd.DataFrame({"open": _c, "high": _c + 1, "low": _c - 1, "close": _c, "volume": 1000.0}, index=_idx)
+    _e = pd.DataFrame(index=_idx)
+    _bad = []
+    for _ex in ({"tfs": ["일"], "watch": [], "menus": []}, {"tfs": ["일"], "watch": [], "menus": [], "coin": "BTC", "dx": {"wait": 1}, "easy": 1}):
+        for _pg in (True, False):
+            _h = _TV.build(_px, _e, _e, None, key="TEST", tf_name="일", page=_pg, name="t", extra=_ex)
+            for _s in _re.findall(r"<script>(.*?)</script>", _h, _re.S):
+                with _tf.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as _f:
+                    _f.write(_s)
+                _r = _sp.run(["node", "--check", _f.name], capture_output=True, text=True, encoding="utf-8")
+                os.unlink(_f.name)
+                if _r.returncode:
+                    _bad.append(_r.stderr[-400:])
+    check("🌐 차트 코드 문법 (전체보기 · 작은 차트 · 코인 · 쉬운 화면)", not _bad, "\n".join(_bad))
+    _js = _UI._SYNC_JS.replace("export default function", "const SYNC = function") + r"""
+const mem = {}; globalThis.localStorage = {getItem: k => k in mem ? mem[k] : null, setItem: (k, v) => { mem[k] = String(v); }};
+globalThis.window = {addEventListener() {}};
+let pushed = null; const comp = srv => ({data: {keys: ['ls_chart_prefs'], server: srv ? {ls_chart_prefs: srv} : {}}, setTriggerValue: (k, v) => { pushed = JSON.parse(v).v; }});
+const K = 'ls_chart_prefs', out = [];
+SYNC(comp('A'));                      out.push(mem[K]);          // 처음: 서버 값(A) 받기
+mem[K] = 'B'; window.__bfSyncCheck(); out.push(pushed);          // 이 기기에서 B 로 바꿈 → 보냄
+SYNC(comp('A'));                      out.push(mem[K]);          // 서버가 아직 예전 값 A → B 유지해야
+mem[K] = 'C'; window.__bfSyncCheck();                           // 또 바꿈 C
+SYNC(comp('B'));                      out.push(mem[K]);          // 내가 보냈던 B 가 늦게 돌아옴 → C 유지해야
+SYNC(comp('C'));                      out.push(mem[K]);
+SYNC(comp('Z'));                      out.push(mem[K]);          // 다른 기기에서 Z 로 바꿈 → 받기
+console.log(JSON.stringify(out));
+"""
+    with _tf.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as _f:
+        _f.write(_js)
+    _r = _sp.run(["node", _f.name], capture_output=True, text=True, encoding="utf-8")
+    os.unlink(_f.name)
+    check("🌐 기기 사이 차트 설정 맞추기: 방금 바꾼 설정이 예전 서버 값 · 늦게 돌아온 값에 덮이지 않음 · 다른 기기 변경은 받음",
+          _r.stdout.strip() == '["A","B","B","C","C","Z"]', _r.stdout + _r.stderr[-300:])
+import bottomfinder.tvrating as _TVR  # noqa: E402
+_vs = [_TVR.verdict(-0.6, 70, 10)[0], _TVR.verdict(-0.6, 30, 10)[0], _TVR.verdict(0.6, 20, 75)[0], _TVR.verdict(0.3, 20, 20)[0],
+       _TVR.verdict(0.0, 65, 0)[0], _TVR.verdict(None, None, None)[0]]
+check("🧭 종합 한 줄: 추세와 바닥/고점 점수가 엇갈려도 하나로 (떨어지는 중 바닥 신호 → 나눠서 · 오르는 중 과열 → 일부 챙기기)",
+      _vs == ["떨어지는 중 · 바닥 신호", "하락 중 → 지켜보기", "오르는 중 · 과열", "오르는 중", "옆걸음 · 바닥 신호", "방향 없음 → 기다리기"], str(_vs))
+check("🩺 알림 감시: 카카오 실패는 처음 한 번만 기록 · 성공하면 지움 · 4시간 넘게 안 돌면 '멈춤'",
+      "로그인 만료" in (_e1 or "") and _e2 == _e1 and _e3 == "" and _h1["ok"] and not _h2["ok"] and round(_h2["age_h"]) == 5,
+      f"{_e1} {_e2} {_e3} {_h1} {_h2}")
 import bottomfinder.derivs as DXM  # noqa: E402
 _px = pd.DataFrame({"close": [100.0, 101, 102, 103, 104]}, index=pd.date_range("2026-01-01", periods=5, freq="h"))
 _al = DXM.align({"oi": pd.Series([10.0, 12, 15], index=pd.date_range("2026-01-01 02:00", periods=3, freq="h")),

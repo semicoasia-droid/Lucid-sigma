@@ -302,6 +302,27 @@ def kakao_chunks(text: str) -> list[str]:
     return out
 
 
+def _kakao_mark(settings: dict, err: str | None) -> None:
+    """카카오로 못 보냈으면(로그인 만료 · 거절) 그 사람 설정에 남겨 앱 첫 화면에 '다시 연결' 안내를 띄운다. 다시 성공하면 지운다.
+    (상태가 바뀔 때만 저장 → 30분마다 같은 실패로 저장소를 두드리지 않음)"""
+    from datetime import timedelta, timezone
+    cur = settings.get("kakao_err") or ""
+    if bool(cur) == bool(err):
+        return
+    new = f"{datetime.now(timezone(timedelta(hours=9))):%m/%d %H:%M} · {err}" if err else ""
+    settings["kakao_err"] = new
+    try:
+        from . import userstore as _US
+        rt = settings.get("kakao_refresh")
+        for u in _US.all_users():
+            s = u.get("settings") or {}
+            if rt and s.get("kakao_refresh") == rt:
+                s["kakao_err"] = new
+                _US._write(u.get("email") or W.LOCAL, "settings", s)  # noqa: SLF001
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def kakao_send(settings: dict, text: str) -> tuple[bool, str]:
     """내 카카오톡(나와의 채팅)으로. 길면 나눠 보냄. (성공, 이유)"""
     import json as _json
@@ -311,8 +332,11 @@ def kakao_send(settings: dict, text: str) -> tuple[bool, str]:
         return False, "앱에 카카오 키가 아직 없어요 (관리자 설정 필요)."
     try:
         tok = _kaccess(settings)
-    except Exception as e:  # noqa: BLE001
+    except RuntimeError as e:   # 카카오가 토큰을 거절 = 로그인 만료 · 연결 해제
+        _kakao_mark(settings, "카카오 로그인 만료")
         return False, f"카카오 로그인이 만료됐어요 — 다시 연결해 주세요 ({e})"
+    except Exception as e:  # noqa: BLE001  (인터넷 문제 등 잠깐의 실패는 표시하지 않음)
+        return False, f"카카오에 연결하지 못했어요 ({type(e).__name__})"
     link = {"web_url": SITE, "mobile_web_url": SITE}
     for c in kakao_chunks(text):
         obj = {"object_type": "text", "text": c, "link": link, "button_title": "앱 열기"}
@@ -326,7 +350,10 @@ def kakao_send(settings: dict, text: str) -> tuple[bool, str]:
                 code = r.json().get("code")
             except Exception:  # noqa: BLE001
                 code = r.status_code
+            if r.status_code in (400, 401, 403):
+                _kakao_mark(settings, f"카카오가 거절 ({code})")
             return False, f"카카오가 거절했어요 ({code})"
+    _kakao_mark(settings, None)
     return True, ""
 
 

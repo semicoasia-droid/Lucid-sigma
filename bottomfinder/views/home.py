@@ -491,6 +491,11 @@ def render():
     ex.shutdown(wait=False)
     strip, news, events = got["strip"], got["news"], got["events"]
     _hero()
+    try:
+        from . import alerts_center as _AC
+        _AC.health_banner()
+    except Exception:  # noqa: BLE001
+        pass
 
     if pending:
         st.caption("⏳ " + " · ".join({"strip": "지수", "news": "뉴스", "events": "일정", "lights": "시장 신호등"}[k] for k in pending)

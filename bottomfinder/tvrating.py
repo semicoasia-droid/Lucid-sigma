@@ -172,6 +172,24 @@ def detail_md(m: dict) -> str:
     return "\n".join(L)
 
 
+def verdict(tech: float | None, bottom: float | None, top: float | None) -> tuple[str, str, str]:
+    """🧭 한 줄 종합 — 추세(기술 등급)와 바닥/고점 점수가 서로 달라 헷갈리지 않게 하나로 묶는다.
+    (짧은 말, 색, 풀어 쓴 설명) · 참고용 요약이지 수익 보장 신호가 아님."""
+    t = tech if tech is not None else 0.0
+    b, h = bottom or 0, top or 0
+    if t <= -0.1 and b >= 60:
+        return "떨어지는 중 · 바닥 신호", "#FFD54F", "아직 내려가는 추세지만 바닥 신호도 강해요 → 한 번에 사지 말고 나눠서 조금씩, 손절선은 꼭 지키기"
+    if t <= -0.1:
+        return "하락 중 → 지켜보기", "#FF5252", "내려가는 추세이고 바닥 신호도 약해요 → 새로 사기보다 지켜보기 · 갖고 있다면 손절선 확인"
+    if t >= 0.1 and h >= 60:
+        return "오르는 중 · 과열", "#FF9100", "오르는 추세지만 고점 신호가 강해요 → 새로 따라 사지 말고, 갖고 있다면 일부 수익 챙기기"
+    if t >= 0.1:
+        return "오르는 중", "#00E676", "오르는 추세예요 → 갖고 있다면 계속 들고 가되 손절선(또는 추세선)을 지키기"
+    if b >= 60:
+        return "옆걸음 · 바닥 신호", "#FFD54F", "방향은 뚜렷하지 않지만 바닥 신호가 있어요 → 조금씩 모으기 검토"
+    return "방향 없음 → 기다리기", "#B0B4C0", "뚜렷한 방향도 신호도 없어요 → 기다리기"
+
+
 def chart_badge(m: dict) -> dict | None:
     """차트 위쪽 버튼용 {"short", "color", "html"}."""
     import html as _h

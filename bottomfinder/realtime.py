@@ -107,6 +107,29 @@ def alive(max_age: float = STALE) -> bool:
     return time.time() - t < max_age
 
 
+_H = {"at": 0.0, "v": None}
+
+
+def health(max_age: float = 120) -> dict:
+    """🩺 알림 감시가 마지막으로 돈 시각 (사이트 서버 실시간 감시 · GitHub 예약 작업 중 늦은 쪽).
+    {"last": 시각, "age_h": 몇 시간 전, "ok": 4시간 안에 돌았나} — 4시간 넘게 아무것도 안 돌면 알림이 멈춘 것."""
+    from . import userstore as US
+    now = time.time()
+    if _H["v"] is not None and now - _H["at"] < max_age:
+        v = dict(_H["v"])
+    else:
+        def rd(k):
+            try:
+                return float(US._read(SYS, k, 0) or 0)  # noqa: SLF001
+            except Exception:  # noqa: BLE001
+                return 0.0
+        v = {"rt": max(rd("rt_beat"), _status.get("beat") or 0), "job": rd("job_beat")}
+        _H.update(at=now, v=dict(v))
+    last = max(v["rt"], v["job"])
+    v.update(last=last, age_h=(now - last) / 3600 if last else None, ok=bool(last) and now - last < 4 * 3600)
+    return v
+
+
 def status() -> dict:
     return dict(_status)
 

@@ -193,6 +193,12 @@ def _kakao_setup():
     cfg = US.get("settings", {}) or {}
     if not A.kakao_ready():
         st.info("카카오톡 알림 준비 중이에요 — 관리자가 카카오 앱 키를 넣으면 여기서 바로 연결할 수 있어요. (설정 방법: 카카오톡알림_설정방법.md)")
+    elif cfg.get("kakao_refresh") and cfg.get("kakao_err"):
+        st.error(f"카카오톡 알림이 끊겼어요 ({cfg['kakao_err']}) — 아래 **다시 연결**을 눌러 카카오 로그인을 한 번 더 해 주세요.")
+        if st.button("🔄 카카오톡 다시 연결", key="kk_re", type="primary", width="stretch"):
+            cfg["kakao_refresh"], cfg["kakao_err"] = "", ""
+            US.put("settings", cfg)
+            st.rerun()
     elif cfg.get("kakao_refresh"):
         st.markdown(f"<span style='color:#00E676;font-weight:700'>● 카카오톡 연결됨</span> "
                     f"<span class='small'>({cfg.get('kakao_at', '')} 연결 · 내 카톡 '나와의 채팅'으로 와요)</span>", unsafe_allow_html=True)
@@ -201,7 +207,7 @@ def _kakao_setup():
             ok, why = A.kakao_send(cfg, "✅ Lucid-sigma 알림 테스트\n카카오톡 알림이 잘 연결돼 있어요.")
             (st.success if ok else st.error)("보냈어요. 카카오톡 '나와의 채팅'을 확인하세요." if ok else f"보내지 못했어요 — {why}")
         if c2.button(":material/link_off: 연결 끊기", key="kk_off", width="stretch"):
-            cfg["kakao_refresh"] = ""
+            cfg["kakao_refresh"], cfg["kakao_err"] = "", ""
             US.put("settings", cfg)
             st.rerun()
     else:
@@ -222,6 +228,26 @@ def _kakao_setup():
                 cfg["ntfy_topic"] = ""
                 US.put("settings", cfg)
                 st.rerun()
+
+
+def health_banner():
+    """🩺 첫 화면 맨 위 — 휴대폰 알림을 켠 사람에게만, 문제가 있을 때만 (카카오 끊김 · 알림 감시 멈춤)."""
+    try:
+        cfg = US.get("settings", {}) or {}
+        if not A.has_push(cfg):
+            return
+        msgs = []
+        if cfg.get("kakao_refresh") and cfg.get("kakao_err"):
+            msgs.append(f"💬 <b>카카오톡 알림이 끊겼어요</b> ({cfg['kakao_err']}) — ⚙️ 설정 → 🔔 알림 → 💬 카카오톡 알림에서 <b>다시 연결</b>을 눌러 주세요.")
+        from .. import realtime as RT
+        hl = RT.health()
+        if hl.get("last") and not hl["ok"]:
+            msgs.append(f"🩺 <b>알림 감시가 {hl['age_h']:.0f}시간째 멈춰 있어요</b> — 그동안 알림이 안 왔을 수 있어요. 보통 저절로 다시 돌아요.")
+        for m in msgs:
+            st.markdown(f"<div style='background:#3A1D1D;border:1px solid #FF5252;border-radius:10px;padding:10px 14px;margin:4px 0 10px;"
+                        f"color:#FFD7D7;font-size:14px;line-height:1.6'>{m}</div>", unsafe_allow_html=True)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 @st.fragment(run_every=4)
@@ -265,6 +291,13 @@ def _setup(is_local: bool):
     from .. import realtime as RT
     on = RT.alive()
     beat = RT.status().get("beat")
+    hl = RT.health()
+    if hl.get("last"):
+        ago = hl["age_h"] * 60
+        txt = f"{ago:.0f}분 전" if ago < 90 else f"{hl['age_h']:.1f}시간 전"
+        (st.caption if hl["ok"] else st.warning)(
+            f"🩺 알림 감시가 마지막으로 돈 시각: {datetime.fromtimestamp(hl['last'], KST):%m/%d %H:%M} ({txt})" +
+            ("" if hl["ok"] else " — 4시간 넘게 멈춰 있어요. 그동안 알림이 오지 않았을 수 있어요."))
     st.markdown(("<span style='color:#00E676;font-weight:700'>● 실시간 감시 켜짐</span>" if on else
                  "<span style='color:#FF9100;font-weight:700'>● 실시간 감시 쉬는 중</span>") +
                 (f" <span class='small'>(이 서버 마지막 확인 {datetime.fromtimestamp(beat, KST):%H:%M:%S})</span>" if beat else ""),

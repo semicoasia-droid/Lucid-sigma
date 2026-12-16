@@ -1396,8 +1396,8 @@ if (D.rating && D.rating.short) {   // 📊 기술 등급 (트레이딩뷰 방�
   const rpop = document.createElement('div'); rpop.className = 'rpop'; rpop.innerHTML = D.rating.html; document.body.appendChild(rpop);
   rpop.onclick = () => { rpop.style.display = 'none'; };
   const rb = mkBtn(bar0, '', {}, false, () => { rpop.style.display = rpop.style.display === 'block' ? 'none' : 'block'; });
-  rb.innerHTML = `<span style="color:#9AA0B4">기술</span> <b style="color:${D.rating.color}">${esc(D.rating.short)}</b>`;
-  rb.title = '기술 등급 (트레이딩뷰 방식: 이동평균 15개 + 오실레이터 11개 투표) — 눌러서 자세히'; }
+  rb.innerHTML = `<span style="color:#9AA0B4">${esc(D.rating.lead || '기술')}</span> <b style="color:${D.rating.color}">${esc(D.rating.short)}</b>`;
+  rb.title = '종합 (추세 + 바닥/고점 점수) — 눌러서 무엇을 하면 좋을지 · 기술 등급 자세히'; }
 function goPage(lbl) {   // 앱 메뉴로 이동 (사이드바 메뉴를 대신 누름)
   try { const pd = parent.document, nz = t => t.replace(/\s/g, ''), L = nz(lbl), opts = [...pd.querySelectorAll('[data-testid="stSidebar"] [data-testid="stRadioOption"]')];
     const opt = opts.find(o => nz(o.innerText) === L) || opts.find(o => nz(o.innerText).includes(L));
@@ -1502,9 +1502,11 @@ document.getElementById('almm').addEventListener('click', e => { if (e.target.id
 drawAlerts();
 
 tb('bell', '알림', '가격 알림 — 선·구간을 지날 때마다', () => openAlm());
-tb('fx', '지표', '지표 추가 ( / )', () => openDlg());
-tb('tmpl', '템플릿', '추천 조합 · 내 지표 세트', () => openDlg('pick'));
-tb('star', '즐겨찾기', '즐겨찾는 지표', () => openDlg('fav'));
+if (!D.easy) {   // 🙂 쉬운 화면: 지표 추가 · 템플릿 · 그리기 도구를 숨김 (설정에서 끄면 다시 보임)
+  tb('fx', '지표', '지표 추가 ( / )', () => openDlg());
+  tb('tmpl', '템플릿', '추천 조합 · 내 지표 세트', () => openDlg('pick'));
+  tb('star', '즐겨찾기', '즐겨찾는 지표', () => openDlg('fav'));
+} else { try { document.getElementById('tools').style.display = 'none'; } catch (e) {} }
 // 차트 위에 보이는 것 (이평선 · 매물대 · 매수/매도 선 · 신호 …) — 원래 아래 줄 버튼을 대신 누름
 const showBtns = () => [...bar1.querySelectorAll('button')].filter(b => b.dataset.o || b.dataset.f || b.textContent === '로그');
 tb('eye', '표시', '차트에 보일 것 고르기', b => { const pick = () => dropMenu(b, [['차트에 보일 것', showBtns().map((x, i) => [i, x.textContent === '로그' ? '로그 눈금' : x.textContent, x.classList.contains('on')])]], v => { showBtns()[+v].click(); setTimeout(pick, 0); }); pick(); });

@@ -80,6 +80,10 @@ def main(argv=None) -> int:
         except Exception as e:  # noqa: BLE001
             print(f"  며칠 보유 오류 {e}")
     print(f"[완료] 알림 {total}건 · {time.time() - t0:.0f}초")
+    try:   # 🩺 '알림 감시가 마지막으로 돈 시각' — 앱이 오래 멈췄는지 알아보는 데 씀 (realtime.health)
+        US._write("sys:rt", "job_beat", time.time())  # noqa: SLF001
+    except Exception:  # noqa: BLE001
+        pass
     return 0
 
 

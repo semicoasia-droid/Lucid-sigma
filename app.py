@@ -464,6 +464,8 @@ def render_tv_chart(a: S.Analysis, key: str = "an", height: int = 720, page: boo
     _rb = _tech_badge(a)
     if _rb:
         _extra["rating"] = _rb
+    if US.setting("easy_mode", False):
+        _extra["easy"] = 1
     _dxk = None
     try:   # 🪙 코인: 파생·주문흐름 지표(미결제약정 · 펀딩비 · 롱숏 · 테이커 · 프리미엄 · 청산 히트맵)용 데이터 — 뒤에서 받고 화면은 안 기다림
         from bottomfinder import derivs as DX, swr as SW
@@ -704,11 +706,21 @@ def _tv_rating(ticker: str, last: str, df: pd.DataFrame) -> dict:
 
 
 def _tech_badge(a) -> dict | None:
-    """📊 기술 등급 (트레이딩뷰 방식) — 차트 위쪽 버튼에 들어갈 값."""
+    """🧭 차트 위쪽 버튼 — 한 줄 종합 (추세 + 바닥/고점 점수) · 누르면 기술 등급(트레이딩뷰 방식) 자세히."""
     try:
         from bottomfinder import tvrating as TVR
         df = a.px[[c for c in ("open", "high", "low", "close", "volume") if c in a.px]].dropna(subset=["close"]).tail(1500)
-        return TVR.chart_badge(_tv_rating(a.ticker, str(df.index[-1]), df))
+        m = _tv_rating(a.ticker, str(df.index[-1]), df)
+        b = TVR.chart_badge(m)
+        if not b:
+            return None
+        tech = (m.get("일봉") or {}).get("all")
+        short, col, why = TVR.verdict(tech, a.total, a.top_total)
+        b["html"] = (f"<div style='margin-bottom:10px;font-size:13px'><b style='color:{col}'>🧭 종합: {short}</b><br>{why}<br>"
+                     f"<span style='color:#9AA0B4'>추세(기술 등급) {b['short']} · 바닥 점수 {a.total or 0:.0f} · 고점 점수 {a.top_total or 0:.0f}</span></div>"
+                     + b["html"])
+        b.update(short=short, color=col, lead="종합")
+        return b
     except Exception:  # noqa: BLE001
         return None
 
@@ -2026,6 +2038,7 @@ APP_JS = AS.APP_JS
 NAV_GROUPS = {"홈": ["🏠 홈"], "관심종목": ["⭐ 관심종목"], "종목": ["종목 분석", "⚖️ 종목 비교"], "차트": ["📉 차트"], "단타": ["⚡ 단타"],
               "시장": ["🏆 시가총액", "📡 실시간 뉴스", "매크로·심리", "스마트머니", "🚀 모멘텀", "🔥 바닥권 종목", "📅 일정"],
               "설정": ["⚙️ 설정"]}
+EASY_HIDE = {"매크로·심리", "스마트머니", "🚀 모멘텀", "🔥 바닥권 종목"}   # 🙂 쉬운 화면에서 숨기는 전문가용 화면
 GROUP_LABEL = {"홈": "🏠 홈", "관심종목": "⭐ 관심종목", "종목": "📈 종목 분석", "차트": "📉 차트", "단타": "⚡ 단타", "시장": "🌐 시장", "설정": "⚙️ 설정"}
 SUB_LABEL = {"종목 분석": "종목 분석", "📉 차트": "차트", "⚖️ 종목 비교": "비교", "🏆 시가총액": "시가총액", "📡 실시간 뉴스": "뉴스",
              "매크로·심리": "매크로", "스마트머니": "스마트머니", "🚀 모멘텀": "모멘텀", "🔥 바닥권 종목": "바닥권", "📅 일정": "일정"}
@@ -2066,6 +2079,8 @@ def sub_nav(page: str):
     g = group_of(page)
     st.session_state.setdefault("_nav_last", {})[g] = page
     subs = NAV_GROUPS[g]
+    if US.setting("easy_mode", False):   # 🙂 쉬운 화면: 전문가용 화면은 숨김 (지금 보고 있는 화면은 그대로)
+        subs = [x for x in subs if x not in EASY_HIDE or x == page]
     if len(subs) < 2:
         return
     with st.container(key="subnav", horizontal=True, gap="small"):
