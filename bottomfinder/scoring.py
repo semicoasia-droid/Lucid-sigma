@@ -78,7 +78,7 @@ def pe_band_from_eps(eps_avail: pd.Series, px: pd.DataFrame) -> dict | None:
     eps_daily = eps_avail.reindex(px.index.union(eps_avail.index)).ffill().reindex(px.index)
     pe = px["close"] / eps_daily
     pe = pe[(eps_daily > 0) & pe.notna()].iloc[-252 * 5:]  # 최근 5년
-    if len(pe) < 250 or not (float(eps_daily.iloc[-1]) > 0):   # 지금 적자 → PER 적정가 의미 없음 (음수 적정가 · '아주 쌈' 오판 방지)
+    if len(pe) < 250:
         return None
     cur_pe = float(pe.iloc[-1])
     vals = eps_avail[eps_avail.index >= px.index[0]]
@@ -141,10 +141,10 @@ def earnings_revision(ticker: str) -> dict | None:
         if per in tr.index:
             row = tr.loc[per]
             cur, d30, d90 = f(row.get("current")), f(row.get("30daysAgo")), f(row.get("90daysAgo"))
-            if cur is not None and d30:   # 예상치가 음수(적자)여도 방향이 맞게: (지금 − 전) ÷ |전|
-                out[f"{per}_30"] = (cur - d30) / abs(d30)
-            if cur is not None and d90:
-                out[f"{per}_90"] = (cur - d90) / abs(d90)
+            if cur and d30:
+                out[f"{per}_30"] = cur / d30 - 1
+            if cur and d90:
+                out[f"{per}_90"] = cur / d90 - 1
     rv = D.eps_revisions(ticker)
     if not rv.empty:
         up = sum(f(rv.loc[p].get("upLast30days")) or 0 for p in rv.index if p in ("0y", "+1y"))
@@ -712,10 +712,7 @@ def analyze(ticker: str, sentiment_cache: Block | None = None, light: bool = Fal
     if market == "kr":  # 장중 실시간가 반영
         lp = K.live_price(K.code_of(ticker))
         if lp and px.index[-1].date() == pd.Timestamp.today().date():
-            px = px.copy()   # 공용 캐시 원본을 고치지 않게
             px.iloc[-1, px.columns.get_loc("close")] = lp
-            px.iloc[-1, px.columns.get_loc("high")] = max(float(px["high"].iloc[-1]), lp)
-            px.iloc[-1, px.columns.get_loc("low")] = min(float(px["low"].iloc[-1]), lp)
     bf, tf = T.bottom_finder(px), T.top_finder(px)
     blocks: dict[str, Block] = {"technical": technical_block(bf)}
     weights = dict(WEIGHTS[market])

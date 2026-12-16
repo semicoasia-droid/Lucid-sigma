@@ -294,13 +294,6 @@ def _top3_card(title: str, df: pd.DataFrame, empty: str = "불러오는 중 / �
     return f"<div class='sm-card'><h5>{title}</h5>{rows or f'<div class=sub>{empty}</div>'}</div>"
 
 
-def _int(v) -> int:
-    try:
-        return 0 if v is None or pd.isna(v) else int(v)
-    except Exception:  # noqa: BLE001
-        return 0
-
-
 def summary(data: dict):
     now = {mk: data.get(f"now_{mk}") for mk in ("KOSPI", "KOSDAQ")}
     daily = {mk: data.get(f"daily_{mk}") for mk in ("KOSPI", "KOSDAQ")}
@@ -319,19 +312,18 @@ def summary(data: dict):
     cl = _df(ins.get("cluster"))
     us_ins = ""
     if not cl.empty and "value" in cl:
-        recent = cl[cl["filed"] >= cl["filed"].max() - pd.Timedelta(days=3)] if "filed" in cl and pd.notna(cl["filed"].max()) else cl
-        recent = recent if len(recent) else cl
+        recent = cl[cl["filed"] >= cl["filed"].max() - pd.Timedelta(days=3)] if "filed" in cl else cl
         r = recent.sort_values("value", ascending=False).iloc[0]
         us_ins = (f"<div class='row'><span class='n'>{esc(r.get('ticker'))} · {esc(UI.short_name(r.get('company'), 24))}</span>"
                   f"<span class='a' style='color:{UP}'>{usd(r.get('value'))}</span></div>"
-                  f"<div class='sm-ins'>내부자 {_int(r.get('n_insiders'))}명 동시 매수 · 지분 {esc(r.get('own_chg'))} · "
+                  f"<div class='sm-ins'>내부자 {int(r.get('n_insiders') or 0)}명 동시 매수 · 지분 {esc(r.get('own_chg'))} · "
                   f"공시 {pd.Timestamp(r.get('filed')).strftime('%m/%d %H:%M') if _ok(r.get('filed')) and pd.notna(r.get('filed')) else '-'}</div>")
     bought = _df(data.get("bought"))
     us13 = ""
     if not bought.empty:
         for r in bought.head(3).itertuples():
             us13 += (f"<div class='row'><span class='n'>{esc(r.ticker)} · {esc(UI.short_name(r.name, 24))}</span>"
-                     f"<span class='a' style='color:{UP}'>{_int(r.n_buys)}명 매수</span></div>")
+                     f"<span class='a' style='color:{UP}'>{int(r.n_buys or 0)}명 매수</span></div>")
     nf = "OpenInsider 불러오는 중 / 연결 안 됨"
     st.markdown("<div class='sm-grid'>"
                 + _top3_card("🇰🇷 외국인이 가장 많이 산 종목", top("외국인"))
@@ -566,7 +558,7 @@ def insider_tab(data: dict):
                 filed = r["filed"].strftime("%m/%d %H:%M") if pd.notna(r.get("filed")) else "-"
                 cards += (f"<div class='row'><span class='n'>{esc(r['ticker'])} · {esc(r.get('company'))}</span>"
                           f"<span class='a' style='color:{UP}'>{usd(r.get('value'))}</span></div>"
-                          f"<div class='sm-ins'>{esc(ik)} · 내부자 {_int(r.get('n_insiders'))}명 · 지분 {esc(r.get('own_chg'))} · 공시 {filed}</div>")
+                          f"<div class='sm-ins'>{esc(ik)} · 내부자 {int(r.get('n_insiders') or 0)}명 · 지분 {esc(r.get('own_chg'))} · 공시 {filed}</div>")
             st.markdown(f"<div class='sm-card'>{cards}</div>", unsafe_allow_html=True)
 
     with st.expander(":material/assignment: 전체 목록 (☆ 관심종목 · 더블클릭 = 종목 분석)"):
@@ -577,7 +569,7 @@ def insider_tab(data: dict):
             note("데이터 없음")
         else:
             rows = [{"_t": r["ticker"], "ticker": r["ticker"], "name": r.get("company"),
-                     "who": M.title_ko(r.get("title")) if "title" in d else f"{_int(r.get('n_insiders'))}명",
+                     "who": M.title_ko(r.get("title")) if "title" in d else f"{int(r.get('n_insiders') or 0)}명",
                      "val": usd(r.get("value")), "value": r.get("value"), "price": r.get("price"),
                      "own": r.get("own_chg"), "filed": r["filed"].strftime("%m/%d %H:%M") if pd.notna(r.get("filed")) else ""}
                     for r in d.head(100).to_dict("records")]
@@ -767,10 +759,7 @@ def render():
 
     with st.spinner("수급 데이터 모으는 중…"):
         data = _collect(timeout=8)
-    try:
-        summary(data)
-    except Exception as e:  # noqa: BLE001  — 요약 카드 오류가 아래 탭까지 막지 않게
-        st.caption(f"요약 카드를 만들지 못했어요 ({type(e).__name__}) — 아래 탭에서 자세히 볼 수 있어요.")
+    summary(data)
 
     t1, t2, t3, t4 = st.tabs(["한국 외국인·기관 수급", "미국 내부자 매수", "미국 13F 대가", "미국 오늘 큰 돈"])
     for tab, fn in ((t1, kr_tab), (t2, insider_tab), (t3, f13_tab), (t4, money_tab)):

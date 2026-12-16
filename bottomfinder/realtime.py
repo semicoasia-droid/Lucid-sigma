@@ -21,7 +21,7 @@ from . import errlog as EL
 
 SYS = "sys:rt"
 TICK, NEWS_EVERY, EXTRA_EVERY, SNAP_TTL = 60, 180, 600, 600
-STALE = 900                       # 이 초보다 오래 박동이 없으면 '꺼짐' (실적·공모주까지 도는 바퀴가 5분을 넘을 수 있어 넉넉히)
+STALE = 300                       # 이 초보다 오래 박동이 없으면 '꺼짐'
 _snap: dict = {}                  # 티커 → (시각, 지표 스냅샷)
 _status: dict = {"started": None, "beat": None, "loops": 0, "sent": 0, "last_err": ""}
 _lock = threading.Lock()
@@ -49,8 +49,7 @@ def quotes(tickers: list[str]) -> dict:
         try:
             if D.is_crypto(tk):
                 q = CR.live_price(tk.split("-")[0])
-                px = q.get("krw") if tk.upper().endswith("-KRW") else q.get("usd")   # 원화 코인은 원화 가격 (달러를 넣으면 가짜 손절 알림)
-                return tk, (px, q.get("chg24h")) if px else None
+                return tk, (q.get("usd"), q.get("chg24h"))
             b = K.basic(K.code_of(tk))
             return tk, (K._n(b.get("closePrice")), K._n(b.get("fluctuationsRatio")))  # noqa: SLF001
         except Exception:  # noqa: BLE001
@@ -141,7 +140,7 @@ def once(news: bool, extras: bool, log=lambda *_: None) -> int:
     from . import briefing as BR
     from . import userstore as US
     from . import watchlist as W
-    users = [u for u in US.all_users(strict=True) if A.has_push(u.get("settings"))]
+    users = [u for u in US.all_users() if A.has_push(u.get("settings"))]
     if not users:
         return 0
     tick = set()
@@ -154,8 +153,6 @@ def once(news: bool, extras: bool, log=lambda *_: None) -> int:
     for u in users:
         email = u.get("email") or W.LOCAL
         W.set_user(None if email == W.LOCAL else email)
-        if n and time.time() - (_status.get("beat") or 0) > 120:   # 사람이 많아 바퀴가 길면 중간에도 박동
-            _beat()
         try:
             n += len(A.run_for_current_user(u, send=True, log=log, live=live, snap_fn=snap, extras=extras))
         except Exception as e:  # noqa: BLE001
@@ -163,7 +160,7 @@ def once(news: bool, extras: bool, log=lambda *_: None) -> int:
             _status["last_err"] = f"{datetime.now():%H:%M} 알림: {e}"[:200]
         if news:
             try:
-                stt = US._read(W.current_user(), "news_state", {}) or {}  # noqa: SLF001
+                stt = US.get("news_state", {}, max_age=0) or {}
                 n += BR.run_for_user(u.get("settings") or {}, u.get("watchlist") or [],
                                      lambda text, u=u: A.push(u.get("settings"), text), stt, log=log)
                 US.put("news_state", stt)
@@ -173,7 +170,7 @@ def once(news: bool, extras: bool, log=lambda *_: None) -> int:
         if extras:   # 📅 며칠 보유 (한국 K1 · 비트코인 200일선) — 10분마다
             try:
                 from . import multiday as MD
-                stt = US._read(W.current_user(), "md_state", {}) or {}  # noqa: SLF001
+                stt = US.get("md_state", {}, max_age=0) or {}
                 n += MD.run_for_user(u.get("settings") or {}, lambda text, u=u: A.push(u.get("settings"), text), stt, log=log)
                 US.put("md_state", stt)
             except Exception as e:  # noqa: BLE001
@@ -190,8 +187,8 @@ def _loop():
         t0 = time.time()
         try:
             news, extras = t0 - last_news >= NEWS_EVERY, t0 - last_extra >= EXTRA_EVERY
+            _beat()
             _status["sent"] += once(news, extras)
-            _beat()   # 한 바퀴를 '실제로' 마친 뒤에만 박동 (저장소를 못 읽는데도 '정상'으로 보이지 않게)
             _status["loops"] += 1
             if news:
                 last_news = t0

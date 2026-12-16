@@ -59,14 +59,9 @@ PRESETS = [
 ]
 
 
-def _kst_now():
-    from datetime import timedelta, timezone
-    return datetime.now(timezone(timedelta(hours=9)))
-
-
 def new_rule(name: str, tickers: list[str], conds: list[dict], logic: str = "AND", cooldown_h: float = 24) -> dict:
     return {"id": uuid.uuid4().hex[:10], "name": name, "tickers": tickers, "logic": logic, "conds": conds,
-            "cooldown_h": cooldown_h, "enabled": True, "created": _kst_now().strftime("%Y-%m-%d %H:%M")}
+            "cooldown_h": cooldown_h, "enabled": True, "created": datetime.now().strftime("%Y-%m-%d %H:%M")}
 
 
 def describe(rule: dict) -> str:
@@ -238,8 +233,6 @@ def _ktoken(data: dict) -> dict:
     r = requests.post(f"{KAUTH}/oauth/token", data=data, timeout=10)
     j = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     if not r.ok or "access_token" not in j:
-        if r.status_code >= 500 or r.status_code == 429:   # 카카오 쪽 잠깐 장애 = 로그인 만료가 아님
-            raise ConnectionError(f"카카오 서버 일시 오류 HTTP {r.status_code}")
         raise RuntimeError(j.get("error_code") or j.get("error") or f"HTTP {r.status_code}")
     return j
 
@@ -270,26 +263,10 @@ def _kaccess(settings: dict) -> str:
     new = j.get("refresh_token")
     if new and new != rt:
         settings["kakao_refresh"] = new
-        saved = False
-        try:   # 먼저 지금 사용자(알림 감시가 처리 중인 사람) 설정에 바로 저장 — 새 토큰을 잃으면 나중에 '로그인 만료'가 됨
-            from . import userstore as _US
-            cur = W.current_user()
-            s = _US._read(cur, "settings", {}) or {}  # noqa: SLF001
-            if s.get("kakao_refresh") == rt:
-                s["kakao_refresh"] = new
-                _US._write(cur, "settings", s)  # noqa: SLF001
-                saved = True
+        try:
+            _kakao_persist(rt, new)
         except Exception:  # noqa: BLE001
             pass
-        if not saved:
-            try:
-                _kakao_persist(rt, new)
-            except Exception as e:  # noqa: BLE001
-                try:
-                    from . import errlog as _EL
-                    _EL.note("카카오 새 토큰 저장 실패", e)
-                except Exception:  # noqa: BLE001
-                    pass
         rt = new
     _KTOK[rt] = (j["access_token"], time.time() + int(j.get("expires_in", 21599)) - 120)
     return j["access_token"]
@@ -361,17 +338,13 @@ def kakao_send(settings: dict, text: str) -> tuple[bool, str]:
     except Exception as e:  # noqa: BLE001  (인터넷 문제 등 잠깐의 실패는 표시하지 않음)
         return False, f"카카오에 연결하지 못했어요 ({type(e).__name__})"
     link = {"web_url": SITE, "mobile_web_url": SITE}
-    for i, c in enumerate(kakao_chunks(text)):
+    for c in kakao_chunks(text):
         obj = {"object_type": "text", "text": c, "link": link, "button_title": "앱 열기"}
         try:
             r = requests.post(f"{KAPI}/v2/api/talk/memo/default/send", headers={"Authorization": f"Bearer {tok}"},
                               data={"template_object": _json.dumps(obj, ensure_ascii=False)}, timeout=10)
         except Exception as e:  # noqa: BLE001
-            if i:   # 앞부분은 이미 갔음 → '보냄'으로 (통째로 다시 보내면 앞부분이 계속 중복으로 옴)
-                return True, "일부만 보냄"
             return False, f"카카오에 연결하지 못했어요 ({type(e).__name__})"
-        if not r.ok and i and r.status_code not in (400, 401, 403):
-            return True, "일부만 보냄"
         if not r.ok:
             try:
                 code = r.json().get("code")
@@ -431,7 +404,7 @@ def _kakao_callback(code: str, state: str) -> tuple[bool, str]:
         return False, f"카카오 로그인 확인에 실패했어요 ({e})"
     s.pop("kakao_state", None)
     _KPEND.pop(state, None)
-    s["kakao_at"] = _kst_now().strftime("%Y-%m-%d %H:%M")
+    s["kakao_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
     s["ntfy_topic"] = ""
     US._write(email, "settings", s)  # noqa: SLF001
     ok, why = kakao_send(s, "✅ Lucid-sigma 카카오톡 알림 연결 완료\n이제 손절 · 익절 · 가격 알림 · 속보 · 아침/저녁 브리핑이 여기 '나와의 채팅'으로 와요.")
@@ -523,34 +496,22 @@ def run_for_current_user(user: dict | None = None, send: bool = True, log=print,
     wl = [d["ticker"] for d in watch or []]
     pf = list(hold["ticker"]) if len(hold) else []
     tickers = list(dict.fromkeys(wl + pf + [t for r in rules for t in r.get("tickers", []) if t not in ("*", "@pf")]))
-    try:   # 상태를 못 읽으면 이 사람은 이번에 건너뜀 (빈 상태로 돌면 모든 알림이 다시 나가고 진짜 상태도 덮어씀)
-        state = US._read(W.current_user(), "alert_state", {}) or {}  # noqa: SLF001
-    except Exception as e:  # noqa: BLE001
-        log(f"  알림 상태를 읽지 못해 이번엔 건너뜀 ({type(e).__name__})")
-        return []
+    state = US.get("alert_state", {}, max_age=0) or {}
     state0 = dict(state)
-    try:
-        logbook = US._read(W.current_user(), "alert_log", []) or []  # noqa: SLF001
-        log_ok = True
-    except Exception:  # noqa: BLE001
-        logbook, log_ok = [], False
+    logbook = US.get("alert_log", [], max_age=0) or []
     now = time.time()
     fired: list[dict] = []
-    from datetime import timedelta, timezone
-    kst = timezone(timedelta(hours=9))
 
-    def fire(key: str, ticker: str, kind: str, msg: str, cooldown_h: float, price=None) -> bool:
+    def fire(key: str, ticker: str, kind: str, msg: str, cooldown_h: float, price=None):
         if now - state.get(key, 0) < cooldown_h * 3600:
-            return True
+            return
+        state[key] = now
         ok = push(settings, f"<b>[{kind}] {ticker}</b>\n{msg}") if send else False
-        # 못 보냈으면 '보냄'으로 적지 않음 → 10분 뒤 다시 시도 (예전엔 한 번 실패하면 12시간~7일 동안 조용했음)
-        state[key] = now if ok or not send else now - cooldown_h * 3600 + 600
-        ev = {"time": datetime.now(kst).strftime("%Y-%m-%d %H:%M"), "ticker": ticker, "kind": kind, "msg": msg,
+        ev = {"time": datetime.now().strftime("%Y-%m-%d %H:%M"), "ticker": ticker, "kind": kind, "msg": msg,
               "price": price, "sent": ok}
         fired.append(ev)
         logbook.insert(0, ev)
         log(f"  🔔 [{kind}] {ticker} {msg} (휴대폰 {'O' if ok else '-'})")
-        return ok or not send
 
     snaps: dict[str, dict] = {}
     for t in tickers:
@@ -574,26 +535,9 @@ def run_for_current_user(user: dict | None = None, send: bool = True, log=print,
     from . import level_alerts as LA
     lv = [r for r in rules if r.get("kind") == "level"]
     rules = [r for r in rules if r.get("kind") != "level"]
-    try:
-        for e in LA.check({t: s["price"] for t, s in snaps.items()}, state, lv):
-            if not fire(f"lvlx|{e['rule']['id']}", nm(e["ticker"]) if names.get(e["ticker"]) else f"{e['name']} ({e['ticker']})", "📍 가격 알림",
-                        f"{e['msg']}\n현재가 {_p(e['price'])}", 0, e["price"]):
-                state[f"lvl|{e['rule']['id']}"] = e.get("old")   # 못 보냈으면 선을 지나기 전 상태로 되돌려 다음에 다시 알림
-    except Exception as e:  # noqa: BLE001
-        log(f"  가격 알림 확인 실패 {e}")
-    try:
-        _steps(rules, wl, pf, snaps, watch, hold, settings, price_alerts, extras, fire, nm, P, log)
-    finally:   # 중간에 오류가 나도 지금까지 보낸 알림은 '보냄'으로 저장 (안 그러면 1분마다 같은 알림이 다시 감)
-        state = {k: v for k, v in state.items() if not isinstance(v, (int, float)) or now - v < 30 * 86400}
-        if state != state0:
-            US.put("alert_state", state)
-        if fired and log_ok:
-            US.put("alert_log", logbook[:300])
-    return fired
-
-
-def _steps(rules, wl, pf, snaps, watch, hold, settings, price_alerts, extras, fire, nm, P, log):
-    """규칙 · 가격 알림 · 보유 관리선 · 실적 · 공모주 — 단계마다 따로 (한 단계 오류가 다른 단계를 막지 않게)."""
+    for e in LA.check({t: s["price"] for t, s in snaps.items()}, state, lv):
+        fire(f"lvlx|{e['rule']['id']}", nm(e["ticker"]) if names.get(e["ticker"]) else f"{e['name']} ({e['ticker']})", "📍 가격 알림",
+             f"{e['msg']}\n현재가 {_p(e['price'])}", 0, e["price"])
     # 1) 사용자 규칙
     for r in rules:
         targets = []
@@ -624,13 +568,7 @@ def _steps(rules, wl, pf, snaps, watch, hold, settings, price_alerts, extras, fi
             s = snaps.get(h["ticker"])
             if not s:
                 continue
-            if not h["avg"] or float(h["avg"]) <= 0:   # 평단 0(무상 입고 등)은 관리선 계산 불가
-                continue
-            try:
-                ln = P.manage_lines(h["ticker"], float(h["avg"]), h["first"], s["price"])
-            except Exception as e:  # noqa: BLE001
-                log(f"  {h['ticker']} 관리선 실패 {e}")
-                continue
+            ln = P.manage_lines(h["ticker"], float(h["avg"]), h["first"], s["price"])
             if ln.get("color") in ("#FF1744", "#FF9100", "#FFD600"):
                 fire(f"pf|{h['ticker']}|{ln['action'][:8]}", nm(h["ticker"]), "보유 종목 관리",
                      f"{ln['action']}\n현재가 {_p(s['price'])} · 평단 {_p(h['avg'])} ({(s['price'] / h['avg'] - 1) * 100:+.1f}%)"
@@ -654,4 +592,10 @@ def _steps(rules, wl, pf, snaps, watch, hold, settings, price_alerts, extras, fi
             _ipo_alerts(settings, fire)
         except Exception as e:  # noqa: BLE001
             log(f"  공모주 알림 실패 {e}")
-
+    # 오래된 상태 정리 · 저장
+    state = {k: v for k, v in state.items() if not isinstance(v, (int, float)) or now - v < 30 * 86400}
+    if state != state0:
+        US.put("alert_state", state)
+    if fired:
+        US.put("alert_log", logbook[:300])
+    return fired

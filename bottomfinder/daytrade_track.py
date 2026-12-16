@@ -183,7 +183,7 @@ def stats(trades: list[dict]) -> dict:
     pc = []
     for t in tr:
         try:
-            e, x = float(t.get("fill_price") or t["entry"]), float(t["exit_price"])   # 실제 체결가 기준 (갭으로 위에서 체결되면 계획가와 다름)
+            e, x = float(t["entry"]), float(t["exit_price"])
             sg = 1 if t.get("side", "long") == "long" else -1
             pc.append(sg * (x / e - 1) * 100 - CS.pct(t.get("market"), cs))
         except Exception:  # noqa: BLE001
@@ -202,7 +202,7 @@ def stats(trades: list[dict]) -> dict:
         x = None
         try:
             if t.get("entry") is not None and t.get("exit_price") is not None:
-                x = (1 if t.get("side", "long") == "long" else -1) * (float(t["exit_price"]) / float(t.get("fill_price") or t["entry"]) - 1) * 100 - CS.pct(t.get("market"), cs)
+                x = (1 if t.get("side", "long") == "long" else -1) * (float(t["exit_price"]) / float(t["entry"]) - 1) * 100 - CS.pct(t.get("market"), cs)
             elif _risk_pct(t):
                 x = net_r(t, cs) * _risk_pct(t)
         except Exception:  # noqa: BLE001
@@ -391,7 +391,7 @@ def resolve_open(force: bool = False, min_gap: float = 60) -> int:
                     try:   # 비용 빼기 전 수익률 (%) — 비용은 볼 때 적용 (costs.py)
                         if x.get("triggered") and x.get("exit_price") is not None:
                             sg = 1 if x.get("side", "long") == "long" else -1
-                            x["gross_pct"] = round(sg * (float(x["exit_price"]) / float(x.get("fill_price") or x["entry"]) - 1) * 100, 4)
+                            x["gross_pct"] = round(sg * (float(x["exit_price"]) / float(x["entry"]) - 1) * 100, 4)
                     except Exception:  # noqa: BLE001
                         pass
                     if res["outcome"] != "open":

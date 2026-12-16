@@ -55,12 +55,6 @@ def lin1(x, a: float, b: float) -> float:
 # Bottom Finder 본체
 # ---------------------------------------------------------------------------
 
-def _last_done_week(wk: pd.Series, idx: pd.Index) -> pd.Series:
-    """주봉 값(금요일 표시) → 각 날짜에서 '마지막으로 끝난 주' 값. (예전엔 월~목에 2주 전 값을 써서 늦었음)
-    하루 전 날짜로 찾으면: 금요일엔 지난주, 월~목엔 지난주 금요일 값 = 미래 정보 없음."""
-    return pd.Series(wk.reindex(pd.DatetimeIndex(idx) - pd.Timedelta(days=1), method="ffill").values, index=idx)
-
-
 def bottom_finder(df: pd.DataFrame, use_htf: bool = True) -> pd.DataFrame:
     """일봉 OHLCV → 바닥 점수/신호 시계열."""
     o, h, l, c, v = (df[k].astype(float) for k in ("open", "high", "low", "close", "volume"))
@@ -127,7 +121,8 @@ def bottom_finder(df: pd.DataFrame, use_htf: bool = True) -> pd.DataFrame:
     # F. 주봉 RSI (10) — 직전 확정 주봉 기준 (리페인트 없음)
     if use_htf:
         wk = c.resample("W-FRI").last().dropna()
-        htf = _last_done_week(rsi(wk, C.BF_RSI_LEN), df.index)
+        wk_rsi = rsi(wk, C.BF_RSI_LEN).shift(1)
+        htf = wk_rsi.reindex(df.index, method="ffill")
         pts_f = lin(htf, 50, 25) * 10
         max_pts = 100.0
     else:
@@ -213,7 +208,7 @@ def top_finder(df: pd.DataFrame, use_htf: bool = True) -> pd.DataFrame:
 
     if use_htf:
         wk = c.resample("W-FRI").last().dropna()
-        htf = _last_done_week(rsi(wk, C.BF_RSI_LEN), df.index)
+        htf = rsi(wk, C.BF_RSI_LEN).shift(1).reindex(df.index, method="ffill")
         pts_f, max_pts = lin(htf, 55, 78) * 10, 100.0
     else:
         pts_f, max_pts = np.zeros(len(df)), 90.0

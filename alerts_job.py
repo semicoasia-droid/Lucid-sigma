@@ -62,7 +62,7 @@ def main(argv=None) -> int:
             traceback.print_exc(limit=2)
         try:   # 📰 속보 · 관심종목 뉴스 · 아침 브리핑 · 장 마감 요약 (briefing.py)
             from bottomfinder import briefing as BR
-            stt = US._read(W.current_user(), "news_state", {}) or {}  # noqa: SLF001  (못 읽으면 오류 → 이번엔 건너뜀: 빈 상태로 보내면 중복 발송)
+            stt = US.get("news_state", {}, max_age=0) or {}
             n = BR.run_for_user(u.get("settings") or {}, u.get("watchlist") if "watchlist" in u else W.load(),
                                 lambda text: A.push(cfg, text), stt)
             US.put("news_state", stt)
@@ -72,7 +72,7 @@ def main(argv=None) -> int:
             print(f"  소식 오류 {e}")
         try:   # 📅 며칠 보유 — 한국 K1 신호 · 비트코인 200일선 (multiday.py)
             from bottomfinder import multiday as MD
-            stt = US._read(W.current_user(), "md_state", {}) or {}  # noqa: SLF001  (못 읽으면 오류 → 이번엔 건너뜀: 빈 상태로 보내면 중복 발송)
+            stt = US.get("md_state", {}, max_age=0) or {}
             n = MD.run_for_user(u.get("settings") or {}, lambda text: A.push(cfg, text), stt)
             US.put("md_state", stt)
             total += n

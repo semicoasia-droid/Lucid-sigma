@@ -285,7 +285,7 @@ def _today(lights: dict):
         SG.resolve_async()
     except Exception:
         pass
-    st.markdown("<div class='td-h'>오늘의 체크리스트 <span class='sub'>위에서부터 순서대로</span></div>", unsafe_allow_html=True)
+    st.markdown("<div class='td-h'><span class='td-ck'><svg viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12.5l4.2 4.2L19 7'/></svg></span>오늘 할 일 <span class='sub'>위에서부터 순서대로 확인하세요</span></div>", unsafe_allow_html=True)
     _sum = st.empty()   # 맨 위 한 줄 요약 (아래를 다 계산한 뒤 채움)
     n_flag = 0
 
@@ -369,8 +369,6 @@ def _today(lights: dict):
                     f"매수 구간 밖이면 들어올 때까지 기다리세요.</div>")
             flag = (f"<div class='td-note' style='color:#FF8A80'>🔴 {html.escape(L.get('label', ''))} 시장이 '쉬기' 상태라 오늘은 지켜보기만 권합니다.</div>"
                     if L.get("code") == "r" else "")
-        _tg = (f"<div><span>목표가</span><b style='color:#00E676'>{_fmt_lv(tgt, mk)} ({(tgt / px - 1) * 100:+.1f}%)</b></div></div>"
-               if tgt and tgt > 0 and px else "<div><span>목표가</span><b>-</b></div></div>")
         st.markdown(
             f"<div class='td-pick'><div><span class='n'>{'✅ ' if r['_ok'] else ''}{'🇺🇸' if mk == 'us' else '🇰🇷'} "
             f"{html.escape(UI.short_name(r.get('name') or r['ticker'], 26))}</span>"
@@ -378,7 +376,7 @@ def _today(lights: dict):
             f"<div class='why'>{html.escape(str(r.get('reason') or ''))}</div>"
             f"<div class='td-lv'><div><span>현재가</span><b>{_fmt_lv(px, mk)}</b></div>{mid}"
             f"<div><span>손절가</span><b style='color:#FF8A80'>{_fmt_lv(stop, mk)} ({(stop / px - 1) * 100:+.1f}%)</b></div>"
-            f"{_tg}"
+            f"<div><span>목표가</span><b style='color:#00E676'>{_fmt_lv(tgt, mk)} ({(tgt / px - 1) * 100:+.1f}%)</b></div></div>"
             f"{tail}{flag}</div>",
             unsafe_allow_html=True)
         b1, b2 = st.columns([1, 2])
@@ -468,7 +466,7 @@ def _today(lights: dict):
     c1, c2 = st.columns(2)
     if c1.button(":material/bar_chart: 이 신호들이 실제로 맞았는지 보기", key="td_score", width="stretch", on_click=_go_score):
         st.rerun(scope="app")
-    if c2.button(":material/bolt: 실시간 시그널 보기", key="td_dt", width="stretch", on_click=_go, args=("⚡ 단타",)):
+    if c2.button(":material/bolt: 오늘 단타 추천 보기", key="td_dt", width="stretch", on_click=_go, args=("⚡ 단타",)):
         st.rerun(scope="app")
     st.markdown("<div class='td-h' style='margin-top:22px'>📰 시장 정보</div>", unsafe_allow_html=True)
 
@@ -572,7 +570,7 @@ def render():
 
     # ③ 바로가기 (누르면 해당 메뉴로)
     st.markdown("<div class='small' style='margin:4px 0 6px'>바로가기</div>", unsafe_allow_html=True)
-    links = [("트레이딩", "⚡ 단타"), ("종목 분석", "종목 분석"), ("뉴스", "📡 실시간 뉴스"), ("시장 지도", "🏆 시가총액"),
+    links = [("⚡ 단타 추천", "⚡ 단타"), ("📈 종목 분석", "종목 분석"), ("📡 실시간 뉴스", "📡 실시간 뉴스"), ("🏆 시가총액", "🏆 시가총액"),
              ("🚀 매수 타이밍", "🚀 모멘텀"), ("🔥 바닥권", "🔥 바닥권 종목"), ("🧠 스마트머니", "스마트머니"), ("🌐 매크로", "매크로·심리")]
     cols = st.columns(4)
     for i, (lbl, pg) in enumerate(links):

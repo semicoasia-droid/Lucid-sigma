@@ -1102,7 +1102,6 @@ async function obPoll() {   // OKX 현물 호가 (브라우저에서 바로 · 1
     b.bids.forEach(([p, s]) => { const i = Math.floor((+p - lo) / w); if (i >= 0 && i < B) bb[i] += +p * +s; });
     b.asks.forEach(([p, s]) => { const i = Math.floor((+p - lo) / w); if (i >= 0 && i < B) ab[i] += +p * +s; });
     const mx = Math.max(...bb, ...ab) || 1;
-    if (!obTimer) return;   // 받는 동안 꺼졌으면 다시 그리지 않음
     HEATS.obh = {kind: 'band', lo: lo * k, w: w * k, B, bb, ab, mx, at: new Date()}; overlay.heats = HEATS; overlay.update();
   } catch (e) {} }
 function setHeats() {
@@ -1216,7 +1215,7 @@ function renderItems() {
   else if (CAT === 'app') h = APPI.filter(a => !(a[0] === 'score' && !D.bot.length) && !(a[3] === 'plan' && !D.lines.some(l => l.g === a[0])) && !(a[0] === 'ev' && !D.ev.length)).map(appRow).join('');
   else if (CAT === 'pick') h = `<div class="hint">누르면 지금 켠 '추가 지표'가 이 조합으로 바뀌어요.</div>` + PICKS.map((p, i) => `<div class="it" data-pick="${i}"><div><div class="nm">${p[0]}</div><div class="ds">${p[1]}</div></div><span class="bt"><button>적용</button></span></div>`).join('');
   else if (CAT === 'mine') h = `<div class="it" style="cursor:default"><div style="flex:1"><div class="nm">지금 켠 지표를 세트로 저장</div><div class="ds">기간·색까지 그대로 저장돼요 (${PREF.ind.length}개)</div></div><span class="bt"><button data-save="1" class="btn p">💾 저장</button></span></div>` +
-    (PREF.sets.map((s, i) => `<div class="it" data-set="${i}"><div><div class="nm">${esc(s.nm)}</div><div class="ds">${s.ind.map(x => IND[x.id] ? IND[x.id].lab(pOf(x)) : '').join(' · ')}</div></div><span class="bt"><button data-apply="${i}">적용</button><button data-del="${i}">🗑</button></span></div>`).join('') ||
+    (PREF.sets.map((s, i) => `<div class="it" data-set="${i}"><div><div class="nm">${s.nm}</div><div class="ds">${s.ind.map(x => IND[x.id] ? IND[x.id].lab(pOf(x)) : '').join(' · ')}</div></div><span class="bt"><button data-apply="${i}">적용</button><button data-del="${i}">🗑</button></span></div>`).join('') ||
      `<div class="hint">아직 저장한 세트가 없어요.</div>`);
   else if (CAT === 'on') h = PREF.ind.filter(x => IND[x.id]).map(inst => `<div class="it" style="cursor:default"><span style="color:${colOf(inst, 0)};font-size:16px">●</span><div><div class="nm">${IND[inst.id].lab(pOf(inst))}</div><div class="ds">${IND[inst.id].nm}</div></div>
       <span class="bt"><button data-set="${inst.u}">⚙ 설정</button><button data-rm="${inst.u}">✕</button></span></div>`).join('')
@@ -1275,7 +1274,7 @@ function openSet(u) {
 }
 setF.addEventListener('keydown', e => e.stopPropagation());
 setF.addEventListener('change', e => { const inst = PREF.ind.find(x => x.u === SETU); if (!inst) return; const el = e.target;
-  if (el.dataset.k) { const v = parseFloat(el.value); if (isFinite(v)) { inst.p = inst.p || {}; inst.p[el.dataset.k] = el.dataset.k === 'st' || el.dataset.k === 'mx' || el.dataset.k === 'k' && inst.id === 'bb' || el.dataset.k === 'm' && inst.id !== 'srsi' || el.dataset.k === 'pct' || !Number.isInteger(+(((IND[inst.id].ps || []).find(x => x[0] === el.dataset.k) || [])[2] ?? 1)) ? v : Math.max(1, Math.round(v)); } }   // 기본값이 소수(예: 배수 2.5)인 칸은 반올림하지 않음
+  if (el.dataset.k) { const v = parseFloat(el.value); if (isFinite(v)) { inst.p = inst.p || {}; inst.p[el.dataset.k] = el.dataset.k === 'st' || el.dataset.k === 'mx' || el.dataset.k === 'k' && inst.id === 'bb' || el.dataset.k === 'm' && inst.id !== 'srsi' || el.dataset.k === 'pct' ? v : Math.max(1, Math.round(v)); } }
   else if (el.dataset.c != null) { inst.c = inst.c || []; inst.c[+el.dataset.c] = el.value; }
   else if (el.dataset.w) inst.w = +el.value;
   savePref(); applyInds(); });
@@ -1546,5 +1545,3 @@ if (!D.page) setTimeout(() => applyInds(), 0);   // 분석 차트도 ƒx 지표�
 
 from .tvtools import XT_ICONS as _XI, XT_JS as _XJ  # noqa: E402
 FULL_JS = FULL_JS.replace("// ---------- 그리기 ----------\n", "ICON.keep = ICON.pin;\n" + _XI + _XJ + "// ---------- 그리기 ----------\n", 1)
-from .noemo import BOOT as _NB  # noqa: E402
-FULL_JS += "\ntry { (() => {\n" + _NB + "\n})(); } catch (e) {}\n"   # 차트 안 글자도 이모지 없이
