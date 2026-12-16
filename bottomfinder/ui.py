@@ -381,6 +381,16 @@ export default function () {
 """
 _tr = st.components.v2.component("bf_tr", js=_TR_JS)
 
+from .noemo import BOOT as _NOEMO_BOOT  # noqa: E402
+_NOEMO_JS = "export default function () {\n  if (window.__bfNoEmo) return;\n  window.__bfNoEmo = true;\n" + _NOEMO_BOOT + "\n}\n"
+_noemo = st.components.v2.component("bf_noemo", js=_NOEMO_JS)
+
+
+def no_emoji(key: str = "bf_noemo"):
+    """화면 전체에서 장식용 이모지를 숨긴다 (한 번만 심으면 이후 바뀌는 글자도 계속 정리)."""
+    with _hidden(key):
+        _noemo(key=key, data={})
+
 
 def browser_translate(key: str = "bf_tr"):
     with _hidden(key):
@@ -569,6 +579,11 @@ tr {{ cursor:default; }}
 .bar {{ display:inline-block; width:70px; height:6px; border-radius:3px; background:#1E2230; vertical-align:middle; margin-right:6px; overflow:hidden; }}
 .bar > i {{ display:block; height:100%; }}
 .chip {{ font-size:11px; font-weight:800; padding:2px 7px; border-radius:6px; background:#1E2230; }}
+.rng {{ position:relative; display:inline-block; width:64px; height:6px; border-radius:3px; vertical-align:middle; margin-right:6px;
+        background:linear-gradient(90deg,#2962FF55,#363A45 50%,#EF535055); }}
+.rng > i {{ position:absolute; top:-3px; width:4px; height:12px; margin-left:-2px; border-radius:2px; background:#fff; box-shadow:0 0 4px #000; }}
+.hot {{ color:#FFB300; font-weight:800; }}
+th[title] {{ text-decoration:underline dotted #5D6378; text-underline-offset:3px; }}
 .hint {{ font-size:11px; color:#5D6378; padding:6px 2px; }}
 """
 
@@ -621,15 +636,21 @@ export default function (component) {
           case 'score': return `<td>${v == null ? '<span class="tk">-</span>' : `<span class="bar"><i style="width:${Math.min(100, v)}%;background:${scol(v)}"></i></span><b style="color:${scol(v)}">${num(v, 0)}</b>`}</td>`;
           case 'top': return `<td>${v == null ? '-' : `<b style="color:${tcol(v)}">${num(v, 0)}</b>`}</td>`;
           case 'spark': return `<td class="c">${spark(v)}</td>`;
+          case 'nm2': return `<td class="l"><span class="nm">${esc(v)}</span><br><span class="tk">${esc(r[c.sub] || '')}</span></td>`;
+          case 'range': return `<td>${v == null ? '-' : `<span class="rng" title="52주 최저 0 · 최고 100"><i style="left:${Math.max(0, Math.min(100, v))}%"></i></span>${num(v, 0)}`}</td>`;
+          case 'chip': return `<td class="l">${v ? `<span class="chip" style="color:${esc(r[c.k + '_c'] || '#B0B4C0')};border:1px solid ${esc(r[c.k + '_c'] || '#363A45')}55">${esc(v)}</span>` : '<span class="tk">-</span>'}</td>`;
+          case 'x': return `<td class="${v != null && v >= 2 ? 'hot' : ''}">${v == null ? '-' : num(v, 1) + '배'}</td>`;
           default: return `<td class="${c.a || 'l'}">${esc(v)}</td>`;
         } };
       const ar = k => root.__sort && root.__sort[0] === k ? `<span class="ar">${root.__sort[1] > 0 ? ' ▲' : ' ▼'}</span>` : '';
       root.querySelector('thead').innerHTML = '<tr>' + cols.map(c => `<th class="${['star','logo','spark'].includes(c.t) ? 'c' : ['name','tk','text'].includes(c.t) && !c.a ? 'l' : ''}"
-         data-k="${['star','logo','spark'].includes(c.t) ? '' : c.k}" data-num="${['price','pct','num','score','top'].includes(c.t) || c.sk ? 1 : 0}">${esc(c.l)}${ar(c.k)}</th>`).join('') + '</tr>';
+         data-k="${['star','logo','spark'].includes(c.t) ? '' : c.k}" data-num="${['price','pct','num','score','top','range','x'].includes(c.t) || c.sk ? 1 : 0}"${c.tip ? ` title="${esc(c.tip)}"` : ''}>${esc(c.l)}${ar(c.k)}</th>`).join('') + '</tr>';
       root.querySelector('tbody').innerHTML = rows.map(r => `<tr data-t="${esc(r._t)}">${cols.map(c => cell(c, r)).join('')}</tr>`).join('');
       root.querySelector('.hint').textContent = D.hint || '';
+      try { root.__clean(root); } catch (e) {}   // 표 안 글자도 장식 이모지 없이
     }
     root.__render = render;
+    root.__clean = (() => { /*__NOEMO_CORE__*/ return clean; })();
   }
   root.__set = setTriggerValue; root.__data = data;
   root.querySelector('.wrap').style.maxHeight = (data.height || 640) + 'px';
@@ -637,6 +658,8 @@ export default function (component) {
 }
 """
 
+from .noemo import CORE as _NOEMO_CORE  # noqa: E402
+_TABLE_JS = _TABLE_JS.replace("/*__NOEMO_CORE__*/", _NOEMO_CORE)
 _table = st.components.v2.component("bf_table", css=_TABLE_CSS, js=_TABLE_JS)
 
 

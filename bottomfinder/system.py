@@ -276,7 +276,7 @@ def trade_plan(px: pd.DataFrame, price: float, bottom_total: float | None, top_t
         cands["적정가(중앙 PER)"] = fair["fair"]
     if wma200:
         cands["200주 이동평균"] = wma200
-    below = sorted([(k, v) for k, v in cands.items() if v and v <= price * 1.001], key=lambda x: -x[1])
+    below = sorted([(k, v) for k, v in cands.items() if v and v > 0 and v <= price * 1.001], key=lambda x: -x[1])
     # 서로 4% 이상 떨어진 3개 가격대
     entries = []
     for k, v in below:

@@ -42,9 +42,50 @@ def _score(t: str, sents: dict, regime) -> dict | None:
     tech = a.blocks["technical"].extra
     return {"name": a.name, "bottom": a.total, "top": a.top_total, "label": a.label, "rsi": float(tech["rsi"]),
             "trend": (a.trend or {}).get("text", ""),
-            "sig": ("🟢B " if tech["signal_recent"] else "") + ("🔴T" if a.blocks["top"].extra["top_signal_recent"] else ""),
+            "sig": " · ".join(x for x in (("바닥" if tech["signal_recent"] else ""), ("고점" if a.blocks["top"].extra["top_signal_recent"] else "")) if x),
             "alerts": " / ".join(x for x in a.alerts if not x.startswith(("🟢", "🔴"))),
-            "close": float(a.price), "dd52": float((a.price / a.px["close"].iloc[-252:].max() - 1) * 100), "ts": time.time()}
+            "close": float(a.price), "dd52": float((a.price / a.px["close"].iloc[-252:].max() - 1) * 100), "ts": time.time(),
+            **key_stats(a)}
+
+
+def _f(x):
+    try:
+        x = float(x)
+        return x if x == x and abs(x) != float("inf") else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def key_stats(a) -> dict:
+    """⭐ 관심종목 핵심 데이터 — 기간별 수익률 · 52주 위치 · 거래량 · 변동성 · PER · 30일 미니 차트 · 🧭 종합 한 줄."""
+    out: dict = {}
+    try:
+        px = a.px.dropna(subset=["close"])
+        c = px["close"]
+        p = float(a.price)
+        ret = lambda n: _f((p / float(c.iloc[-1 - n]) - 1) * 100) if len(c) > n else None  # noqa: E731
+        out.update(r1w=ret(5), r1m=ret(21), r3m=ret(63))
+        yr = c[c.index.year == c.index[-1].year]
+        prev = c[c.index.year < c.index[-1].year]
+        out["ytd"] = _f((p / float(prev.iloc[-1]) - 1) * 100) if len(yr) and len(prev) else None
+        w = px.iloc[-252:]
+        hi, lo = float(w["high"].max()), float(w["low"].min())
+        out["pos52"] = _f((p - lo) / (hi - lo) * 100) if hi > lo else None
+        if "volume" in px and px["volume"].iloc[-21:-1].mean() > 0:
+            out["volx"] = _f(px["volume"].iloc[-1] / px["volume"].iloc[-21:-1].mean())
+        tr = (px["high"] - px["low"]).combine((px["high"] - c.shift()).abs(), max).combine((px["low"] - c.shift()).abs(), max)
+        out["atrp"] = _f(tr.iloc[-14:].mean() / p * 100)
+        out["spark"] = [round(float(x), 6) for x in c.iloc[-30:]]
+        info = (a.blocks.get("valuation").extra or {}).get("info") if a.blocks.get("valuation") else None
+        if isinstance(info, dict):
+            out["per"] = _f(info.get("trailingPE"))
+        from . import tvrating as TVR
+        df = px[[k for k in ("open", "high", "low", "close", "volume") if k in px]].tail(1500)
+        tech = (TVR.multi(df).get("일봉") or {}).get("all")
+        out["vd"], out["vdc"], _ = TVR.verdict(tech, a.total, a.top_total)
+    except Exception:  # noqa: BLE001
+        pass
+    return out
 
 
 def _refresh(tickers: list[str]):
@@ -81,7 +122,8 @@ def get(tickers: list[str], max_age_sec: float = 180) -> tuple[dict, set]:
     with _lock:
         _load()
         now = time.time()
-        stale = [t for t in tickers if t not in _mem or now - _mem[t].get("ts", 0) > max_age_sec]
+        stale = [t for t in tickers if t not in _mem or now - _mem[t].get("ts", 0) > max_age_sec
+                 or "r1m" not in _mem[t]]   # 예전 형식(핵심 데이터 없음)으로 저장된 것도 다시 계산
         if stale and not _running["on"]:
             _running["on"] = True
             _running["pending"] = set(stale)

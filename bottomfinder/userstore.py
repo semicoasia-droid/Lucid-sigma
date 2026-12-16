@@ -59,7 +59,9 @@ def _read(user: str, field: str, default):
         if not rows or rows[0].get(col) is None:
             return default
         v = rows[0][col]
-        return v.get(field, default) if col == "extras" else v
+        if col == "extras" and field != "extras":   # extras 칸 전체를 읽을 때는 그대로 (예전엔 {} 가 나와 다른 값들이 지워졌음)
+            return v.get(field, default) if isinstance(v, dict) else default
+        return v
     try:
         return json.loads(_path(user, field).read_text(encoding="utf-8"))
     except Exception:
@@ -78,6 +80,7 @@ def _write(user: str, field: str, value):
                           headers={**W._headers(), "Prefer": "resolution=merge-duplicates,return=minimal"},  # noqa: SLF001
                           json=[{"email": user, col: value, "updated_at": datetime.now(timezone.utc).isoformat()}], timeout=10)
         r.raise_for_status()
+        _cache.pop((user, field), None)   # 다른 곳(알림 · 카카오 연결)에서 직접 쓴 값이 15초 동안 옛 값으로 보이지 않게
         return
     p = _path(user, field)
     tmp = p.with_suffix(".tmp")
@@ -93,14 +96,30 @@ def get(field: str, default=None, max_age: float = 15):
         return json.loads(json.dumps(hit[1]))
     try:
         v = _read(u, field, default)
+        _failed.discard((u, field))
     except Exception:
-        v = hit[1] if hit else default
+        if not hit:   # 처음 읽기부터 실패 → 빈 값을 '진짜 값'으로 기억하지 않음 (그걸 고쳐 저장하면 원래 값이 지워짐)
+            _failed.add((u, field))
+            return json.loads(json.dumps(default, default=str))
+        v = hit[1]
     _cache[(u, field)] = (time.time(), v)
     return json.loads(json.dumps(v, default=str))
 
 
+_failed: set = set()
+
+
 def put(field: str, value) -> bool:
     u = W.current_user()
+    if (u, field) in _failed:   # 마지막 읽기가 실패한 칸: 빈 값을 바탕으로 고친 내용일 수 있어 저장하지 않음 (다시 읽어 둠)
+        try:
+            v = _read(u, field, None)
+            _failed.discard((u, field))
+            if v is not None:
+                _cache[(u, field)] = (time.time(), v)
+                return False
+        except Exception:
+            return False
     try:
         with _lock:
             _write(u, field, value)
@@ -124,8 +143,9 @@ def set_setting(key: str, value) -> bool:
 # 서버 알림(GitHub Actions)용 — 모든 사용자 읽기
 # ---------------------------------------------------------------------------
 
-def all_users() -> list[dict]:
-    """[{email, watchlist, portfolio, alert_rules, settings}] — Supabase 가 있으면 전체 행, 없으면 내 PC 사용자 1명."""
+def all_users(strict: bool = False) -> list[dict]:
+    """[{email, watchlist, portfolio, alert_rules, settings}] — Supabase 가 있으면 전체 행, 없으면 내 PC 사용자 1명.
+    strict=True 면 못 읽었을 때 빈 목록 대신 오류 (알림 감시가 '아무도 없음'을 '정상'으로 착각하지 않게)."""
     if _sb():
         try:
             r = requests.get(f"{_sb()['url']}/rest/v1/user_data",
@@ -133,6 +153,8 @@ def all_users() -> list[dict]:
             r.raise_for_status()
             return r.json()
         except Exception:
+            if strict:
+                raise
             return []
     W.set_user(None)
     return [{"email": W.LOCAL, "watchlist": W.load(), "portfolio": get("portfolio", []), "alert_rules": get("alert_rules", []),

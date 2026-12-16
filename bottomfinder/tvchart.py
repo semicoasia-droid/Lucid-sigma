@@ -57,7 +57,7 @@ def build(px: pd.DataFrame, bf: pd.DataFrame, tf: pd.DataFrame, plan: dict | Non
     ev = []
     for e in events or []:
         i = _bar_index(times, e["date"])
-        if i is not None and (intraday is False or abs(times[i] - times[min(i, len(times) - 1)]) < 86400 * 4):
+        if i is not None and (intraday is False or abs(int(times[i]) - int((pd.Timestamp(e["date"]) - pd.Timestamp("1970-01-01")) // pd.Timedelta(seconds=1))) < 86400 * 4):
             if pd.Timestamp(e["date"]) >= px.index[0]:
                 ev.append({"i": i, "k": e["kind"], "text": e["text"]})
 
@@ -95,7 +95,7 @@ def build(px: pd.DataFrame, bf: pd.DataFrame, tf: pd.DataFrame, plan: dict | Non
         "days": default_days, "score": show_score, "page": page, "name": name,
     }
     data.update(extra or {})
-    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     return _page_html().replace("__LIB__", LIB).replace("__H__", str(height)).replace("__DATA__", payload)
 
 
@@ -141,6 +141,7 @@ _HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewpor
 </div>
 <script>
 const D = __DATA__;
+const escH = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 const LC = LightweightCharts;
 const N = D.t.length;
 const MOBILE = window.innerWidth < 640;
@@ -285,7 +286,7 @@ function ctKagi() {
 }
 // 세션 묶음 (분봉: 하루 · 일봉: 한 달 · 주/월봉: 한 해) — 세션 거래량 프로파일 · TPO · 풋프린트용
 function ctSessions() {
-  const key = i => { const d = new Date((D.t[i] + 9 * 3600) * 1000); return D.intraday ? d.toISOString().slice(0, 10) : D.tf === '일' ? d.toISOString().slice(0, 7) : d.toISOString().slice(0, 4); };
+  const key = i => { const d = new Date(D.t[i] * 1000); return D.intraday ? d.toISOString().slice(0, 10) : D.tf === '일' ? d.toISOString().slice(0, 7) : d.toISOString().slice(0, 4); };
   const ss = []; let cur = null;
   for (let i = 0; i < N; i++) { const k = key(i); if (!cur || cur.k !== k) { cur = {k, a: i, b: i}; ss.push(cur); } else cur.b = i; }
   return ss.map(s => { let lo = Infinity, hi = -Infinity; for (let i = s.a; i <= s.b; i++) { lo = Math.min(lo, L[i]); hi = Math.max(hi, H[i]); }
@@ -683,7 +684,7 @@ function legends(i) {
   if (i == null) i = N - 1;
   const prev = i > 0 ? C[i - 1] : O[i], ch = (C[i] / prev - 1) * 100, cls = ch >= 0 ? 'up' : 'dn';
   let cm = '';
-  if (cmpSeries.length) cm = '<br>' + D.cmp.map((c, j) => `<span style="color:${CMPCOL[j % 4]}">${c.name}</span>`).join(' · ') + ' <span style="color:#5D6378">(% 비교)</span>';
+  if (cmpSeries.length) cm = '<br>' + D.cmp.map((c, j) => `<span style="color:${CMPCOL[j % 4]}">${escH(c.name)}</span>`).join(' · ') + ' <span style="color:#5D6378">(% 비교)</span>';
   document.getElementById('lg').innerHTML = `<b style="color:#9AA0B4">${D.tf}${CT !== 'c' ? ' · ' + CT_NAME[CT] : ''}</b> 시 <b>${f(O[i])}</b> 고 <b>${f(H[i])}</b> 저 <b>${f(L[i])}</b> 종 <b class="${cls}">${f(C[i])}</b> <span class="${cls}">${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%</span>${cm}`;
   Object.values(panes).forEach(p => p.lg.innerHTML = p.leg(i));
   legCustom(i);
@@ -707,8 +708,8 @@ function showTip(p) {
     <tr><td>EMA50 / EMA200</td><td class="v">${f(E50[i])} / ${f(E200[i])}</td></tr>
     ${b != null ? `<tr><td>바닥 점수</td><td class="v" style="color:${scol(b)}">${b.toFixed(0)}</td></tr>` : ''}
     ${t != null ? `<tr><td>고점 점수</td><td class="v" style="color:${t >= 70 ? '#FF1744' : t >= 55 ? '#FF9100' : '#9AA0B4'}">${t.toFixed(0)}</td></tr>` : ''}</table>
-    ${s ? `<div class="sig" style="color:${s.k === 'B' ? '#00E676' : '#FF1744'}">${s.k === 'B' ? '▲ 바닥 신호' : '▼ 고점 신호'} ${s.text.replace(/^\S+\s*/, '')}점</div>` : ''}
-    ${evs.map(e => `<div class="sig" style="color:${e.k === 'E' ? '#FFD54F' : e.k === 'D' ? '#26A69A' : '#CE93D8'}">● ${e.text}</div>`).join('')}`;
+    ${s ? `<div class="sig" style="color:${s.k === 'B' ? '#00E676' : '#FF1744'}">${s.k === 'B' ? '▲ 바닥 신호' : '▼ 고점 신호'} ${escH(s.text.replace(/^\S+\s*/, ''))}점</div>` : ''}
+    ${evs.map(e => `<div class="sig" style="color:${e.k === 'E' ? '#FFD54F' : e.k === 'D' ? '#26A69A' : '#CE93D8'}">● ${escH(e.text)}</div>`).join('')}`;
   tip.style.display = 'block';
   const W = mainEl.clientWidth, Hh = mainEl.clientHeight, w = tip.offsetWidth, h = tip.offsetHeight;
   let x = p.point.x + 18, y = p.point.y + 14;
