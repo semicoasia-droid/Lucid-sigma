@@ -96,7 +96,7 @@ def build(px: pd.DataFrame, bf: pd.DataFrame, tf: pd.DataFrame, plan: dict | Non
     }
     data.update(extra or {})
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    return _HTML.replace("__LIB__", LIB).replace("__H__", str(height)).replace("__DATA__", payload)
+    return _page_html().replace("__LIB__", LIB).replace("__H__", str(height)).replace("__DATA__", payload)
 
 
 _HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -795,7 +795,18 @@ mainEl.addEventListener('dblclick', () => { if (!FULL) main.timeScale().fitConte
   el.addEventListener('mousemove', e => { if (d) el.scrollLeft = s0 - (e.pageX - x0); }); });
 </script></body></html>"""
 
-from .axistouch import AXIS_JS as _AXIS_JS  # noqa: E402
-from .tvfull import FULL_CSS as _FC, FULL_HTML as _FH, FULL_JS as _FJ  # noqa: E402
-_HTML = (_HTML.replace("/*__AXIS_JS__*/", _AXIS_JS).replace("/*__FULL_CSS__*/", _FC)
-         .replace("/*__FULL_HTML__*/", _FH).replace("/*__FULL_JS__*/", _FJ))
+_TPL = _HTML
+_CACHE: dict = {}
+
+
+def _page_html() -> str:
+    """차트 HTML 틀 + 전체보기(tvfull) · 축 터치 코드. 매번 지금 불러온 모듈에서 가져온다
+    (서버가 tvfull 만 새로 불러오고 이 파일은 그대로 둘 때 예전 차트 코드가 나가던 문제 방지). 같은 코드면 캐시."""
+    import sys
+    from . import axistouch, tvfull  # noqa: F401
+    tf, ax = sys.modules[tvfull.__name__], sys.modules[axistouch.__name__]
+    k = (id(tf.FULL_JS), id(tf.FULL_CSS), id(tf.FULL_HTML), id(ax.AXIS_JS))
+    if _CACHE.get("k") != k:
+        _CACHE.update(k=k, v=_TPL.replace("/*__AXIS_JS__*/", ax.AXIS_JS).replace("/*__FULL_CSS__*/", tf.FULL_CSS)
+                      .replace("/*__FULL_HTML__*/", tf.FULL_HTML).replace("/*__FULL_JS__*/", tf.FULL_JS))
+    return _CACHE["v"]
