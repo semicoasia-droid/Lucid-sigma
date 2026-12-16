@@ -58,7 +58,7 @@ def _f(x):
 
 def key_stats(a) -> dict:
     """⭐ 관심종목 핵심 데이터 — 기간별 수익률 · 52주 위치 · 거래량 · 변동성 · PER · 30일 미니 차트 · 🧭 종합 한 줄."""
-    out: dict = {}
+    out: dict = {"ks": 1}   # 형식 표시 — 계산이 중간에 실패해도 '새 형식'으로 보고 무한 재계산하지 않음
     try:
         px = a.px.dropna(subset=["close"])
         c = px["close"]
@@ -123,8 +123,9 @@ def get(tickers: list[str], max_age_sec: float = 180) -> tuple[dict, set]:
         _load()
         now = time.time()
         stale = [t for t in tickers if t not in _mem or now - _mem[t].get("ts", 0) > max_age_sec
-                 or "r1m" not in _mem[t]]   # 예전 형식(핵심 데이터 없음)으로 저장된 것도 다시 계산
-        if stale and not _running["on"]:
+                 or "ks" not in _mem[t]]   # 예전 형식(핵심 데이터 없음)으로 저장된 것도 한 번 다시 계산
+        if stale and not _running["on"] and now - _running.get("last", 0) > 30:   # 다시 계산은 최소 30초 간격 (서버 과부하 방지)
+            _running["last"] = now
             _running["on"] = True
             _running["pending"] = set(stale)
             threading.Thread(target=_refresh, args=(stale,), daemon=True).start()
