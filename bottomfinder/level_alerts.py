@@ -77,5 +77,5 @@ def check(prices: dict[str, float], state: dict, rules: list[dict] | None = None
         new, old = side(r, float(p)), state.get(k)
         state[k] = new
         if old and old != new:
-            out.append({"rule": r, "ticker": t, "name": r.get("name") or t, "price": float(p), "msg": what(r, old, new)})
+            out.append({"rule": r, "ticker": t, "name": r.get("name") or t, "price": float(p), "msg": what(r, old, new), "old": old})
     return out

@@ -25,12 +25,28 @@ def _empty(v) -> bool:
     return v is None or (hasattr(v, "__len__") and len(v) == 0)
 
 
+MAX_KEYS, MAX_AGE = 600, 6 * 3600   # 오래 켜진 서버에서 메모리가 끝없이 늘지 않게
+
+
+def _trim():
+    """(잠금 안에서) 6시간 넘게 안 바뀐 결과를 지우고, 그래도 많으면 오래된 것부터 지운다."""
+    if len(_store) < MAX_KEYS // 2:
+        return
+    now = time.time()
+    for k in [k for k, (t, _) in _store.items() if now - t > MAX_AGE]:
+        _store.pop(k, None)
+    if len(_store) > MAX_KEYS:
+        for k, _ in sorted(_store.items(), key=lambda kv: kv[1][0])[:len(_store) - MAX_KEYS]:
+            _store.pop(k, None)
+
+
 def _refresh(key, fn):
     try:
         v = fn()
         if not _empty(v):
             with _lock:
                 _store[key] = (time.time(), v)
+                _trim()
     except Exception:  # noqa: BLE001
         pass
     finally:

@@ -344,6 +344,33 @@ check("브리핑: 평일 아침 07:30~ · 저녁 18:00~ (한국 시간) · 주�
       and BRF.due_briefs({}, {}, utc(2026, 12, 12, 9, 30)) == [] and BRF.due_briefs({}, {"evening": "2026-12-14"}, utc(2026, 12, 14, 9, 30)) == [])
 check("실시간으로는 속보만 (관심종목 뉴스는 브리핑에)", "news_watch" not in BRF.OPTIONS and "brief_evening" in BRF.OPTIONS)
 
+# --- 이번 버그 수정 점검 ---
+from bottomfinder import technical as TQ  # noqa: E402
+_d = pd.date_range("2026-11-02", "2026-11-20", freq="B")          # 11/6 · 11/13 · 11/20 = 금요일
+_w = pd.Series([10.0, 20.0, 30.0], index=pd.to_datetime(["2026-11-06", "2026-11-13", "2026-11-20"]))
+_h = TQ._last_done_week(_w, _d)
+check("주봉 RSI: 월~목은 지난주 값 · 금요일도 지난주 값 (이번 주 값은 다음 주부터 · 미래 정보 없음)",
+      _h[pd.Timestamp("2026-11-16")] == 20.0 and _h[pd.Timestamp("2026-11-13")] == 10.0 and _h[pd.Timestamp("2026-11-19")] == 20.0
+      and pd.isna(_h[pd.Timestamp("2026-11-05")]), str(_h.to_dict()))
+from bottomfinder import scoring as SQ  # noqa: E402
+_px = pd.DataFrame({"close": 100.0}, index=pd.date_range("2024-01-01", periods=400, freq="B"))
+_eps = pd.Series([5.0, -2.0], index=[pd.Timestamp("2023-06-01"), pd.Timestamp("2025-06-01")])
+check("적자 전환 회사: PER 적정가 계산 안 함 (음수 적정가 · '아주 쌈' 오판 방지)", SQ.pe_band_from_eps(_eps, _px) is None)
+import json, subprocess, time  # noqa: E401,E402
+from bottomfinder import swr as SWQ  # noqa: E402
+_old = dict(SWQ._store); SWQ._store.clear()  # noqa: SLF001
+for _i in range(SWQ.MAX_KEYS + 50):
+    SWQ._store[("t", _i)] = (time.time() - _i, _i)  # noqa: SLF001
+SWQ._trim()  # noqa: SLF001
+check("공용 캐시: 개수가 넘치면 오래된 것부터 지움 (메모리 무한 증가 방지)", len(SWQ._store) == SWQ.MAX_KEYS and ("t", 0) in SWQ._store)  # noqa: SLF001
+SWQ._store.clear(); SWQ._store.update(_old)  # noqa: SLF001
+_nem = subprocess.run(["node", "-e", __import__("bottomfinder.noemo", fromlist=["CORE"]).CORE
+                       + "\nconst f=t=>t.replace(RX,m=>{const e=m.trimEnd();return KEEP.has(e)?m:''});"
+                       + "console.log(JSON.stringify([f('⚡ 단타'),f('🇺🇸 미국'),f('🟢 매수'),f('바닥 61 🔥'),f('★ 관심'),f('합계 ✕')]))"],
+                      capture_output=True, text=True, encoding="utf-8")
+check("화면 이모지 정리: 장식 이모지·국기는 빼고 상태 점(🟢)·★·✕ 는 남김",
+      _nem.stdout.strip() == json.dumps(["단타", "미국", "🟢 매수", "바닥 61 ", "★ 관심", "합계 ✕"], ensure_ascii=False, separators=(",", ":")), _nem.stdout + _nem.stderr)
+
 print()
 if FAILS:
     print(f"❌ {len(FAILS)}개 실패: " + ", ".join(FAILS))

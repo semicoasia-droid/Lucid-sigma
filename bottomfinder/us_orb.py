@@ -317,6 +317,23 @@ def my_rt() -> float:
     return float(CS.pct("us"))
 
 
+def period_info(trades: list[dict] | None = None, rt: float | None = None) -> dict:
+    """성과 카드용: '과거 N년 시작 ~ 끝 · 거래일 수' + 기간을 4등분했을 때 수익 난 구간 수 (한국·코인 카드와 같은 형식)."""
+    js = load()
+    trades = trades if trades is not None else js.get("trades", [])
+    if not trades:
+        return {"label": "", "quarters": None}
+    rt = my_rt() if rt is None else rt
+    d0 = ((js.get("period") or [None])[0] or trades[0]["d"])[:10]
+    d1 = trades[-1]["d"][:10]
+    yrs = (pd.Timestamp(d1) - pd.Timestamp(d0)).days / 365.25
+    ny = max(1, round(yrs))
+    nd = js.get("n_days") or n_days(trades)
+    q = np.array_split(np.array([t["gross"] - rt for t in trades]), 4)
+    good = sum(1 for x in q if len(x) and x.mean() > 0)
+    return {"label": f"과거 {ny}년 {d0} ~ {d1} · {nd}거래일", "quarters": good, "years": yrs}
+
+
 def verdict(trades: list[dict] | None = None) -> dict:
     """내 비용으로 이 전략이 버는지. {rt, be, ok, st}"""
     trades = trades if trades is not None else load().get("trades", [])

@@ -610,6 +610,12 @@ def live_hero(a: S.Analysis, mkt: str):
     _hero()
 
 
+def _kst_now():
+    """한국 시각 (사이트 서버는 UTC 라 datetime.now() 를 쓰면 9시간 틀림)."""
+    from datetime import timedelta, timezone
+    return datetime.now(timezone(timedelta(hours=9)))
+
+
 def _score_key(a) -> tuple:
     r = lambda v: None if v is None else round(float(v), 1)  # noqa: E731
     return (r(a.total), r(a.top_total), a.label)
@@ -634,7 +640,11 @@ def auto_recalc(key: str, a=None):
     def _timer():
         new = SWR.get(("an", tk), _fresh, SCORE_SEC, 600, block=False)
         if new is not None and _score_key(new) != shown:
-            cached_analyze.clear()
+            for _x in {tk, (st.session_state.get("ticker") or "").strip()} - {""}:   # 이 종목만 비움 (다른 사람 · 다른 종목 계산은 그대로)
+                try:
+                    cached_analyze.clear(_x)
+                except Exception:  # noqa: BLE001
+                    cached_analyze.clear()
             st.rerun(scope="app")
         st.markdown("<div class='small' style='text-align:right;margin:-6px 4px 6px 0'><span class='lv-dot'></span>실시간 · 시세 2초 · 점수 10초</div>"
                     "<style>.lv-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#00E676;margin-right:6px;"
@@ -716,7 +726,7 @@ def _tech_badge(a) -> dict | None:
             return None
         tech = (m.get("일봉") or {}).get("all")
         short, col, why = TVR.verdict(tech, a.total, a.top_total)
-        b["html"] = (f"<div style='margin-bottom:10px;font-size:13px'><b style='color:{col}'>🧭 종합: {short}</b><br>{why}<br>"
+        b["html"] = (f"<div style='margin-bottom:10px;font-size:13px'><b style='color:{col}'>종합: {short}</b><br>{why}<br>"
                      f"<span style='color:#9AA0B4'>추세(기술 등급) {b['short']} · 바닥 점수 {a.total or 0:.0f} · 고점 점수 {a.top_total or 0:.0f}</span></div>"
                      + b["html"])
         b.update(short=short, color=col, lead="종합")
@@ -1054,8 +1064,11 @@ def render_news(a: S.Analysis):
         with c1:
             st.markdown("**📰 뉴스 (네이버)**")
             nw = K.news(code)
+            import html as _h
             for _, r in nw.iterrows():
-                st.markdown(f"- [{r['title']}]({r['url']}) <span class='small'>{r['source']} {str(r['datetime'])[:8]}</span>", unsafe_allow_html=True)
+                _t = _h.escape(str(r['title'])).replace("[", "&#91;").replace("]", "&#93;")
+                _u = str(r['url']).replace(")", "%29").replace(" ", "%20")
+                st.markdown(f"- [{_t}]({_u}) <span class='small'>{_h.escape(str(r['source']))} {str(r['datetime'])[:8]}</span>", unsafe_allow_html=True)
         with c2:
             st.markdown("**📑 공시 (DART/KOSCOM)**")
             ds = K.disclosures(code)
@@ -1104,7 +1117,7 @@ def render_ai(a: S.Analysis, auto: bool = False, report: str | None = None):
     """내장 분석 리포트 (키 없이 즉시·무료, 실시간 재계산). 이 PC에 Claude 키가 이미 있으면 심층 분석 버튼이 추가로 보인다."""
     with st.container(border=False):
         st.markdown(report or AR.build(a), unsafe_allow_html=True)
-        st.caption(f"{datetime.now():%H:%M:%S} 기준 데이터로 작성 · 실시간 모드에서는 점수와 함께 자동으로 다시 작성됩니다.")
+        st.caption(f"{_kst_now():%H:%M:%S} 기준 데이터로 작성 · 실시간 모드에서는 점수와 함께 자동으로 다시 작성됩니다.")
     key = AI.get_key()
     if key and is_admin():  # 비용이 드는 기능이라 관리자만
         with st.expander(":material/psychology: Claude 심층 분석 (이 PC에 API 키가 설정되어 있어 사용 가능)"):
@@ -1405,7 +1418,7 @@ def _watch_trash(has_items: bool):
 
 
 def page_live():
-    st.markdown("## :material/star: 관심종목 · 실시간 모니터")
+    st.markdown("## :material/star: 관심종목")
     symbol_search("watch_search", mode="add",
                   placeholder="관심종목 추가 — 종목을 검색해서 클릭하면 바로 추가됩니다 (예: 테슬라, 005930, BTC)")
     items = W.load()
@@ -1450,16 +1463,29 @@ def page_live():
             rows.append({"종목": s.get("name") or d.get("name") or t, "티커": t, "현재가": px, "등락%": q.get("등락%"),
                          "바닥": s.get("bottom"), "고점": s.get("top"), "등급": label, "신호": s.get("sig", ""),
                          "가격알림": hit, "RSI": s.get("rsi"), "고점대비%": s.get("dd52"), "추세 보유형": s.get("trend", ""),
-                         "특수 신호": s.get("alerts", "")})
-        live = f"<span class='live-dot'></span>LIVE {datetime.now():%H:%M:%S}" if live_on() else "실시간 꺼짐"
+                         "특수 신호": s.get("alerts", ""), "spark": s.get("spark"), "r1w": s.get("r1w"), "r1m": s.get("r1m"),
+                         "ytd": s.get("ytd"), "pos52": s.get("pos52"), "volx": s.get("volx"), "atrp": s.get("atrp"), "per": s.get("per"),
+                         "vd": s.get("vd") or ("계산 중…" if t in pending else ""), "vd_c": s.get("vdc")})
+        live = f"<span class='live-dot'></span>LIVE {_kst_now():%H:%M:%S}" if live_on() else "실시간 꺼짐"
         busy = f" · 점수 갱신 중 {len(pending)}종목 (백그라운드)" if pending else ""
         st.markdown(f"<div class='small' style='text-align:right'>{live}{busy}</div>", unsafe_allow_html=True)
-        cols = [{"k": "s", "l": "", "t": "star"}, {"k": "종목", "l": "종목", "t": "name"}, {"k": "티커", "l": "티커", "t": "tk"},
-                {"k": "현재가", "l": "현재가", "t": "price"}, {"k": "등락%", "l": "등락", "t": "pct"},
+        easy = US.setting("easy_mode", False)
+        cols = [{"k": "s", "l": "", "t": "star"}, {"k": "종목", "l": "종목", "t": "nm2", "sub": "티커"},
+                {"k": "현재가", "l": "현재가", "t": "price"}, {"k": "등락%", "l": "오늘", "t": "pct"},
+                {"k": "spark", "l": "30일", "t": "spark"},
+                {"k": "vd", "l": "종합 판단", "t": "chip", "tip": "추세(기술 등급) + 바닥/고점 점수를 묶은 한 줄 — 참고용"},
+                {"k": "r1w", "l": "1주", "t": "pct", "d": 1}, {"k": "r1m", "l": "1개월", "t": "pct", "d": 1},
+                {"k": "ytd", "l": "올해", "t": "pct", "d": 1},
+                {"k": "pos52", "l": "52주 위치", "t": "range", "tip": "1년 최저가 0 ~ 최고가 100 사이 어디쯤인지"},
                 {"k": "바닥", "l": "바닥 점수", "t": "score"}, {"k": "고점", "l": "고점", "t": "top"},
-                {"k": "등급", "l": "등급", "t": "text"}, {"k": "신호", "l": "신호", "t": "text"}, {"k": "가격알림", "l": "알림", "t": "text"},
-                {"k": "RSI", "l": "RSI", "t": "num", "d": 0}, {"k": "고점대비%", "l": "고점대비", "t": "pct", "d": 0},
+                {"k": "volx", "l": "거래량", "t": "x", "tip": "오늘 거래량 ÷ 최근 20일 평균 (2배 이상이면 주황색 — 관심이 몰림)"},
+                {"k": "atrp", "l": "변동성", "t": "pct", "d": 1, "tip": "하루 평균 움직임 (ATR 14일 ÷ 가격) — 클수록 손절폭을 넓게"},
+                {"k": "RSI", "l": "RSI", "t": "num", "d": 0, "tip": "30 아래 과매도 · 70 위 과열"},
+                {"k": "per", "l": "PER", "t": "num", "d": 1, "tip": "주가 ÷ 1년 이익 (미국 주식만)"},
+                {"k": "신호", "l": "신호", "t": "text"}, {"k": "가격알림", "l": "알림", "t": "text"},
                 {"k": "추세 보유형", "l": "추세 보유형", "t": "text"}, {"k": "특수 신호", "l": "특수 신호", "t": "text"}]
+        if easy:   # 🙂 쉬운 화면: 꼭 볼 것만
+            cols = [c for c in cols if c["k"] in ("s", "종목", "현재가", "등락%", "spark", "vd", "r1m", "pos52", "가격알림")]
         trows = [{**r, "_t": r["티커"], "_star": True} for r in rows]
         res = UI.stock_table("watch_tbl", cols, trows, height=min(640, 60 + 44 * len(trows)),
                              hint="더블클릭 = 상세 분석 · ★ 누르면 관심종목에서 빠짐 · 머리글 클릭 = 정렬")
@@ -1659,6 +1685,8 @@ def _is_local() -> bool:
         host = (st.context.headers.get("Host") or "").split(":")[0].lower()
     except Exception:
         host = ""
+    if not host and os.path.exists("/mount/src"):   # 사이트 서버에서 주소를 못 읽으면 '내 PC'로 보지 않음 (모두가 같은 파일을 쓰게 되므로)
+        return False
     return host in ("", "localhost", "127.0.0.1", "[::1]") or host.endswith(".localhost")
 
 
@@ -1873,10 +1901,10 @@ st.session_state.setdefault("ticker", "")
 if "goto" in st.session_state:
     st.session_state["page"], st.session_state["ticker"] = st.session_state.pop("goto")
 
-NAV_LABELS = {"🏠 홈": "홈", "종목 분석": "종목 분석", "📉 차트": "차트", "⚡ 단타": "단타", "📡 실시간 뉴스": "뉴스 · 속보", "⭐ 관심종목": "관심종목", 
-              "🏆 시가총액": "시가총액 · 히트맵", "🚀 모멘텀": "모멘텀 · 성장주 타이밍",
-              "🔥 바닥권 종목": "바닥권 종목", "⚖️ 종목 비교": "종목 비교",
-              "📅 일정": "일정 · 공모주", "매크로·심리": "매크로 · 시장 체력", "스마트머니": "스마트머니", "⚙️ 설정": "설정"}
+NAV_LABELS = {"🏠 홈": "홈", "종목 분석": "종목 분석", "📉 차트": "차트", "⚡ 단타": "트레이딩", "📡 실시간 뉴스": "뉴스", "⭐ 관심종목": "관심종목", 
+              "🏆 시가총액": "시장 지도", "🚀 모멘텀": "모멘텀",
+              "🔥 바닥권 종목": "스크리너", "⚖️ 종목 비교": "종목 비교",
+              "📅 일정": "경제 일정", "매크로·심리": "매크로", "스마트머니": "수급", "⚙️ 설정": "설정"}
 
 LOGO_SVG = AS.LOGO_SVG
 
@@ -1965,7 +1993,7 @@ def render_sidebar_rest():
                 f"<span class='c' style='color:{'#EF5350' if c >= 0 else '#5B9CFF'}'>{c:+.2f}%</span></div>"
                 for nm, v, c in q)
             live = (f"<span class='live-dot' style='margin-left:6px'></span><span style='text-transform:none;letter-spacing:0'>"
-                    f"{datetime.now():%H:%M:%S}</span>") if st.session_state["live"] else ""
+                    f"{_kst_now():%H:%M:%S}</span>") if st.session_state["live"] else ""
             st.markdown(f"<div class='sb-sec'>시장{live}</div><div class='sb-card'>{rows}</div>", unsafe_allow_html=True)
         except Exception:
             pass
@@ -2038,13 +2066,16 @@ APP_JS = AS.APP_JS
 NAV_GROUPS = {"홈": ["🏠 홈"], "관심종목": ["⭐ 관심종목"], "종목": ["종목 분석", "⚖️ 종목 비교"], "차트": ["📉 차트"], "단타": ["⚡ 단타"],
               "시장": ["🏆 시가총액", "📡 실시간 뉴스", "매크로·심리", "스마트머니", "🚀 모멘텀", "🔥 바닥권 종목", "📅 일정"],
               "설정": ["⚙️ 설정"]}
-EASY_HIDE = {"매크로·심리", "스마트머니", "🚀 모멘텀", "🔥 바닥권 종목"}   # 🙂 쉬운 화면에서 숨기는 전문가용 화면
-GROUP_LABEL = {"홈": "🏠 홈", "관심종목": "⭐ 관심종목", "종목": "📈 종목 분석", "차트": "📉 차트", "단타": "⚡ 단타", "시장": "🌐 시장", "설정": "⚙️ 설정"}
-SUB_LABEL = {"종목 분석": "종목 분석", "📉 차트": "차트", "⚖️ 종목 비교": "비교", "🏆 시가총액": "시가총액", "📡 실시간 뉴스": "뉴스",
-             "매크로·심리": "매크로", "스마트머니": "스마트머니", "🚀 모멘텀": "모멘텀", "🔥 바닥권 종목": "바닥권", "📅 일정": "일정"}
+EASY_HIDE = {"매크로·심리", "스마트머니", "🚀 모멘텀", "🔥 바닥권 종목"}   # 쉬운 화면에서 숨기는 전문가용 화면
+# 메뉴 이름 — 이모지 없이 짧은 명사로 통일 (안쪽 페이지 키는 저장된 설정 때문에 그대로 둠)
+GROUP_LABEL = {"홈": "홈", "관심종목": "관심종목", "종목": "종목 분석", "차트": "차트", "단타": "트레이딩", "시장": "시장", "설정": "설정"}
+GROUP_ICON = {"홈": ":material/home:", "관심종목": ":material/star:", "종목": ":material/query_stats:", "차트": ":material/candlestick_chart:",
+              "단타": ":material/swap_vert:", "시장": ":material/public:", "설정": ":material/settings:"}
+SUB_LABEL = {"종목 분석": "종목 분석", "📉 차트": "차트", "⚖️ 종목 비교": "종목 비교", "🏆 시가총액": "시장 지도", "📡 실시간 뉴스": "뉴스",
+             "매크로·심리": "매크로", "스마트머니": "수급", "🚀 모멘텀": "모멘텀", "🔥 바닥권 종목": "스크리너", "📅 일정": "경제 일정"}
 # 차트 전체보기 아래 메뉴: [짧은 이름, 누를 대상(사이드바 묶음 이름 또는 묶음 안 탭 이름)]
-CHART_MENUS = [["홈", "🏠 홈"], ["관심", "⭐ 관심종목"], ["분석", "📈 종목 분석"], ["차트", "📉 차트"], ["단타", "⚡ 단타"],
-               ["시장", "🌐 시장"], ["설정", "⚙️ 설정"]]
+CHART_MENUS = [["홈", "홈"], ["관심", "관심종목"], ["분석", "종목 분석"], ["차트", "차트"], ["트레이딩", "트레이딩"],
+               ["시장", "시장"], ["설정", "설정"]]
 
 
 def group_of(page: str) -> str:
@@ -2070,7 +2101,8 @@ def _nav_buttons(key: str, page: str, labels: dict):
     cur = group_of(page)
     with st.container(key=key, horizontal=key == "mnav", gap=None if key == "mnav" else "small"):
         for g in NAV_GROUPS:
-            st.button(labels.get(g, g), key=f"{key}_{g}", on_click=_open_group, args=(g,),
+            st.button(labels.get(g, GROUP_LABEL.get(g, g)), key=f"{key}_{g}", on_click=_open_group, args=(g,),
+                      icon=GROUP_ICON.get(g) if key == "sbnav" else None,
                       type="primary" if g == cur else "secondary", width="stretch" if key == "sbnav" else "content")
 
 
@@ -2091,7 +2123,7 @@ def sub_nav(page: str):
 
 def mobile_nav():
     """휴대폰에서만 보이는 아래쪽 메뉴 (PC 에서는 숨김) — 사이드바와 같은 7개 묶음."""
-    _nav_buttons("mnav", st.session_state.get("page", "🏠 홈"), {"관심종목": "관심"})
+    _nav_buttons("mnav", st.session_state.get("page", "🏠 홈"), {"관심종목": "관심", "종목": "종목"})
 
 
 auth_gate()
@@ -2099,6 +2131,10 @@ if st.session_state.pop("_wipe_local", False):   # '새로 시작' · '모두 �
     components.html("<script>try{const L=window.parent.localStorage||localStorage;Object.keys(L).filter(k=>k.startsWith('ls_chart')||k.startsWith('bf_sync_snap:')||k.startsWith('bf_draw_'))"
                     ".forEach(k=>L.removeItem(k));}catch(e){}</script>", height=0)
     st.session_state["_skip_sync"] = 2
+try:   # 화면에서 장식용 이모지 숨기기 (전문가 화면)
+    UI.no_emoji()
+except Exception:  # noqa: BLE001
+    pass
 try:   # 차트 설정 등 브라우저에만 있던 설정을 서버(내 설정)와 맞춘다 → '기기 연결'한 기기끼리 같은 차트 설정
     if st.session_state.get("_skip_sync"):
         st.session_state["_skip_sync"] -= 1
@@ -2119,10 +2155,11 @@ if _star_hit and st.session_state.get("_star_last") != _star_hit.get("ts"):
         st.toast(f"⭐ {_nm} 관심종목 등록" if _on else f"{_nm} 관심종목 해제")
     except Exception as _e:  # noqa: BLE001
         st.toast(f"관심종목 저장 실패: {_e}")
-if not st.session_state.get("_prefs_loaded"):   # 계정별 설정 (시작 화면 · 실시간 주기)
-    st.session_state["_prefs_loaded"] = True
+if st.session_state.get("_prefs_loaded") != W.current_user():   # 계정별 설정 (시작 화면 · 실시간 주기) — 기기 ID 가 늦게 와도 그 사람 설정으로
+    _first = not st.session_state.get("_prefs_loaded")
+    st.session_state["_prefs_loaded"] = W.current_user()
     _s = US.get("settings", {}) or {}
-    if _s.get("start_page") in PAGES and not st.session_state.get("ticker"):
+    if _s.get("start_page") in PAGES and not st.session_state.get("ticker") and (_first or st.session_state.get("page", "🏠 홈") == "🏠 홈"):
         st.session_state["page"] = _s["start_page"]
 
 _back = UI.history_channel(st.session_state.get("page", ""))   # 휴대폰 뒤로가기 = 이전 메뉴

@@ -134,7 +134,7 @@ def hero(a: S.Analysis, mkt: str, quote: dict, live: bool):
     lo52 = s.get("lo52") or float(a.px["low"].iloc[-252:].min())
     pos = (px - lo52) / (hi52 - lo52) * 100 if hi52 > lo52 else 50
     chips = [a.ticker, mkt] + [x for x in (s.get("sector"), s.get("industry")) if x] + (["ETF"] if s.get("etf") else [])
-    dot = (f"<span class='live-dot'></span>LIVE {datetime.now():%H:%M:%S} · " if live else "") + html.escape(str(quote.get("출처", "일봉 종가")))
+    dot = (f"<span class='live-dot'></span>LIVE {datetime.now(__import__("datetime").timezone(__import__("datetime").timedelta(hours=9))):%H:%M:%S} · " if live else "") + html.escape(str(quote.get("출처", "일봉 종가")))
     vol = a.px["volume"].iloc[-1]
     avgv = s.get("avgvol") or a.px["volume"].iloc[-21:-1].mean()
     items = [("시가총액", _cap(s.get("mcap"), a.market)), ("PER", _f(s.get("per"), 1) + (f" · 선행 {_f(s.get('fpe'), 1)}" if s.get("fpe") else "")),

@@ -161,7 +161,7 @@ def _trash_put(removed: list[dict]):
         return
     try:
         from . import userstore as U
-        now = datetime.now().strftime("%Y-%m-%d %H:%M")
+        now = _now_kst().strftime("%Y-%m-%d %H:%M")
         tr = [d for d in (U.get("watchlist_trash", [], max_age=0) or []) if isinstance(d, dict) and d.get("ticker")]
         gone = {d["ticker"].upper() for d in removed}
         tr = [d for d in tr if d["ticker"].upper() not in gone]
@@ -198,8 +198,16 @@ def _mutate(fn) -> bool:
         new = fn([dict(d) for d in cur])
         if new != cur:
             keep = {d["ticker"].upper() for d in new}
-            _trash_put([d for d in cur if d["ticker"].upper() not in keep])
-            _write(u, new)
+            try:
+                _write(u, new)
+            except Exception:  # noqa: BLE001  (저장 실패 → 화면이 깨지지 않게 알리고 그대로 둠)
+                try:
+                    import streamlit as st
+                    st.toast("관심종목을 저장하지 못했어요 (저장소 연결 문제) — 잠시 뒤 다시 눌러 주세요.")
+                except Exception:
+                    pass
+                return False
+            _trash_put([d for d in cur if d["ticker"].upper() not in keep])   # 저장에 성공한 뒤에만 '최근 뺀 종목'으로
         _cache[u] = (time.time(), [dict(d) for d in new])
         return True
 
@@ -220,7 +228,7 @@ def has(ticker: str) -> bool:
 def add(ticker: str, name: str = "") -> bool:
     def f(cur):
         if not any(d["ticker"].upper() == ticker.upper() for d in cur):
-            cur.append({"ticker": ticker, "name": name, "added": datetime.now().strftime("%Y-%m-%d %H:%M"),
+            cur.append({"ticker": ticker, "name": name, "added": _now_kst().strftime("%Y-%m-%d %H:%M"),
                         "alert_below": None, "alert_above": None})
         return cur
     return _mutate(f)

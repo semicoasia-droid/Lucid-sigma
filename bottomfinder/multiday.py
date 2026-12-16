@@ -251,15 +251,20 @@ def run_for_user(settings: dict, send, state: dict, now=None, log=print) -> int:
     """한 사용자: 보낼 알림을 보내고 state(md_state)를 고친다. send(text) → bool. 보낸 수."""
     sent = list(state.get("sent") or [])
     n = 0
+    btc_fail = False
     for key, msg in alert_messages(settings, state, now):
         if key == "btc_on":
-            state["btc_on"] = msg
+            if not btc_fail:   # 바뀐 걸 알리지 못했으면 상태를 그대로 둬서 다음에 다시 알림
+                state["btc_on"] = msg
             continue
         try:
             if send(msg):
                 n += 1
                 sent.append(key)
+            elif key.startswith("btc:"):
+                btc_fail = True
         except Exception as e:  # noqa: BLE001
+            btc_fail = btc_fail or key.startswith("btc:")
             log(f"  며칠 보유 알림 실패: {e}")
     state["sent"] = sent[-200:]
     return n

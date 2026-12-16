@@ -20,6 +20,8 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pandas as pd
+
 from . import daytrade_data as DT
 from . import daytrade_track as TR
 
@@ -79,6 +81,26 @@ def sure_now(t: dict) -> bool:
     return t.get("side", "long") == "long" and DT.is_sure(t.get("market"), "long", t.get("rvol"), t.get("bias"), t.get("vw_slope"),
                                                           t.get("status_at_log") or "go", t.get("ext"), t.get("trend"), t.get("chg"),
                                                           t.get("net_rr"), t.get("setup_key"), _hm(t), t.get("crowd"))
+
+
+def resim_sure(t: dict, m1) -> bool:
+    """보통 청산으로 계산된 기록을 ✅ 청산 계획으로 다시 판정 (성과 = 실제 ✅ 추천대로 했을 때). 성공하면 True."""
+    try:
+        mk, e = t.get("market"), float(t.get("entry") or 0)
+        if m1 is None or not e or t.get("risk_pct") is None:
+            return False
+        r0 = float(t["risk_pct"]) / 100 * e / DT.exit_rule(mk)["sw"]     # 보통 계획의 손절폭 = r0 × sw
+        plan = DT.sure_plan(mk, e, r0, "crypto" if mk == "crypto" else None)
+        t0 = pd.Timestamp(t["ts"])
+        end = t0 + pd.Timedelta(minutes=TR.TRIGGER_WIN + int(plan["hold"]) + 5)
+        res = TR.simulate(plan, m1[(m1.index >= t0.normalize()) & (m1.index < end)], t0, mk, end)
+        t.update(res)
+        t["risk_pct"] = (e - plan["stop"]) / e * 100
+        t["rr"] = ((plan["t1"] - e) / (e - plan["stop"])) if plan.get("t1") is not None and e > plan["stop"] else 0
+        t["resim"] = "sure"
+        return True
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def annotate_crowd(trades: list[dict]) -> list[dict]:
@@ -193,7 +215,9 @@ def update(days: int = 3, markets=("kr", "us", "crypto"), log=print) -> dict:
             allc = sorted([t for t in data.get(mk, []) if t["date"] < cut] + new, key=lambda t: str(t.get("ts")))
             annotate_crowd(allc)
             for t in new:
-                t["sure"] = sure_now(t)
+                was, t["sure"] = bool(t.get("sure")), sure_now(t)
+                if t["sure"] and not was:                # 재현 땐 ✅ 가 아니라 보통 청산으로 계산됨 → ✅ 청산(손절 넓게 · 24시간)으로 다시 계산
+                    resim_sure(t, (got.get(t["ticker"]) or {}).get("m1"))
         try:                                             # 💰 모의 투자 데이터에도 최근 ✅ 거래를 이어 붙인다
             from . import dt_sim as SIM
             if mk == "us":                               # 🇺🇸 미국 = ORB 자동매매 (us_orb.py) — 옛 ✅ 대신 ORB 기록으로

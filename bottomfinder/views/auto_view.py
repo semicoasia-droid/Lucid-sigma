@@ -102,7 +102,7 @@ def _us():
         s2, st2 = "SPY 첫 5분 <b>음봉</b> → 오늘은 쉼", "off"
     elif pick:
         s2, st2 = (f"<b>{html.escape(pick['t'])}</b> — 어제보다 {pick.get('gap') or 0:+.1f}% 높게 시작 · "
-                   f"거래량 평소의 {pick['rvol']:.1f}배 · 첫 5분 양봉"), "on"
+                   f"거래량 평소의 {float(pick.get('rvol') or 0):.1f}배 · 첫 5분 양봉"), "on"
     else:
         s2, st2 = "조건 통과 종목 없음 → 오늘은 쉼", "off"
     s3 = (f"손절 = 매수가 − 1 ATR{(' = $' + format(pick['stop'], ',.2f')) if pick.get('stop') else ''} · 한 번에 1종목 · "
@@ -125,8 +125,9 @@ def _us():
               "CLOSE": "장 마감에 매도"}.get(pick.get("out"), "")
         st.markdown(f"<div class='au-card'><span class='au-big'>{html.escape(pick['t'])}</span> &nbsp; "
                     f"<b style='color:{_c(pick['gross'])};font-size:18px'>{_pct(pick['gross'], 2)}</b> <span style='color:{MUTED}'>(비용 전)</span><br>"
-                    f"매수 <b>${pick['entry']:,.2f}</b> (뉴욕 09:35 · 한국 {_kst(pick.get('buy_ts'))}) · 손절 <b>${pick['stop']:,.2f}</b> "
-                    f"(−{(1 - pick['stop'] / pick['entry']) * 100:.1f}%) · {'지금' if pick.get('out') == 'OPEN' else '매도'} <b>${pick['last']:,.2f}</b><br>"
+                    f"매수 <b>${pick['entry']:,.2f}</b> (뉴욕 09:35 · 한국 {_kst(pick.get('buy_ts'))})"
+                    + (f" · 손절 <b>${pick['stop']:,.2f}</b> (−{(1 - pick['stop'] / pick['entry']) * 100:.1f}%)" if pick.get('stop') and pick.get('entry') else "")
+                    + f" · {'지금' if pick.get('out') == 'OPEN' else '매도'} <b>${pick['last']:,.2f}</b><br>"
                     f"→ {oc}</div>", unsafe_allow_html=True)
     elif sig.get("reason"):
         st.markdown(f"<div class='au-card'>{html.escape(sig['reason'])}</div>", unsafe_allow_html=True)
@@ -156,7 +157,7 @@ def _us():
     stt = v["st"]
     if stt.get("n"):
         live_n = sum(1 for t in trades if t.get("live"))
-        st.markdown(f"<div class='au-h'>📊 {js.get('period', ['', ''])[0]} ~ {trades[-1]['d']} 성적 <span>· 내 비용 {v['rt']:.2f}% 뺀 값 · "
+        st.markdown(f"<div class='au-h'>{UO.period_info(trades, v['rt'])['label']} 성적 <span>· 내 비용 {v['rt']:.2f}% 뺀 값 · "
                     f"매번 계좌 전부로 1종목 · 번 돈 다시 투자{f' · 실시간 {live_n}회 포함' if live_n else ''}</span></div>", unsafe_allow_html=True)
         cards = [("연 수익률", f"<span style='color:{_c(stt['ann'])}'>{_pct(stt['ann'] * 100)}</span>", f"전체 {_pct(stt['tot'] * 100, 0)}"),
                  ("최대 낙폭", f"<span style='color:{DN}'>{_pct(-stt['mdd'] * 100)}</span>", "고점에서 가장 많이 빠졌을 때"),
@@ -288,7 +289,7 @@ def _kr_crypto(mk: str):
     be = float(np.mean([t["gross"] for t in trades])) if trades else None
     ok = bool(be is not None and rt < be * 0.8)
     stt = kc_stats(mk, trades, rt)
-    # 오늘 신호: ⚡ 지금 단타 추천 탭과 같은 계산 (기다리지 않음 — 없으면 뒤에서 계산 시작)
+    # 오늘 신호: 실시간 시그널 탭과 같은 계산 (기다리지 않음 — 없으면 뒤에서 계산 시작)
     r = SWR.get(f"picks|{mk}", lambda: DT.day_picks(mk), 300, 900, block=False) or {}
     sure = [p for p in (r.get("picks") or []) if p.get("sure")]
     s1 = {"kr": "코스피·코스닥 거래대금 상위 종목을 훑어요", "crypto": "주요 코인 12개를 24시간 훑어요"}[mk] + (f" ({r.get('n_scanned', 0)}개 훑음)" if r and mk == "kr" else "")
@@ -318,7 +319,7 @@ def _kr_crypto(mk: str):
         last = trades[-1] if trades else None
         lt = (f"<br>지난 매매 ({last['d']}): <b>{html.escape(last['name'])}</b> {_money(mk, last['buy'])} → {_money(mk, last['sell'])} "
               f"({OUT_KO.get(last['out'], last['out'])}) <b style='color:{_c(last['gross'])}'>{_pct(last['gross'], 2)}</b> (비용 전)") if last else ""
-        why = "계산 중이에요 — 잠시 뒤 다시 보거나 ⚡ 지금 단타 추천 탭을 열어 보세요." if not r else "지금은 ✅ 조건을 통과한 종목이 없어요. 조건이 맞을 때만 사요."
+        why = "계산 중이에요 — 잠시 뒤 다시 보거나 실시간 시그널 탭을 열어 보세요." if not r else "지금은 ✅ 조건을 통과한 종목이 없어요. 조건이 맞을 때만 사요."
         if not g["on"]:
             why += " (최근 성적이 나빠 정지 스위치가 켜져 있어요 — 💰 모의 투자에서 '정지 스위치'를 켜면 이때 쉬어요.)"
         st.markdown(f"<div class='au-card'>⏳ {why}{lt}</div>", unsafe_allow_html=True)

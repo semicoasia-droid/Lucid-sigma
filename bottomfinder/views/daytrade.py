@@ -1704,7 +1704,7 @@ def _bt_market_banner(market: str, where: str = "picks"):
     txt += (" — 비용 차감 후 기대값이 음수입니다. 신호는 학습·관찰용으로만 쓰고 실전 비중은 최소화하세요."
             if neg else " — 표본이 작아 확정적이지 않습니다.")
     st.markdown(f"<div class='pk-banner {'warn' if neg else 'info'}'>{esc(txt)} <span style='font-weight:500'>"
-                f"자세히: 「📊 단타 성적표」 탭</span></div>", unsafe_allow_html=True)
+                f"자세히: 「성과 분석」 탭</span></div>", unsafe_allow_html=True)
 
 
 def _is_mobile() -> bool:
@@ -1953,7 +1953,7 @@ GUIDE = """
 **데이터 한계** — 한국·코인은 실시간, 미국은 Yahoo 분봉(지연 가능 — 화면 상단 배너에 측정값 표시)이라 미국 신호는 모니터링용입니다.
 점수는 규칙 기반 참고치이며 수익을 보장하지 않습니다.
 
-**믿어도 되나? → 「📊 단타 성적표」 탭** — 장중 🟢/🟡 추천은 모두 자동 기록되어 실제로 진입가·목표·손절 중 무엇이 먼저 나왔는지
+**믿어도 되나? → 「성과 분석」 탭** — 장중 🟢/🟡 추천은 모두 자동 기록되어 실제로 진입가·목표·손절 중 무엇이 먼저 나왔는지
 판정됩니다. 카드 아래 "이 셋업 과거 N거래일 재현" 줄은 같은 규칙을 과거 1분봉에 돌린 결과이며, 기대값이 음수였던 셋업은 ⚠️ 표시와 함께 감점됩니다.
 """
 
@@ -2272,8 +2272,9 @@ def scorecard_body():
                 v = UO.verdict()
                 stt = v["st"]
                 c = TH.UP if stt["avg"] > 0 else TH.DOWN
-                pr = UO.load().get("period") or ["", ""]
-                cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · 🤖 ORB · {pr[0][:7]} ~</span></div>"
+                pi = UO.period_info(rt=v["rt"])
+                qn = f" · 기간을 4등분하면 {pi['quarters']}/4구간 수익" if pi.get("quarters") is not None else ""
+                cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · ORB · {pi['label']}{qn}</span></div>"
                              f"<div class='v' style='color:{c}'>{stt['avg']:+.2f}% <span style='font-size:13px;color:{MUTED}'>거래당</span></div>"
                              f"<div class='sub'>{stt['n']}회 · 승률 {stt['win'] * 100:.0f}% · 연 {stt['ann'] * 100:+.0f}% · 최대 낙폭 {stt['mdd'] * 100:.0f}% · "
                              f"내 비용 {v['rt']:.2f}% {'✅' if v['ok'] else '⚠️ 너무 높음'}<br>조건: SPY 첫 5분 양봉 날 · 거래량 몰린 종목 중 가장 높게 시작한 1종목 "
@@ -2389,7 +2390,7 @@ def render_scorecard():
     scorecard_body()
 
 
-TABS = [":material/smart_toy: 자동매매", ":material/track_changes: 지금 단타 추천", ":material/date_range: 며칠 보유", ":material/bar_chart: 단타 성적표", ":material/payments: 모의 투자"]
+TABS = [":material/smart_toy: 자동매매", ":material/bolt: 실시간 시그널", ":material/date_range: 스윙 시그널", ":material/monitoring: 성과 분석", ":material/account_balance_wallet: 모의투자"]
 
 
 def render_auto():
@@ -2432,7 +2433,7 @@ def render_multiday():
 def render():
     st.markdown(_CSS, unsafe_allow_html=True)
     now = DT.now_kst()
-    st.markdown(f"<div class='dt-head'><h2>{TH.icon('bolt', '#FFD54F')} 단타</h2><span class='s'>{now:%m/%d %H:%M} KST · "
+    st.markdown(f"<div class='dt-head'><h2>{TH.icon('swap_vert', '#8AB4FF')} 트레이딩</h2><span class='s'>{now:%m/%d %H:%M} KST · "
                 f"미국 {DT.SESSION_KO[DT.us_session()]} · 한국 {DT.SESSION_KO[DT.kr_session()]} · 코인 24시간</span></div>",
                 unsafe_allow_html=True)
     tabs = st.tabs(TABS, key="dt_tab", on_change="rerun")
