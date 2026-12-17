@@ -147,13 +147,17 @@ def _us():
 
     # 내 비용 판정
     be = v["be"]
-    if be is not None:
+    rn = UO.ref_note(v)
+    if rn:   # 장기 검증 실패 → 참고용
+        st.markdown(f"<div class='au-card' style='border-left:3px solid {DN}'><b>{html.escape(rn)}.</b><br>"
+                    "아래 기록은 공부용으로만 보시고, 이 신호대로 실제 매매하지 마세요.</div>", unsafe_allow_html=True)
+    elif be is not None:
         msg = (f"✅ 내 비용(왕복 <b>{v['rt']:.2f}%</b>)이면 이 전략은 <b>남아요</b> — 본전 비용 {be:.2f}% 보다 충분히 낮아요." if v["ok"] else
                f"⚠️ 내 비용(왕복 <b>{v['rt']:.2f}%</b>)이 너무 높아요 — 이 전략은 거래당 평균 {be:.2f}% 를 벌어서, "
                f"비용이 그보다 크면 <b>손해</b>예요. 수수료 우대(한쪽 0.07% 이하)·달러 보유로 비용을 낮추면 수익 구조가 돼요 → ⚙️ 설정에서 내 비용 입력.")
         st.markdown(f"<div class='au-card'>{msg}</div>", unsafe_allow_html=True)
 
-    # 2년 성적 (내 비용)
+    # 전체 기간 성적 (내 비용)
     stt = v["st"]
     if stt.get("n"):
         live_n = sum(1 for t in trades if t.get("live"))

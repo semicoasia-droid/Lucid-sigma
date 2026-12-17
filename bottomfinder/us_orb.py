@@ -334,13 +334,40 @@ def period_info(trades: list[dict] | None = None, rt: float | None = None) -> di
     return {"label": f"과거 {ny}년 {d0} ~ {d1} · {nd}거래일", "quarters": good, "years": yrs}
 
 
+# 규칙을 고를 때 본 데이터의 시작일 (Polygon 2년). 그 전은 규칙이 '못 본' 기간 = 진짜 검증 구간.
+SEL_FROM = "2024-12-16"
+
+
+def check(trades: list[dict] | None = None, rt: float | None = None) -> dict | None:
+    """장기 검증: 규칙을 고른 기간 vs 그 전(못 본 기간) 거래당 수익. 못 본 기간이 1년 미만이면 None."""
+    trades = trades if trades is not None else load().get("trades", [])
+    rt = my_rt() if rt is None else rt
+    oos = [t for t in trades if t["d"] < SEL_FROM]
+    ins = [t for t in trades if t["d"] >= SEL_FROM]
+    if len(oos) < 100 or not ins:
+        return None
+    a, b = stats(oos, rt), stats(ins, rt)
+    return {"oos": a, "ins": b, "oos_from": oos[0]["d"][:4], "oos_to": oos[-1]["d"][:4], "ok": a["avg"] > 0}
+
+
 def verdict(trades: list[dict] | None = None) -> dict:
-    """내 비용으로 이 전략이 버는지. {rt, be, ok, st}"""
+    """내 비용으로 이 전략이 버는지. {rt, be, ok, st, chk} — 못 본 기간에서 손해면 ok=False (참고용)."""
     trades = trades if trades is not None else load().get("trades", [])
     rt = my_rt()
     be = breakeven_rt(trades)
     st = stats(trades, rt, n_days=n_days(trades))
-    return {"rt": rt, "be": be, "ok": bool(be is not None and rt < be * 0.8), "st": st}
+    chk = check(trades, rt)
+    ok = bool(be is not None and rt < be * 0.8) and (chk is None or chk["ok"])
+    return {"rt": rt, "be": be, "ok": ok, "st": st, "chk": chk}
+
+
+def ref_note(v: dict) -> str:
+    """장기 검증에서 실패했을 때 붙이는 한 줄 (HTML 없음). 통과면 빈 문자열."""
+    c = v.get("chk")
+    if not c or c["ok"]:
+        return ""
+    return (f"참고용 — 규칙을 고를 때 안 본 {c['oos_from']}~{c['oos_to']}년에는 내 비용 {v['rt']:.2f}%를 빼고 "
+            f"거래당 {c['oos']['avg']:+.2f}%로 손해였어요 (최근 2년 {c['ins']['avg']:+.2f}%)")
 
 
 if __name__ == "__main__":

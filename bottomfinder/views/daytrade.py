@@ -2277,7 +2277,9 @@ def scorecard_body():
                 cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · ORB · {pi['label']}{qn}</span></div>"
                              f"<div class='v' style='color:{c}'>{stt['avg']:+.2f}% <span style='font-size:13px;color:{MUTED}'>거래당</span></div>"
                              f"<div class='sub'>{stt['n']}회 · 승률 {stt['win'] * 100:.0f}% · 연 {stt['ann'] * 100:+.0f}% · 최대 낙폭 {stt['mdd'] * 100:.0f}% · "
-                             f"내 비용 {v['rt']:.2f}% {'✅' if v['ok'] else '⚠️ 너무 높음'}<br>조건: SPY 첫 5분 양봉 날 · 거래량 몰린 종목 중 가장 높게 시작한 1종목 "
+                             f"내 비용 {v['rt']:.2f}% {'✅' if v['ok'] else ('· 참고용' if UO.ref_note(v) else '⚠️ 너무 높음')}<br>"
+                             + (f"<b style='color:{TH.DOWN}'>{esc(UO.ref_note(v))}</b><br>" if UO.ref_note(v) else "")
+                             + "조건: SPY 첫 5분 양봉 날 · 거래량 몰린 종목 중 가장 높게 시작한 1종목 "
                              "09:35 매수 · 손절 1 ATR · 장 마감 정리 (자세히: 🤖 자동매매 탭)</div></div>")
             except Exception as e:  # noqa: BLE001
                 cards.append(f"<div class='dt-card'><div class='v' style='font-size:15px'>ORB 기록 오류</div><div class='sub'>{esc(e)}</div></div>")
@@ -2415,9 +2417,10 @@ def _orb_banner():
     else:
         msg = "🤖 <b>ORB 자동매매</b>: 뉴욕 09:35 (한국 23:35 · 서머타임 22:35)에 그날 1종목을 골라요"
     v = UO.verdict()
-    st.markdown(f"<div class='pk-banner info'>{msg}<br><span style='font-size:12px;color:#AEB4C6'>2년 재현 거래당 "
-                f"{(v['be'] or 0):+.2f}% (비용 전) · 내 비용 {v['rt']:.2f}% {'✅' if v['ok'] else '⚠️ 너무 높음 — ⚙️ 설정'} · "
-                "자세히는 🤖 자동매매 탭</span></div>", unsafe_allow_html=True)
+    rn = UO.ref_note(v)
+    st.markdown(f"<div class='pk-banner info'>{msg}<br><span style='font-size:12px;color:#AEB4C6'>"
+                + (f"{esc(rn)} · " if rn else f"재현 거래당 {(v['be'] or 0):+.2f}% (비용 전) · 내 비용 {v['rt']:.2f}% {'✅' if v['ok'] else '⚠️ 너무 높음 — ⚙️ 설정'} · ")
+                + "자세히는 🤖 자동매매 탭</span></div>", unsafe_allow_html=True)
 
 
 def render_sim():
