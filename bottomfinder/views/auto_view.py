@@ -68,10 +68,7 @@ def render():
                 unsafe_allow_html=True)
     mk = st.segmented_control("시장", list(MK), default="us", format_func=lambda k: MK[k], key="au_mk", label_visibility="collapsed") or "us"
     if mk == "us":
-        _gap()
-        st.markdown("<div class='au-h' style='margin-top:18px'>참고: ORB (장 시작 5분 돌파) <span>· 11년 검증에서 손해라 모의투자에서 뺀 이전 규칙</span></div>",
-                    unsafe_allow_html=True)
-        _us()
+        _gap()      # ORB(장 시작 5분 돌파)는 11년 검증에서 내 비용 뺀 손해(연 −30%)라 자동매매에서 뺌 (2026-12-17)
     else:
         _kr_crypto(mk)
 
@@ -85,6 +82,10 @@ def _gap():
     s = UG.stats(trades, rt)
     R = UG.RULE
     st.markdown(f"<div class='au-h'>모의투자 규칙: {UG.NAME} <span>· 11년 검증 통과 · 2026-12-17 부터 미국 모의투자에 사용</span></div>", unsafe_allow_html=True)
+    good = UG.ok(trades, rt)
+    if not good:
+        st.markdown(f"<div class='au-card' style='border-left:3px solid {DN}'><b>자동 정지</b> — 내 비용 {rt:.2f}%를 빼면 이 규칙이 손해라 신호를 내지 않아요. "
+                    "⚙️ 설정에서 수수료를 확인하거나 비용이 낮아지면 자동으로 다시 켜져요.</div>", unsafe_allow_html=True)
     st.markdown("<div class='au-flow'>"
                 + _step(1, "종목 찾기", f"오늘 시가가 어제 종가보다 <b>{R['gap_min']:.0f}% 이상</b> 높게 시작 · $5 이상 · 하루 거래대금 $2천만 이상", "on")
                 + _step(2, "매수 신호", f"뉴욕 <b>10:30</b> (한국 00:30 · 서머타임 23:30)에 SPY 가 시가보다 위 · 그 종목이 시가보다 하루 변동폭의 "
@@ -102,6 +103,29 @@ def _gap():
                  ("검증 방식", "고르기 → 확인 → 최종", "2016~22 고르고 · 23~24 확인 · 25~26 처음 시험")]
         st.markdown("<div class='au-grid'>" + "".join(f"<div class='au-c'><div class='k'>{k}</div><div class='v'>{x}</div><div class='s'>{v}</div></div>"
                                                        for k, x, v in cards) + "</div>", unsafe_allow_html=True)
+    acc = UG.account(trades, rt)
+    if acc:
+        st.markdown(f"<div class='au-h'>계좌로 따라 했다면 <span>· 동시에 최대 5종목 · 한 종목에 계좌의 1/5 · 칸이 차면 건너뜀 {acc['skipped']}번 · 번 돈 다시 투자 · 내 비용 {rt:.2f}% 뺀 값</span></div>", unsafe_allow_html=True)
+        st.markdown("<div class='au-grid'>" + "".join(f"<div class='au-c'><div class='k'>{k}</div><div class='v'>{x}</div><div class='s'>{v}</div></div>" for k, x, v in [
+            ("연 수익률", f"<span style='color:{_c(acc['ann'])}'>{_pct(acc['ann'] * 100)}</span>", f"전체 {_pct(acc['tot'] * 100, 0)}"),
+            ("최대 낙폭", f"<span style='color:{DN}'>{_pct(-acc['mdd'] * 100)}</span>", "고점에서 가장 많이 빠졌을 때"),
+            ("수익 ÷ 최대 낙폭", f"{acc['ann'] / max(acc['mdd'], 1e-3):.2f}", "1 넘으면 양호")]) + "</div>", unsafe_allow_html=True)
+        _curve(acc["xs"], acc["ys"])
+    # 지금 상태 (보유 중 · 오늘 매수) — 뒤에서 5분마다 계산
+    from .. import swr as SWR
+    lv = SWR.get("gap_live", lambda: UG.live(4), 300, 1800, block=False) or {}
+    if good and lv:
+        now = lv.get("open", []) + [t for t in lv.get("today", []) if t["out"] != "OPEN"]
+        if now:
+            rows = "".join(f"<tr><td>{t['d']}</td><td><b>{html.escape(t['t'])}</b></td><td>${t['buy']:,.2f}</td><td style='color:{DN}'>${t['stop']:,.2f}</td>"
+                           f"<td>${t['tgt']:,.2f}</td><td>{'보유 중' if t['out'] == 'OPEN' else {'STOP': '손절', 'TARGET': '목표가', 'TIME': '3일 끝'}.get(t['out'], '')}</td>"
+                           f"<td style='color:{_c(t['gross'])}'>{_pct(t['gross'], 2)}</td></tr>" for t in now)
+            st.markdown(f"<div class='au-h'>지금 <span>· 뉴욕 {html.escape(lv.get('now', ''))} 기준</span></div>"
+                        "<div style='overflow-x:auto'><table class='au-t'><thead><tr><th>매수일</th><th>종목</th><th>매수</th><th>손절</th><th>목표</th><th>상태</th><th>지금 수익(비용 전)</th></tr></thead>"
+                        f"<tbody>{rows}</tbody></table></div>", unsafe_allow_html=True)
+        else:
+            st.markdown("<div class='au-card'>지금 들고 있는 종목은 없어요. 뉴욕 10:30 (한국 00:30 · 서머타임 23:30)에 조건을 통과한 종목이 있으면 사요.</div>",
+                        unsafe_allow_html=True)
     rec = trades[-6:][::-1]
     if rec:
         oc = {"STOP": "손절", "TARGET": "목표가", "TIME": "3일 보유 끝", "OPEN": "보유 중"}

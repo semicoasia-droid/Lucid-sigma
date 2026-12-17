@@ -190,6 +190,56 @@ def replay(days: int = 8, log=print) -> list[dict]:
     return out
 
 
+def live(days: int = 4) -> dict:
+    """앱 화면용: 최근 며칠 재현 → 보유 중 · 오늘 매수 · 최근 끝난 거래. 5분 캐시(SWR)로 부름."""
+    tr = replay(days, log=lambda *a: None)
+    now = ny_now()
+    today = str(now.date())
+    return {"open": [t for t in tr if t["out"] == "OPEN"], "today": [t for t in tr if t["d"] == today],
+            "done": [t for t in tr if t["out"] != "OPEN"][-3:], "now": str(now)[:16], "before": now.hour * 100 + now.minute < 1031}
+
+
+def account(trades: list[dict], rt: float, slots: int = 5) -> dict:
+    """계좌 성적: 동시에 최대 slots 종목 · 한 종목에 살 때 계좌의 1/slots · 칸이 차면 그 신호는 건너뜀 · 번 돈 다시 투자 (빚 없음).
+    {ann, tot, mdd, xs, ys, n, skipped}"""
+    tr = sorted([t for t in trades if t.get("out") != "OPEN" and t.get("sell_ts")], key=lambda t: t["buy_ts"])
+    if not tr:
+        return {}
+    eq, peak, mdd = 1.0, 1.0, 0.0
+    hold: list = []                                   # (sell_ts, 투자금, 수익률)
+    xs, ys, n, skip = [], [], 0, 0
+
+    def close_until(ts):
+        nonlocal eq, peak, mdd
+        hold.sort()
+        while hold and hold[0][0] <= ts:
+            st, amt, r = hold.pop(0)
+            eq += amt * r
+            peak = max(peak, eq); mdd = max(mdd, 1 - eq / peak)
+            xs.append(st[:10]); ys.append((eq - 1) * 100)
+    for t in tr:
+        close_until(t["buy_ts"])
+        if len(hold) >= slots:
+            skip += 1
+            continue
+        hold.append((t["sell_ts"], eq / slots, (t["gross"] - rt) / 100))
+        n += 1
+    close_until("9999")
+    yrs = max((pd.Timestamp(tr[-1]["d"]) - pd.Timestamp(tr[0]["d"])).days / 365.25, 0.5)
+    return {"ann": eq ** (1 / yrs) - 1 if eq > 0 else -1.0, "tot": eq - 1, "mdd": mdd, "xs": xs, "ys": ys, "n": n, "skipped": skip}
+
+
+def ok(trades: list[dict] | None = None, rt: float | None = None) -> bool:
+    """자동 정지 스위치: 내 비용 뺀 거래당 평균이 + 이고, 최근 2년도 + 일 때만 신호를 냄."""
+    from . import us_orb as UO
+    trades = trades if trades is not None else load().get("trades", [])
+    rt = UO.my_rt() if rt is None else rt
+    s = stats(trades, rt)
+    rec = [t for t in trades if t["d"] >= str((pd.Timestamp.now() - pd.Timedelta(days=730)).date())]
+    r = stats(rec, rt)
+    return bool(s.get("n") and s["avg"] > 0 and (not r.get("n") or r["avg"] > 0))
+
+
 def update(days: int = 8, log=print) -> int:
     """data/us_gap.json 에 최근 거래 이어 붙이기 + 💰 모의 투자 미국 행을 이 규칙으로 교체 (보유 중은 모의 투자에서 뺌)."""
     new = replay(days, log)

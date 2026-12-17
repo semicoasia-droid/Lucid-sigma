@@ -1847,7 +1847,7 @@ def picks_body(market: str, paused: bool, every: int | None):
         st.markdown(f"<div class='dt-sec'>{'🏆 추천 순위' if show_all else '✅ 확실 추천'} <span class='src'>{len(picks)}개</span></div>",
                     unsafe_allow_html=True)
         if not picks and market == "us":
-            st.markdown("<div class='dt-note'>🇺🇸 미국은 <b>자동매매 탭의 '갭 상승 이어가기'</b>를 모의투자로 지켜보는 중이에요 (위 ORB 신호는 11년 검증에서 손해라 참고용). "
+            st.markdown("<div class='dt-note'>🇺🇸 미국은 위의 <b>갭 상승 이어가기</b> 자동매매를 따라요 (자세히: 자동매매 탭). "
                         "아래 <b>🔎 스캐너</b>에서 종목을 <b>두 번 누르면</b> 차트 · 매매 계획 · ⏳ 타임머신 · 뉴스를 볼 수 있어요.</div>",
                         unsafe_allow_html=True)
         elif not picks and not show_all:
@@ -2266,23 +2266,8 @@ def scorecard_body():
     for mk in ("kr", "us", "crypto"):
         rule = DT.SURE_RULE.get(mk)
         nm = PICK_MARKETS.get(mk, mk)
-        if mk == "us":   # 🇺🇸 미국 = 🤖 ORB 자동매매 기록 (내 비용 뺀 값)
-            try:
-                from .. import us_orb as UO
-                v = UO.verdict()
-                stt = v["st"]
-                c = TH.UP if stt["avg"] > 0 else TH.DOWN
-                pi = UO.period_info(rt=v["rt"])
-                qn = f" · 기간을 4등분하면 {pi['quarters']}/4구간 수익" if pi.get("quarters") is not None else ""
-                cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · ORB · {pi['label']}{qn}</span></div>"
-                             f"<div class='v' style='color:{c}'>{stt['avg']:+.2f}% <span style='font-size:13px;color:{MUTED}'>거래당</span></div>"
-                             f"<div class='sub'>{stt['n']}회 · 승률 {stt['win'] * 100:.0f}% · 연 {stt['ann'] * 100:+.0f}% · 최대 낙폭 {stt['mdd'] * 100:.0f}% · "
-                             f"내 비용 {v['rt']:.2f}% {'✅' if v['ok'] else ('· 참고용' if UO.ref_note(v) else '⚠️ 너무 높음')}<br>"
-                             + (f"<b style='color:{TH.DOWN}'>{esc(UO.ref_note(v))}</b><br>" if UO.ref_note(v) else "")
-                             + "조건: SPY 첫 5분 양봉 날 · 거래량 몰린 종목 중 가장 높게 시작한 1종목 "
-                             "09:35 매수 · 손절 1 ATR · 장 마감 정리 (자세히: 🤖 자동매매 탭)</div></div>")
-            except Exception as e:  # noqa: BLE001
-                cards.append(f"<div class='dt-card'><div class='v' style='font-size:15px'>ORB 기록 오류</div><div class='sub'>{esc(e)}</div></div>")
+        if mk == "us":   # 🇺🇸 미국 = 갭 상승 이어가기 (ORB 는 11년 검증 손해로 뺌 · 2026-12-17)
+            from .. import us_orb as UO
             try:                                         # 🇺🇸 모의투자 규칙 = 갭 상승 이어가기 (11년 검증 통과)
                 from .. import us_gap as UG
                 gj = UG.load()
@@ -2416,26 +2401,24 @@ def render_auto():
 
 
 def _orb_banner():
-    """⚡ 지금 단타 추천(미국) 맨 위 — 오늘 🤖 ORB 자동매매 신호 한 줄."""
+    """실시간 시그널(미국) 맨 위 — 미국 자동매매 규칙(갭 상승 이어가기) 한 줄. (이름은 예전 그대로)"""
     from .. import swr as SWR
+    from .. import us_gap as UG
     from .. import us_orb as UO
-    now = SWR.get("orb_today", UO.today, 60, 900, block=False) or {}
-    sig = now.get("sig") or {}
-    p = sig.get("pick") or {}
-    if p.get("entry"):
-        oc = {"OPEN": "보유 중", "STOP": "손절 매도", "CLOSE": "장 마감 매도"}.get(p.get("out"), "")
-        c = TH.UP if p["gross"] > 0 else TH.DOWN
-        msg = (f"🤖 <b>오늘의 ORB 자동매매</b>: <b>{esc(p['t'])}</b> 09:35 매수 ${p['entry']:,.2f} · 손절 ${p['stop']:,.2f} · "
-               f"{oc} ${p['last']:,.2f} <b style='color:{c}'>{p['gross']:+.2f}%</b>")
-    elif sig.get("reason"):
-        msg = f"🤖 <b>오늘의 ORB 자동매매</b>: {esc(sig['reason'])}"
+    js = UG.load()
+    rt = UO.my_rt()
+    s_ = UG.stats(js.get("trades") or [], rt)
+    lv = SWR.get("gap_live", lambda: UG.live(4), 300, 1800, block=False) or {}
+    hold = lv.get("open") or []
+    if not UG.ok(js.get("trades") or [], rt):
+        msg = f"<b>미국 자동매매 정지</b>: 내 비용 {rt:.2f}%를 빼면 손해라 신호를 내지 않아요"
+    elif hold:
+        msg = "<b>미국 자동매매 (갭 상승 이어가기)</b>: 보유 중 " + " · ".join(f"<b>{esc(t['t'])}</b> {t['gross']:+.2f}%" for t in hold)
     else:
-        msg = "🤖 <b>ORB 자동매매</b>: 뉴욕 09:35 (한국 23:35 · 서머타임 22:35)에 그날 1종목을 골라요"
-    v = UO.verdict()
-    rn = UO.ref_note(v)
+        msg = "<b>미국 자동매매 (갭 상승 이어가기)</b>: 뉴욕 10:30 (한국 00:30 · 서머타임 23:30)에 2% 넘게 갭 상승 후 계속 오른 종목을 최대 3개 사요"
     st.markdown(f"<div class='pk-banner info'>{msg}<br><span style='font-size:12px;color:#AEB4C6'>"
-                + (f"{esc(rn)} · " if rn else f"재현 거래당 {(v['be'] or 0):+.2f}% (비용 전) · 내 비용 {v['rt']:.2f}% {'✅' if v['ok'] else '⚠️ 너무 높음 — ⚙️ 설정'} · ")
-                + "자세히는 🤖 자동매매 탭</span></div>", unsafe_allow_html=True)
+                + (f"11년 재현 거래당 {s_['avg']:+.2f}% (내 비용 {rt:.2f}% 뺀 값) · {s_['ny']}년 중 {s_['ypos']}년 수익 · " if s_.get("n") else "")
+                + "자세히는 자동매매 탭</span></div>", unsafe_allow_html=True)
 
 
 def render_sim():
