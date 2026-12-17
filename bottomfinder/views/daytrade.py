@@ -1847,7 +1847,7 @@ def picks_body(market: str, paused: bool, every: int | None):
         st.markdown(f"<div class='dt-sec'>{'🏆 추천 순위' if show_all else '✅ 확실 추천'} <span class='src'>{len(picks)}개</span></div>",
                     unsafe_allow_html=True)
         if not picks and market == "us":
-            st.markdown("<div class='dt-note'>🇺🇸 미국 단타는 위의 <b>🤖 ORB 자동매매</b> 신호(하루 최대 1종목)를 따라요. "
+            st.markdown("<div class='dt-note'>🇺🇸 미국은 <b>자동매매 탭의 '갭 상승 이어가기'</b>를 모의투자로 지켜보는 중이에요 (위 ORB 신호는 11년 검증에서 손해라 참고용). "
                         "아래 <b>🔎 스캐너</b>에서 종목을 <b>두 번 누르면</b> 차트 · 매매 계획 · ⏳ 타임머신 · 뉴스를 볼 수 있어요.</div>",
                         unsafe_allow_html=True)
         elif not picks and not show_all:
@@ -2283,6 +2283,21 @@ def scorecard_body():
                              "09:35 매수 · 손절 1 ATR · 장 마감 정리 (자세히: 🤖 자동매매 탭)</div></div>")
             except Exception as e:  # noqa: BLE001
                 cards.append(f"<div class='dt-card'><div class='v' style='font-size:15px'>ORB 기록 오류</div><div class='sub'>{esc(e)}</div></div>")
+            try:                                         # 🇺🇸 모의투자 규칙 = 갭 상승 이어가기 (11년 검증 통과)
+                from .. import us_gap as UG
+                gj = UG.load()
+                gt = gj.get("trades") or []
+                g = UG.stats(gt, UO.my_rt())
+                if g.get("n"):
+                    c = TH.UP if g["avg"] > 0 else TH.DOWN
+                    p0 = (gj.get("period") or [gt[0]["d"]])[0]
+                    cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · {UG.NAME} · 과거 11년 {p0} ~ {gt[-1]['d']} · 모의투자 중</span></div>"
+                                 f"<div class='v' style='color:{c}'>{g['avg']:+.2f}% <span style='font-size:13px;color:{MUTED}'>거래당</span></div>"
+                                 f"<div class='sub'>{g['n']}회 · 승률 {g['win'] * 100:.0f}% · {g['ny']}년 중 {g['ypos']}년 수익 · 내 비용 {UO.my_rt():.2f}% 뺀 값<br>"
+                                 "조건: 2% 넘게 갭 상승 · 10:30까지 계속 오름 · SPY 상승 날 최대 3종목 10:30 매수 · 손절 1 ATR · 목표 2 ATR · "
+                                 "최대 3거래일 보유 (자세히: 자동매매 탭)</div></div>")
+            except Exception as e:  # noqa: BLE001
+                cards.append(f"<div class='dt-card'><div class='v' style='font-size:15px'>갭 상승 기록 오류</div><div class='sub'>{esc(e)}</div></div>")
             continue
         if not rule:
             cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · {(lmk.get(mk) or {}).get('period') or '과거 4주'}</span></div><div class='v' style='font-size:15px'>확실 추천 없음</div>"

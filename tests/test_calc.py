@@ -371,6 +371,43 @@ _nem = subprocess.run(["node", "-e", __import__("bottomfinder.noemo", fromlist=[
 check("화면 이모지 정리: 장식 이모지·국기는 빼고 상태 점(🟢)·★·✕ 는 남김",
       _nem.stdout.strip() == json.dumps(["단타", "미국", "🟢 매수", "바닥 61 ", "★ 관심", "합계 ✕"], ensure_ascii=False, separators=(",", ":")), _nem.stdout + _nem.stderr)
 
+# ── 🇺🇸 갭 상승 이어가기 (us_gap) — 가짜 1분봉 · 일봉 ──
+print("미국 갭 상승 이어가기")
+from bottomfinder import us_gap as UG  # noqa: E402
+_gd = pd.Timestamp("2026-11-16")
+_gdl = pd.DataFrame({"open": 100.0, "high": 102.0, "low": 98.0, "close": 100.0, "volume": 1e6}, index=pd.bdate_range("2026-10-01", "2026-11-13"))  # ATR 4 · 어제 종가 100
+
+
+def _g1m(o, c1030, after):
+    """09:30~15:59: 09:30 시가 o → 10:29 종가 c1030 → 이후 after 로 직선."""
+    idx = pd.date_range("2026-11-16 09:30", "2026-11-16 15:59", freq="1min")
+    px = np.r_[np.linspace(o, c1030, 60), np.linspace(after[0], after[1], len(idx) - 60)]
+    return pd.DataFrame({"open": px, "high": px + 0.01, "low": px - 0.01, "close": px, "volume": 1e5}, index=idx)
+
+
+def _gdaily(o, nxt):
+    d = _gdl.copy()
+    d.loc[_gd] = [o, o + 5, o - 1, o + 2, 2e6]
+    for i, (hi, lo, cl) in enumerate(nxt):
+        d.loc[_gd + pd.offsets.BDay(i + 1)] = [cl, hi, lo, cl, 1e6]
+    return d.sort_index()
+
+
+_gfr = {"SPY": {"m1": _g1m(100, 101, (101, 101)), "daily": _gdaily(100, [])},
+        "AAA": {"m1": _g1m(103, 106, (106, 107)), "daily": _gdaily(103, [(108, 105, 107)] * 3)},   # 갭 +3% · 10:30 까지 +3 (ATR 4 의 0.75배)
+        "BBB": {"m1": _g1m(101, 104, (104, 104)), "daily": _gdaily(101, [])},                     # 갭 +1% → 탈락
+        "CCC": {"m1": _g1m(103, 104, (104, 104)), "daily": _gdaily(103, [])}}                     # 갭 +3% 지만 +1 (0.25배) → 탈락
+_gs = UG.pick_day(_gd, _gfr)
+check("갭 2% 이상 + 10:30 까지 ATR 0.6배 넘게 오른 종목만 (AAA)", [p["t"] for p in _gs["picks"]] == ["AAA"], str(_gs["cands"]))
+_gt = UG.trade("AAA", _gfr["AAA"]["m1"], _gfr["AAA"]["daily"], _gd, 4.0)
+check("손절·목표 안 걸리면 3거래일 뒤 종가 매도", _gt["out"] == "TIME" and _gt["sell"] == 107 and _gt["sell_ts"].startswith("2026-11-19"), str(_gt))
+_gt2 = UG.trade("AAA", _gfr["AAA"]["m1"], _gdaily(103, [(108, 100, 105)]), _gd, 4.0)
+check("다음 날 저가가 손절(매수가 − 1 ATR) 아래면 손절가 매도", _gt2["out"] == "STOP" and abs(_gt2["sell"] - (_gt2["buy"] - 4)) < 1e-6, str(_gt2))
+_gt3 = UG.trade("AAA", _gfr["AAA"]["m1"], _gdaily(103, [(107, 105, 106)]), _gd, 4.0)
+check("3일이 안 지났으면 보유 중", _gt3["out"] == "OPEN", str(_gt3))
+_gfr2 = {**_gfr, "SPY": {"m1": _g1m(100, 99, (99, 99)), "daily": _gdaily(100, [])}}
+check("SPY 가 10:30 에 시가 아래면 쉼", UG.pick_day(_gd, _gfr2)["picks"] == [])
+
 print()
 if FAILS:
     print(f"❌ {len(FAILS)}개 실패: " + ", ".join(FAILS))

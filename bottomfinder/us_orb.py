@@ -291,7 +291,7 @@ def replay(days: int = 5, log=print) -> list[dict]:
 
 
 def update(days: int = 5, log=print) -> int:
-    """data/us_orb.json 에 최근 거래 이어 붙이기 + 💰 모의 투자 미국 행 갱신."""
+    """data/us_orb.json 에 최근 거래 이어 붙이기 (참고용 기록)."""
     new = replay(days, log)
     js = load() or {"rule": RULE, "trades": []}
     have = {t["d"] for t in js.get("trades", []) if not t.get("live")}
@@ -303,11 +303,7 @@ def update(days: int = 5, log=print) -> int:
         js["asof"] = datetime.now().strftime("%Y-%m-%d %H:%M")
         OUT.write_text(json.dumps(js, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         _CACHE["mtime"] = None
-    try:
-        from . import dt_sim as SIM
-        SIM.replace_rows("us", [sim_row(t) for t in js.get("trades", [])], log=log)
-    except Exception as e:  # noqa: BLE001
-        log(f"모의 투자 미국 갱신 실패: {e}")
+    # 💰 모의 투자 미국 행은 2026-12-17 부터 '갭 상승 이어가기'(us_gap.update) 가 채움 — ORB 는 11년 검증 실패로 참고용 기록만
     return len(new)
 
 

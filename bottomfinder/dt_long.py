@@ -223,6 +223,8 @@ def update(days: int = 3, markets=("kr", "us", "crypto"), log=print) -> dict:
             if mk == "us":                               # 🇺🇸 미국 = ORB 자동매매 (us_orb.py) — 옛 ✅ 대신 ORB 기록으로
                 from . import us_orb as UO
                 UO.update(days + 2, log=log)
+                from . import us_gap as UG                   # 💰 모의 투자 미국 = 갭 상승 이어가기 (11년 검증 통과 · 2026-12-17)
+                UG.update(days + 5, log=log)
             else:
                 SIM.update_from(mk, new, cut, dict(uni), log=log)
         except Exception as e:  # noqa: BLE001

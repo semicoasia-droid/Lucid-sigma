@@ -118,7 +118,7 @@ def live_rows(data: dict | None = None) -> list[dict]:
         log = [x for x in TR.load_log() if x.get("sure")
                and (x.get("market") != "crypto" or (x.get("crowd") or 0) >= DT.CROWD_MIN)]   # 코인 = 여러 코인 동시 급등 때만
         names = data.setdefault("names", {})
-        for mk in ("kr", "crypto"):                      # 🇺🇸 미국은 ORB 자동매매 기록(us_orb.json)이 매일 dt_sim 에 들어감
+        for mk in ("kr", "crypto"):                      # 🇺🇸 미국은 갭 상승 이어가기 기록(us_gap.json)이 매일 dt_sim 에 들어감
             rows = rows_from_replay(mk, [x for x in log if x.get("market") == mk])
             for r in rows:
                 if r["buy_ts"][:10] > last.get(mk, ""):
@@ -332,7 +332,7 @@ def _fx_recent(days: int = 10) -> dict:
 
 
 def replace_rows(market: str, rows: list[dict], log=print) -> int:
-    """그 시장의 모의 투자 행을 rows 로 통째로 교체 (🇺🇸 ORB 자동매매 — us_orb.update 가 호출) · 환율 보충."""
+    """그 시장의 모의 투자 행을 rows 로 통째로 교체 (🇺🇸 갭 상승 이어가기 — us_gap.update 가 호출) · 환율 보충."""
     data = json.loads(PATH.read_text(encoding="utf-8")) if PATH.exists() else {"fx": {}, "trades": [], "names": {}}
     keep = [x for x in data.get("trades", []) if x["m"] != market]
     data["trades"] = sorted(keep + rows, key=lambda x: x["buy_ts"])
