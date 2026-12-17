@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-16T23:15:18+00:00",
+ "generated": "2026-12-17T23:15:46+00:00",
  "markets": {
   "kr": {
    "period": "과거 1년",
@@ -14,19 +14,19 @@
     "all": {
      "days": 193,
      "day_win": 0.404,
-     "day_avg_pct": -0.331,
+     "day_avg_pct": -0.33,
      "day_best": 4.63,
      "day_worst": -4.59,
      "n": 959,
      "signals": 1374,
-     "win": 0.443,
-     "avg_r": -0.102,
+     "win": 0.444,
+     "avg_r": -0.101,
      "pf": 0.75,
      "t2": 0.0,
      "stop": 0.245,
      "nofill": 0.302,
      "maxdd": 144.87,
-     "total_r": -98.11
+     "total_r": -97.22
     },
     "is": {
      "days": 133,
@@ -48,19 +48,19 @@
     "oos": {
      "days": 60,
      "day_win": 0.417,
-     "day_avg_pct": -0.289,
+     "day_avg_pct": -0.286,
      "day_best": 3.89,
      "day_worst": -3.2,
      "n": 260,
      "signals": 364,
-     "win": 0.481,
-     "avg_r": -0.037,
-     "pf": 0.9,
+     "win": 0.485,
+     "avg_r": -0.034,
+     "pf": 0.91,
      "t2": 0.0,
      "stop": 0.212,
      "nofill": 0.286,
      "maxdd": 26.26,
-     "total_r": -9.73
+     "total_r": -8.84
     }
    },
    "sure": {
@@ -393,28 +393,28 @@
    "period": "과거 2년",
    "days": [
     "2024-12-17",
-    "2026-12-16"
+    "2026-12-17"
    ],
-   "n_days": 489,
+   "n_days": 490,
    "split": "2026-04-23",
-   "note": "2024-12-17 ~ 2026-12-16 · 489거래일",
+   "note": "2024-12-17 ~ 2026-12-17 · 490거래일",
    "overall": {
     "all": {
-     "days": 487,
-     "day_win": 0.166,
-     "day_avg_pct": -0.682,
+     "days": 488,
+     "day_win": 0.164,
+     "day_avg_pct": -0.683,
      "day_best": 1.76,
      "day_worst": -3.3,
-     "n": 7156,
-     "signals": 9137,
+     "n": 7214,
+     "signals": 9218,
      "win": 0.349,
-     "avg_r": -0.534,
+     "avg_r": -0.533,
      "pf": 0.28,
      "t2": 0.0,
-     "stop": 0.333,
+     "stop": 0.332,
      "nofill": 0.217,
-     "maxdd": 3823.5,
-     "total_r": -3821.19
+     "maxdd": 3847.37,
+     "total_r": -3846.72
     },
     "is": {
      "days": 325,
@@ -434,21 +434,21 @@
      "total_r": -2671.24
     },
     "oos": {
-     "days": 162,
-     "day_win": 0.228,
-     "day_avg_pct": -0.67,
+     "days": 163,
+     "day_win": 0.221,
+     "day_avg_pct": -0.672,
      "day_best": 1.37,
      "day_worst": -3.02,
-     "n": 2159,
-     "signals": 2791,
+     "n": 2217,
+     "signals": 2872,
      "win": 0.349,
-     "avg_r": -0.533,
+     "avg_r": -0.53,
      "pf": 0.27,
      "t2": 0.0,
-     "stop": 0.332,
-     "nofill": 0.226,
-     "maxdd": 1154.2,
-     "total_r": -1149.95
+     "stop": 0.328,
+     "nofill": 0.228,
+     "maxdd": 1178.07,
+     "total_r": -1175.48
     }
    },
    "sure": {
