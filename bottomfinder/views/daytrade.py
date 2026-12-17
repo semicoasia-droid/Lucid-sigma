@@ -49,7 +49,7 @@ _CSS = f"""
 .dt-grid.g2 {{grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;}}
 .dt-grid.g3 {{grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px;}}
 .dt-card {{background:{BG}; border:1px solid {BORDER}; border-radius:12px; padding:10px 12px; min-width:0;}}
-.dt-card .l {{font-size:12px; color:{MUTED}; font-weight:700; display:flex; justify-content:space-between; gap:6px; white-space:nowrap;}}
+.dt-card .l {{font-size:12px; color:{MUTED}; font-weight:700; display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 6px; line-height:1.45; overflow-wrap:anywhere;}}
 .dt-card .v {{font-size:20px; font-weight:800; line-height:1.2; margin:3px 0 1px 0; font-variant-numeric:tabular-nums;
               white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}}
 .dt-card .sub {{font-size:12px; color:{MUTED}; line-height:1.45;}}
@@ -1026,7 +1026,7 @@ CR_KINDS = {"up": "상승", "down": "하락", "value": "거래대금", "hod": "2
 
 
 def scanners_body(default_mkt: str, paused: bool, every: int):
-    mkt_opts = {"kr": "🇰🇷 한국", "us": "🇺🇸 미국", "crypto": "₿ 코인"}
+    mkt_opts = {"kr": "한국", "us": "미국", "crypto": "코인"}
     c1, c2, c3 = st.columns([1.3, 3, 1.4])
     mkt = c1.segmented_control("시장", list(mkt_opts), default=default_mkt if default_mkt in mkt_opts else "kr", key="dt_scan_mkt",
                                format_func=lambda k: mkt_opts[k], label_visibility="collapsed") or "kr"
@@ -1237,7 +1237,7 @@ _PK_CSS = f"""
 </style>
 """
 
-PICK_MARKETS = {"kr": "🇰🇷 한국", "us": "🇺🇸 미국", "crypto": "₿ 코인"}
+PICK_MARKETS = {"kr": "한국", "us": "미국", "crypto": "코인"}
 PLAN_COLORS = {"entry": "#00E676", "stop": "#FF1744", "t1": "#FFB74D", "t2": "#FF9100"}
 
 
@@ -2314,7 +2314,7 @@ def scorecard_body():
     TR.resolve_async()
     s = TR.live_summary()
     cards.append(_sure_card("📒 실제 확실 추천 기록", s.get("sure") or {}, "배포 이후 앱이 낸 ✅ 추천의 실제 결과"))
-    st.markdown("<div class='dt-grid'>" + "".join(cards) + "</div>", unsafe_allow_html=True)
+    st.markdown("<div class='dt-grid g3'>" + "".join(cards) + "</div>", unsafe_allow_html=True)
     st.markdown("<div class='dt-note'>규칙: 진입가 터치 시 매수 → <b>목표가 닿으면 전량 매도 · 손절가 닿으면 전량 손절 · 하루 안에 정리 (한국·미국 장 마감 · 코인 24시간)</b>. 조건은 "
                 "앞 기간(학습)에서 고르고 뒤 기간(검증)과 4개 분기에서 확인했습니다 (카드의 ✔ / ⚠️ 참고). "
                 "과거 성적이 미래 수익을 보장하지 않습니다.</div>", unsafe_allow_html=True)

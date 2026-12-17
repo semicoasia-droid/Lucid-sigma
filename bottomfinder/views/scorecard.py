@@ -18,7 +18,7 @@ from .. import signals as SG
 ROOT = Path(__file__).resolve().parent.parent.parent
 from .. import theme as TH
 GOOD, BAD, MUTED = TH.UP, TH.DOWN, TH.FLAT     # 수익·더 좋음 = 빨강 · 손해·더 나쁨 = 파랑 (앱 전체 같은 규칙)
-MK_KO = {"kr": "🇰🇷 한국", "us": "🇺🇸 미국", "crypto": "₿ 코인"}
+MK_KO = {"kr": "한국", "us": "미국", "crypto": "코인"}
 
 CSS = """<style>
 .sc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:6px 0 12px}

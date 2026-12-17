@@ -19,7 +19,7 @@ from .. import theme as TH
 from .. import us_orb as UO
 
 UP, DN, MUTED, TEXT = TH.UP, TH.DOWN, TH.MUTED, TH.TEXT
-MK = {"us": "🇺🇸 미국 · ORB", "kr": "🇰🇷 한국 · ✅", "crypto": "₿ 코인 · ✅"}
+MK = {"us": "미국", "kr": "한국", "crypto": "코인"}
 
 CSS = """<style>
 .au-flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:6px 0 12px}

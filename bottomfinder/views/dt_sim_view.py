@@ -9,7 +9,7 @@ import streamlit as st
 
 from .. import dt_sim as S
 
-MK = {"all": "🌐 전체", "kr": "🇰🇷 한국", "us": "🇺🇸 미국", "crypto": "₿ 코인"}
+MK = {"all": "전체", "kr": "한국", "us": "미국", "crypto": "코인"}
 FLAG = {"kr": "🇰🇷", "us": "🇺🇸", "crypto": "₿"}
 MODES = {"equal": "매번 같은 돈", "compound": "번 돈까지 다시 투자 (복리)", "risk": "🤖 위험 기준 (자동매매식)"}
 MODE_HELP = {"equal": "매 거래를 정한 돈으로 시작해요. 번 돈은 따로 빼 두고, 잃어도 다음엔 다시 정한 돈.",
@@ -328,7 +328,7 @@ def _verify_note():
         js = json.loads(p.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
         return
-    ko = {"kr": "🇰🇷 한국", "us": "🇺🇸 미국", "crypto": "₿ 코인"}
+    ko = {"kr": "한국", "us": "미국", "crypto": "코인"}
     rows = ""
     for k in ("kr", "us", "crypto"):
         m = (js.get("markets") or {}).get(k)

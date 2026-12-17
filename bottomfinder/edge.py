@@ -111,7 +111,7 @@ def rule_html(kind: str, market: str) -> str:
     if not r:
         return ""
     b = BEFORE.get((kind, market))
-    mk = "🇰🇷 한국" if market == "kr" else "🇺🇸 미국"
+    mk = "한국" if market == "kr" else "미국"
     if "tgt_atr" in r:
         bp = BEFORE_PCT.get((kind, market))
         before = f" (같은 방식으로 아무 날이나 샀을 때: 승률 {bp[0] * 100:.0f}% · {bp[1]:+.1f}%)" if bp else ""

@@ -36,6 +36,7 @@ h1, h2, h3 {letter-spacing: -0.02em;}
 div[data-testid="stMetric"] {background:#131722; border:1px solid #23283A; border-radius:12px; padding:8px 12px;}
 .stTabs [data-baseweb="tab-list"] {gap: 2px; scrollbar-width: none; cursor: grab;}
 .stTabs [data-baseweb="tab-list"]::-webkit-scrollbar {display: none;}
+.stTabs [data-testid="stTab"]:last-child {margin-right:36px;}   /* 탭 줄 오른쪽 화살표가 마지막 탭 글자를 가리지 않게 */
 /* 버튼 줄(시장·기준 선택 등)이 화면보다 넓으면 줄바꿈 대신 가로 스크롤 + 마우스 드래그 */
 [data-testid="stButtonGroup"] {max-width: 100%; min-width: 0;}
 [data-testid="stButtonGroup"] [role="radiogroup"] {flex-wrap: nowrap !important; overflow-x: auto; max-width: 100%;
@@ -219,7 +220,7 @@ DRAG_SCROLL_JS = """<script>
   const doc = window.parent.document;
   if (doc.__dragScrollInit) return;   // 한 번만 설치
   doc.__dragScrollInit = true;
-  const SEL = '[data-testid="stButtonGroup"] [role="radiogroup"], .stTabs [data-baseweb="tab-list"], .st-key-subnav';
+  const SEL = '[data-testid="stButtonGroup"] [role="radiogroup"], .stTabs [data-baseweb="tab-list"], .stTabs [role="tablist"], .st-key-subnav';
   let el = null, x0 = 0, s0 = 0, moved = false;
   doc.addEventListener('mousedown', e => {
     const t = e.target.closest(SEL);
@@ -241,6 +242,18 @@ DRAG_SCROLL_JS = """<script>
     if (!t || t.scrollWidth <= t.clientWidth + 2 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     t.scrollLeft += e.deltaY; e.preventDefault();
   }, {capture: true, passive: false});
+  // 고른 탭·버튼이 화면 밖으로 잘려 보이면 가로로 당겨서 다 보이게 (휴대폰에서 '성과 분…' 처럼 잘리는 것 방지)
+  const reveal = () => doc.querySelectorAll(SEL).forEach(t => {
+    if (t.scrollWidth <= t.clientWidth + 2 || t.classList.contains('dragging')) return;
+    const a = t.querySelector('[aria-selected="true"], [aria-checked="true"], [kind$="Active"]');
+    if (!a || t.__rv === a) return;                    // 같은 선택은 한 번만 (사용자가 옆으로 밀어 둔 건 그대로)
+    t.__rv = a;
+    const r = a.getBoundingClientRect(), p = t.getBoundingClientRect();
+    if (r.left < p.left - 1 || r.right > p.right + 1) t.scrollLeft += (r.left < p.left ? r.left - p.left - 24 : r.right - p.right + 24);
+  });
+  let rq = 0;
+  new MutationObserver(() => { if (!rq) rq = setTimeout(() => { rq = 0; reveal(); }, 150); })
+    .observe(doc.body, {subtree: true, attributes: true, attributeFilter: ['aria-selected', 'aria-checked'], childList: true});
 })();
 </script>"""
 

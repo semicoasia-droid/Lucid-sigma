@@ -37,8 +37,8 @@ UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.3
 TIMEOUT = 7
 TTL = 60
 
-CATEGORIES = [("all", "전체"), ("us", "🇺🇸 미국 시장"), ("macro", "🏛 연준·매크로"), ("tech", "💻 기술·반도체"),
-              ("kr", "🇰🇷 한국"), ("crypto", "₿ 코인"), ("watch", "⭐ 내 관심종목")]
+CATEGORIES = [("all", "전체"), ("us", "미국 시장"), ("macro", "🏛 연준·매크로"), ("tech", "💻 기술·반도체"),
+              ("kr", "한국"), ("crypto", "코인"), ("watch", "⭐ 내 관심종목")]
 CAT_LABEL = dict(CATEGORIES)
 CAT_SHORT = {"us": "미국", "macro": "매크로", "tech": "테크", "kr": "한국", "crypto": "코인", "watch": "관심"}
 

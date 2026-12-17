@@ -366,10 +366,10 @@ check("공용 캐시: 개수가 넘치면 오래된 것부터 지움 (메모리 
 SWQ._store.clear(); SWQ._store.update(_old)  # noqa: SLF001
 _nem = subprocess.run(["node", "-e", __import__("bottomfinder.noemo", fromlist=["CORE"]).CORE
                        + "\nconst f=t=>t.replace(RX,m=>{const e=m.trimEnd();return KEEP.has(e)?m:''});"
-                       + "console.log(JSON.stringify([f('⚡ 단타'),f('🇺🇸 미국'),f('🟢 매수'),f('바닥 61 🔥'),f('★ 관심'),f('합계 ✕')]))"],
+                       + "console.log(JSON.stringify([f('⚡ 단타'),f('🇺🇸 미국'),f('🟢 매수'),f('바닥 61 🔥'),f('★ 관심'),f('합계 ✕'),f('₿ 코인')]))"],
                       capture_output=True, text=True, encoding="utf-8")
 check("화면 이모지 정리: 장식 이모지·국기는 빼고 상태 점(🟢)·★·✕ 는 남김",
-      _nem.stdout.strip() == json.dumps(["단타", "미국", "🟢 매수", "바닥 61 ", "★ 관심", "합계 ✕"], ensure_ascii=False, separators=(",", ":")), _nem.stdout + _nem.stderr)
+      _nem.stdout.strip() == json.dumps(["단타", "미국", "🟢 매수", "바닥 61 ", "★ 관심", "합계 ✕", "코인"], ensure_ascii=False, separators=(",", ":")), _nem.stdout + _nem.stderr)
 
 # ── 🇺🇸 갭 상승 이어가기 (us_gap) — 가짜 1분봉 · 일봉 ──
 print("미국 갭 상승 이어가기")
