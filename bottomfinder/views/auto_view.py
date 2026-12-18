@@ -83,7 +83,8 @@ def _combo():
     st.markdown("<div class='au-h'>세 규칙을 한 계좌로 <span>· 한국 하락 출발 반등 + 미국 갭 상승 + 코인 새벽 상승 · 매매 시간이 거의 안 겹쳐 돈이 덜 쉼 · "
                 "빚 없음 · 시장별 내 비용 뺀 값</span></div>", unsafe_allow_html=True)
     plan = st.segmented_control("비중", list(C.PLANS), default="기본", key="au_plan", label_visibility="collapsed") or "기본"
-    st.caption(f"{plan}: {C.PLAN_NOTE[plan]} · 같은 시각에 여러 종목이면 그 돈을 나눠 사요")
+    st.caption(f"{plan}: {C.PLAN_NOTE[plan]} · 같은 시각에 여러 종목이면 그 돈을 나눠 사요 · "
+               "모의투자 탭(운용 방식 '🤖 자동매매 비중')에서 같은 계산을 원 단위로 볼 수 있어요")
     w = C.PLANS[plan]
     al = C.account(rs, w)
     fin = C.account(rs, w, "2025", "2027")

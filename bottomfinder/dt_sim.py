@@ -11,6 +11,8 @@
 """
 from __future__ import annotations
 
+import datetime as dt
+
 import json
 from datetime import datetime
 import math
@@ -170,7 +172,8 @@ def guard_state(market: str, rows: list[dict] | None = None, at: str | None = No
 
 
 def run(market: str, capital: float, d0: str | None = None, d1: str | None = None, ticker: str | None = None, slots: int = 1,
-        mode: str = "equal", risk_pct: float = RISK_PCT, guard: bool = False, max_w: float = MAX_W) -> dict:
+        mode: str = "equal", risk_pct: float = RISK_PCT, guard: bool = False, max_w: float = MAX_W,
+        weights: dict | None = None) -> dict:
     """모의 투자 실행. 반환:
     {trades: [체결된 거래], excluded: [너무 비싸 못 산 거래], skipped: [보유 중이라 건너뜀], summary: {...},
      daily: [{date, n, pnl, cum}], by_ticker: [{ticker, name, n, win, pnl, excluded}]}"""
@@ -191,7 +194,15 @@ def run(market: str, capital: float, d0: str | None = None, d1: str | None = Non
     slots = max(1, int(slots or 1))
     per = capital / slots                                # 한 번에 slots 종목까지 · 돈은 똑같이 나눔
     active: list[str] = []
-    auto = mode in ("risk", "compound")             # compound = 번 돈까지 다시 넣어 같은 비율로 · risk = 🤖 위험 기준
+    auto = mode in ("risk", "compound", "combo")    # compound = 번 돈까지 다시 넣어 같은 비율로 · risk = 🤖 위험 기준
+    # combo = 🤖 자동매매 비중 (자동매매 탭 '세 규칙 한 계좌'와 같은 방식): 거래마다 '시장 비중 × 계좌 ÷ 같은 시각 그 시장 종목 수',
+    #         남은 현금까지만 (빚 없음). 한 시장만 볼 때는 그 시장 비중 1.
+    if mode == "combo":
+        from . import combo as _C
+        wts = dict(weights or _C.PLANS["기본"]) if allm else {market: 1.0}
+        grp: dict = {}
+        for t in rows:
+            grp[(t["m"], t["kb"])] = grp.get((t["m"], t["kb"]), 0) + 1
     eq = float(capital)                                  # 🤖 계좌 (정리된 손익만 반영)
     hold: list[tuple[str, float, float]] = []            # (정리 시각, 손익, 투자금)
     day_key, day_pnl, day_eq = None, 0.0, eq
@@ -211,10 +222,16 @@ def run(market: str, capital: float, d0: str | None = None, d1: str | None = Non
             hold = [h for h in hold if h[0] > t["kb"]]
             if t["kb"][:10] != day_key:
                 day_key, day_pnl, day_eq = t["kb"][:10], 0.0, eq
-        if len(active) >= slots:
+        if mode != "combo" and len(active) >= slots:
             skipped.append({**base, "why": "보유 중"})
             continue
-        if mode == "compound":
+        if mode == "combo":
+            free = eq - sum(h[2] for h in hold)
+            per = min(wts.get(mk, 0.0) * eq / grp[(mk, t["kb"])], free)
+            if per <= 0 or wts.get(mk, 0.0) <= 0:
+                skipped.append({**base, "why": "돈이 다른 거래에 묶임"})
+                continue
+        elif mode == "compound":
             per = max(min(eq / slots, eq - sum(h[2] for h in hold)), 0.0)
         elif auto:
             sp = stop_pct(t)
@@ -288,6 +305,13 @@ def run(market: str, capital: float, d0: str | None = None, d1: str | None = Non
                "mdd_pct": mdd_pct, "mode": mode, "risk_pct": risk_pct,
                "calmar": (total / capital * 100) / max(-mdd_pct, 0.1) if capital else None,
                "skip_why": _count([x.get("why", "보유 중") for x in skipped])}
+    try:   # 연 수익률 (복리 환산) — 자동매매 탭과 같은 기준으로 비교할 수 있게
+        yrs = (dt.date.fromisoformat(str(summary["to"])[:10]) - dt.date.fromisoformat(str(summary["from"])[:10])).days / 365.25
+        summary["ann_pct"] = (((capital + total) / capital) ** (1 / yrs) - 1) * 100 if yrs >= 0.25 and capital + total > 0 else None
+    except Exception:  # noqa: BLE001
+        summary["ann_pct"] = None
+    if summary["ann_pct"] is not None:   # 수익÷낙폭 = 연 수익률 ÷ 최대 낙폭 (기간이 길거나 복리여도 비교 가능 · 1 넘으면 양호 · 3 넘으면 좋음)
+        summary["calmar"] = summary["ann_pct"] / max(-mdd_pct, 0.1)
     return {"trades": done, "excluded": excluded, "skipped": skipped, "summary": summary, "daily": daily, "by_ticker": by_ticker}
 
 

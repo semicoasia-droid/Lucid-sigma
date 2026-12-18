@@ -11,8 +11,10 @@ from .. import dt_sim as S
 
 MK = {"all": "전체", "kr": "한국", "us": "미국", "crypto": "코인"}
 FLAG = {"kr": "🇰🇷", "us": "🇺🇸", "crypto": "₿"}
-MODES = {"equal": "매번 같은 돈", "compound": "번 돈까지 다시 투자 (복리)", "risk": "🤖 위험 기준 (자동매매식)"}
-MODE_HELP = {"equal": "매 거래를 정한 돈으로 시작해요. 번 돈은 따로 빼 두고, 잃어도 다음엔 다시 정한 돈.",
+MODES = {"combo": "🤖 자동매매 비중 (세 규칙 한 계좌)", "equal": "매번 같은 돈", "compound": "번 돈까지 다시 투자 (복리)", "risk": "🤖 위험 기준 (자동매매식)"}
+MODE_HELP = {"combo": "자동매매 탭의 '세 규칙 한 계좌'와 같은 방식이에요. 거래마다 '시장 비중 × 지금 계좌 ÷ 같은 시각에 산 종목 수'만큼 사고, "
+                      "번 돈까지 다시 투자해요. 남은 현금까지만 사서 빚은 쓰지 않아요. 한 시장만 고르면 그 시장에 계좌 전부를 써요.",
+             "equal": "매 거래를 정한 돈으로 시작해요. 번 돈은 따로 빼 두고, 잃어도 다음엔 다시 정한 돈.",
              "compound": "번 돈까지 계좌에 다시 넣어 다음 거래에 같이 써요 (잃으면 다음 거래 금액도 줄어요).",
              "risk": "자동매매 프로그램의 기본 방식: 손절 한 번에 잃는 돈이 계좌의 정한 % 가 되도록 살 금액을 정해요. "
                      "손절폭이 넓은 종목은 적게, 좁은 종목은 많이 사요 (한 종목 최대 25%). 하루 손실이 손절 3번 금액을 넘으면 그날은 쉬어요."}
@@ -113,6 +115,7 @@ def render():
         st.caption(f"= {man(cap)}")
     with c3:
         slots = st.selectbox("동시에 들고 있을 종목 수", [1, 2, 3, 5], index=0, key="sim_slots",
+                             disabled=st.session_state.get("sim_mode", "combo") == "combo",
                              format_func=lambda k: f"{k}종목 (같은 돈이면 한 종목에 {man(cap / k)})",
                              help="여러 신호가 동시에 나오면 투자금을 나눠 같이 삽니다. 1이면 한 번에 한 종목만.")
     m1, m2, m3 = st.columns([1.3, 1, 1])
@@ -120,6 +123,12 @@ def render():
         mode = st.selectbox("운용 방식", list(MODES), key="sim_mode", format_func=lambda k: MODES[k],
                             help="\n\n".join(f"**{MODES[k]}** — {v}" for k, v in MODE_HELP.items()))
     kw = {"mode": mode}
+    if mode == "combo":
+        from .. import combo as C
+        with m2:
+            plan = st.selectbox("비중", list(C.PLANS), index=list(C.PLANS).index("기본"), key="sim_plan",
+                                help="\n\n".join(f"**{k}** — {v}" for k, v in C.PLAN_NOTE.items()))
+        kw["weights"] = C.PLANS[plan]
     if mode == "risk":
         with m2:
             kw["risk_pct"] = st.selectbox("손절 한 번에 잃을 돈", [0.5, 1.0, 2.0, 3.0], index=1, key="sim_risk",
@@ -164,7 +173,8 @@ def render():
     tc = _col(s["total"])
     period = f"{s['from']} ~ {s['to']}"
     cards = [
-        ("총 손익", f"<span style='color:{tc}'>{won(s['total'])}</span>", f"투자금 대비 {s['ret_pct']:+.1f}%"),
+        ("총 손익", f"<span style='color:{tc}'>{won(s['total'])}</span>", f"투자금 대비 {s['ret_pct']:+,.1f}%"
+         + ("" if s.get("ann_pct") is None else f" · 연 {s['ann_pct']:+.0f}%")),
         ("거래", f"{s['n']}회", f"승률 {s['win'] * 100:.0f}%" + (f" · 실시간 {s['live_n']}회 포함" if s.get("live_n") else "")),
         ("수익 난 날", f"{(s.get('day_win') or 0) * 100:.0f}%", f"{s['days']}일 중 {round((s.get('day_win') or 0) * s['days'])}일 수익"),
         ("이긴 거래 평균", f"<span style='color:{UP}'>{won(s['avg_win'])}</span>", "목표가·마감 정리 수익"),
@@ -188,7 +198,7 @@ def render():
                       yaxis=dict(tickformat=",.0f", gridcolor="#1E2433"), xaxis=dict(gridcolor="#1E2433"))
     st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
-    _compare(mk, cap, slots, d0, d1, None if tk == "__all__" else tk, mode)
+    _compare(mk, cap, slots, d0, d1, None if tk == "__all__" else tk, mode, kw.get("weights"))
     t1, t2, t3, t4 = st.tabs([":material/calendar_month: 날짜별", ":material/sell: 종목별", ":material/receipt_long: 거래 내역", ":material/block: 제외 · 건너뜀"])
     with t1:
         _daily(days)
@@ -210,13 +220,15 @@ def _overview(cap: float, slots: int, kw: dict | None = None):
         rows.append((k, s))
     if not rows:
         return
-    head = "".join(f"<th>{h}</th>" for h in ("", "총 손익", "수익률", "승률", "수익 난 날", "거래", "가장 많이 빠졌을 때", "수익÷낙폭"))
+    head = "".join(f"<th>{h}</th>" for h in ("", "총 손익", "수익률", "연 수익률", "승률", "수익 난 날", "거래", "가장 많이 빠졌을 때", "수익÷낙폭"))
     body = ""
     for k, s in rows:
         c = _col(s["total"])
         live = f" <span class=m>(실시간 {s['live_n']})</span>" if s.get("live_n") else ""
         body += (f"<tr{' class=tot' if k == 'all' else ''}><td>{MK[k]}</td><td style='color:{c}'><b>{won(s['total'])}</b></td>"
-                 f"<td style='color:{c}'>{s['ret_pct']:+.1f}%</td><td>{s['win'] * 100:.0f}%</td><td>{(s.get('day_win') or 0) * 100:.0f}%"
+                 f"<td style='color:{c}'>{s['ret_pct']:+,.0f}%</td>"
+                 f"<td style='color:{c}'><b>{'-' if s.get('ann_pct') is None else format(s['ann_pct'], '+.0f') + '%'}</b></td>"
+                 f"<td>{s['win'] * 100:.0f}%</td><td>{(s.get('day_win') or 0) * 100:.0f}%"
                  f" <span class=m>({s['days']}일)</span></td><td>{s['n']}회{live}</td>"
                  f"<td style='color:{DN}'>{won(s['mdd'])} <span class=m>({s['mdd_pct']:.1f}%)</span></td>"
                  f"<td>{s['calmar']:.1f}</td></tr>")
@@ -294,9 +306,9 @@ def _excluded(res: dict, allm: bool):
     st.markdown(f"<div class='sl'>{body}</div>", unsafe_allow_html=True)
 
 
-def _compare(mk: str, cap: float, slots: int, d0, d1, tk, cur: str):
+def _compare(mk: str, cap: float, slots: int, d0, d1, tk, cur: str, weights: dict | None = None):
     """같은 신호 · 같은 기간에 운용 방식만 바꿨다면? — 처음 보는 사람도 어느 방식이 나은지 바로 알 수 있게."""
-    cases = [("매번 같은 돈", {"mode": "equal"}), ("번 돈까지 다시 투자", {"mode": "compound"}),
+    cases = [("🤖 자동매매 비중", {"mode": "combo", "weights": weights}), ("매번 같은 돈", {"mode": "equal"}), ("번 돈까지 다시 투자", {"mode": "compound"}),
              ("🤖 위험 기준 1%", {"mode": "risk", "risk_pct": 1.0}), ("🤖 위험 기준 1% + 정지 스위치", {"mode": "risk", "risk_pct": 1.0, "guard": True})]
     res = [(n, S.run(mk, float(cap), d0, d1, tk, slots=slots, **k)["summary"]) for n, k in cases]
     res = [(n, s) for n, s in res if s["n"]]
@@ -307,14 +319,15 @@ def _compare(mk: str, cap: float, slots: int, d0, d1, tk, cur: str):
     for n, s in res:
         c = _col(s["total"])
         star = " ⭐" if n == best else ""
-        body += (f"<tr{' class=tot' if n == best else ''}><td>{n}{star}</td><td style='color:{c}'>{s['ret_pct']:+.1f}%</td>"
+        body += (f"<tr{' class=tot' if n == best else ''}><td>{n}{star}</td><td style='color:{c}'>{s['ret_pct']:+,.0f}%</td>"
+                 f"<td style='color:{c}'><b>{'-' if s.get('ann_pct') is None else format(s['ann_pct'], '+.0f') + '%'}</b></td>"
                  f"<td style='color:{DN}'>{s['mdd_pct']:.1f}%</td><td><b>{s['calmar']:.1f}</b></td><td>{s['n']}회</td></tr>")
-    head = "".join(f"<th>{h}</th>" for h in ("운용 방식", "수익률", "최대 낙폭", "수익÷낙폭", "거래"))
+    head = "".join(f"<th>{h}</th>" for h in ("운용 방식", "수익률", "연 수익률", "최대 낙폭", "수익÷낙폭", "거래"))
     st.markdown("<div style='font-weight:800;font-size:15px;margin:12px 0 4px'>⚖️ 운용 방식 비교 <span style='color:#8B90A0;font-size:12px;font-weight:500'>"
-                f"· 같은 신호 · 같은 기간 · {slots}종목까지 · 돈 쓰는 방법만 다르게</span></div>"
+                f"· 같은 신호 · 같은 기간 · 돈 쓰는 방법만 다르게 (자동매매 비중 말고는 {slots}종목까지)</span></div>"
                 "<div style='overflow-x:auto'><table class='sm-ov'><thead><tr>" + head + "</tr></thead><tbody>" + body + "</tbody></table></div>"
                 f"<div class='sm-note' style='margin-top:6px'>⭐ <b>{best}</b> 이(가) 이 조건에서 "
-                "<b>수익 ÷ 최대 낙폭</b>이 가장 좋아요 (적게 흔들리면서 많이 범). "
+                "<b>연 수익률 ÷ 최대 낙폭</b>이 가장 좋아요 (적게 흔들리면서 많이 범). "
                 "수익률만 보면 '번 돈까지 다시 투자'가 커 보일 수 있지만, 중간에 빠지는 폭도 같이 커져요.</div>", unsafe_allow_html=True)
     _verify_note()
 
