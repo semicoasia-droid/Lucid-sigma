@@ -134,6 +134,7 @@ body:has([data-testid="stSidebar"][data-collapsed="true"]) #bf-all {display: inl
 .st-key-subnav {margin: -4px 0 6px;}
 .st-key-subnav {flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none;}
 .st-key-subnav::-webkit-scrollbar {display: none;}
+.hs-more {-webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent);}
 .st-key-subnav button {white-space: nowrap; padding: 4px 13px !important; min-height: 32px !important; border-radius: 8px !important;}
 .st-key-subnav button p {white-space: nowrap; font-size: 14px !important;}
 .st-key-subnav [data-testid="stElementContainer"] {width: auto !important; flex: none !important;}
@@ -251,8 +252,15 @@ DRAG_SCROLL_JS = """<script>
     const r = a.getBoundingClientRect(), p = t.getBoundingClientRect();
     if (r.left < p.left - 1 || r.right > p.right + 1) t.scrollLeft += (r.left < p.left ? r.left - p.left - 24 : r.right - p.right + 24);
   });
+  // 가로로 더 있는 줄은 오른쪽 끝을 흐리게 (밀면 더 있다는 표시 · 끝까지 밀면 사라짐)
+  const fade = () => doc.querySelectorAll(SEL).forEach(t => {
+    const more = t.scrollWidth > t.clientWidth + 4 && t.scrollLeft + t.clientWidth < t.scrollWidth - 4;
+    t.classList.toggle('hs-more', more);
+    if (!t.__fd) { t.__fd = true; t.addEventListener('scroll', () => t.classList.toggle('hs-more', t.scrollLeft + t.clientWidth < t.scrollWidth - 4), {passive: true}); }
+  });
+  window.parent.addEventListener('resize', () => setTimeout(fade, 100));
   let rq = 0;
-  new MutationObserver(() => { if (!rq) rq = setTimeout(() => { rq = 0; reveal(); }, 150); })
+  new MutationObserver(() => { if (!rq) rq = setTimeout(() => { rq = 0; reveal(); fade(); }, 150); })
     .observe(doc.body, {subtree: true, attributes: true, attributeFilter: ['aria-selected', 'aria-checked'], childList: true});
 })();
 </script>"""

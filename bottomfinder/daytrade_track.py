@@ -422,13 +422,7 @@ def live_health(items: list[dict] | None = None) -> list[dict]:
     out = []
     for mk, a in (live_summary(items).get("sure_by_market") or {}).items():
         rule = dict(DT.SURE_RULE.get(mk) or {})
-        try:   # 과거 성적도 같은 비용(내 실제 비용) 기준으로 맞춰 비교 — 비용 설정만 바꿨는데 경고가 뜨지 않게
-            from . import dt_sim as _SIM
-            rs = _SIM.rule_stats(mk)
-            if rs and rule:
-                rule["win"] = rs["win"]
-        except Exception:  # noqa: BLE001
-            pass
+        # (dt_sim 기록은 2026-12-18부터 자동매매 규칙이라 ✅ 비교에 쓰지 않음 — 규칙 자체 1년 승률과 비교)
         n, w, ar = a.get("n") or 0, a.get("win"), a.get("avg_r")
         days = len({x.get("date") for x in items if x.get("market") == mk and x.get("sure") and x.get("triggered")})
         if n < HEALTH_MIN_N or days < HEALTH_MIN_DAYS or w is None or not rule:

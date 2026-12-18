@@ -169,6 +169,20 @@ def _link_section():
                    f"{n_saved if n_saved >= 0 else '읽기 실패'}개" + (f" · {err}" if err else ""))
 
 
+def _friendly_err(e: str) -> str:
+    """점검 오류를 쉬운 말로 (예: ReadTimeout → 응답이 너무 늦음). 모르는 오류는 앞부분만."""
+    t = str(e or "")
+    for k, v in (("Timeout", "응답이 너무 늦음 (잠시 뒤 다시)"), ("ConnectionError", "연결이 안 됨"), ("NameResolution", "주소를 못 찾음"),
+                 ("SSLError", "보안 연결 실패"), ("JSONDecode", "받은 자료 형식이 이상함")):
+        if k in t:
+            return v
+    import re
+    m = re.search(r"\b(429|403|404|5\d\d)\b", t)
+    if m:
+        return {"429": "요청이 너무 많아 잠시 막힘", "403": "접근이 막힘", "404": "주소가 바뀜"}.get(m.group(1), "상대 서버 오류")
+    return t.split(":")[0][:40] or "열리지 않음"
+
+
 def _health_section(s: dict):
     """🩺 앱 상태 점검 — 바깥 데이터가 지금 들어오는지 + 고장 나면 휴대폰 알림 받기."""
     from .. import health as H
@@ -205,7 +219,7 @@ def _health_section(s: dict):
     rows = "".join(
         f"<div class='hl-r'><span class='a'>{'✅' if r['ok'] else '❌'} <b>{r['name']}</b></span>"
         f"<span class='b'>{r['impact']}</span>"
-        f"<span class='c'>{(r['detail'] if r['ok'] else (r['error'] or r['detail']))[:60]}</span></div>" for r in res["rows"])
+        f"<span class='c'>{(r['detail'] if r['ok'] else _friendly_err(r['error'] or r['detail']))[:60]}</span></div>" for r in res["rows"])
     st.markdown("<style>.hl-r{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) minmax(0,1.3fr);gap:10px;"
                 "padding:7px 2px;border-bottom:1px dashed #1E2433;font-size:13px;align-items:center}"
                 ".hl-r .b{color:#9AA0B4}.hl-r .c{color:#7C8296;font-size:12px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
@@ -298,13 +312,13 @@ def _cost_section(s: dict):
     st.markdown(f"**한 번 사고팔 때 비용: {parts['합계']:.2f}%**<br><span style='color:#8C92A6;font-size:13px'>{line}</span>", unsafe_allow_html=True)
     if rs:
         col = "#EF5350" if rs["avg_pct"] > 0 else "#5B9CFF"
-        st.markdown(f"<div style='font-size:14px;margin:4px 0 8px'>이 비용이면 미국 ✅ {__import__('bottomfinder.daytrade_data', fromlist=['x']).long_period('us')}({rs['n']}회): 승률 <b>{rs['win'] * 100:.0f}%</b> · "
+        st.markdown(f"<div style='font-size:14px;margin:4px 0 8px'>이 비용이면 미국 자동매매 규칙(갭 상승 · 2016년~ · {rs['n']}회): 승률 <b>{rs['win'] * 100:.0f}%</b> · "
                     f"거래당 <b style='color:{col}'>{rs['avg_pct']:+.2f}%</b> · 비용 전 평균 {rs['gross_avg']:+.2f}% → "
                     f"<b>왕복 비용이 {rs['breakeven']:.2f}%를 넘으면 손해</b></div>", unsafe_allow_html=True)
-        with st.expander(f"비용별로 비교하면 (미국 ✅ {__import__('bottomfinder.daytrade_data', fromlist=['x']).long_period('us')})"):
+        with st.expander("비용별로 비교하면 (미국 자동매매 규칙 · 2016년~)"):
             rows = CS.scenarios(rs["gross"])
             st.dataframe([{"경우": r["name"], "왕복 비용": f"{r['cost']:.2f}%", "승률": f"{r['win'] * 100:.0f}%",
-                           "거래당": f"{r['avg']:+.2f}%", "1년 합계": f"{r['total']:+.1f}%"} for r in rows],
+                           "거래당": f"{r['avg']:+.2f}%", "전체 합계": f"{r['total']:+.0f}%"} for r in rows],
                          hide_index=True, width="stretch")
             st.caption("같은 종목을 들고 있는 동안 또 산 거래는 뺐어요. SEC 수수료는 2026-04-04부터 매도 금액의 0.00206%. "
                        "FINRA 수수료는 100만원 거래에 0.001달러 수준이라 뺐어요. 양도소득세(연 250만원 넘는 이익의 22%)는 1년 합계로 따로 매겨져 여기엔 없어요.")

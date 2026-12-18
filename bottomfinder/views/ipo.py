@@ -153,7 +153,7 @@ def _us():
     try:
         rows = I.us_calendar()
     except Exception:
-        st.warning("미국 IPO 일정을 불러오지 못했어요.")
+        st.info("🇺🇸 미국 IPO 일정 사이트(나스닥)가 지금 응답하지 않아요. 잠시 뒤 다시 열면 보여요.")
         return
     st.info("🇺🇸 미국 공모주는 **한국 증권사로 청약할 수 없어요.** 대신 **상장 첫날부터** 해외주식 계좌(키움·미래에셋·토스 등 대부분)로 바로 사고팔 수 있어요.")
     today = datetime.now(I.KST).date()

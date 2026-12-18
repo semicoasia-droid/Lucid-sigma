@@ -1802,16 +1802,11 @@ def picks_body(market: str, paused: bool, every: int | None):
 
     rule = DT.SURE_RULE.get(market)
     show_all = False   # 확실 종목만 (검증 안 된 후보는 표시하지 않음)
-    if market == "us":   # 🇺🇸 미국 = 🤖 ORB 자동매매 (옛 ✅ 조건은 비용 뺀 수익이 없어 중단 · 2026-12-13)
-        _orb_banner()
+    _rule_banner(market)  # 맨 위: 그 시장 자동매매 규칙(오래 검증 · 모의투자 중)의 오늘 상태
+    if market == "us":   # 🇺🇸 미국 = 옛 ✅ 조건은 비용 뺀 수익이 없어 중단 (2026-12-13) — 자동매매 규칙만
         rule = None
     elif rule:
-        rs = None
-        try:   # 1년 ✅ 거래에 '내 실제 비용'을 다시 적용 (미국: 수수료 · SEC · 미끄러짐 · 환전 — ⚙️ 설정)
-            from bottomfinder import dt_sim as _SIM
-            rs = _SIM.rule_stats(market)
-        except Exception:  # noqa: BLE001
-            rs = None
+        rs = None   # 모의투자 기록(dt_sim)은 2026-12-18부터 자동매매 규칙 기록이라 ✅ 성적에 쓰지 않음 — 규칙 자체 1년 재현 값만
         if rs:
             ac = TH.UP if rs["avg_pct"] > 0 else TH.DOWN
             thin = (" · <span style='color:#FFD54F'>비용을 빼면 남는 게 거의 없어요 — ⚙️ 설정에서 내 수수료를 확인하세요</span>"
@@ -2403,25 +2398,30 @@ def render_auto():
     AV.render()
 
 
-def _orb_banner():
-    """실시간 시그널(미국) 맨 위 — 미국 자동매매 규칙(갭 상승 이어가기) 한 줄. (이름은 예전 그대로)"""
+def _rule_banner(mk: str):
+    """실시간 시그널 맨 위 — 그 시장 자동매매 규칙(한국 하락 출발 반등 · 미국 갭 상승 · 코인 새벽 상승)의 지금 상태 한 줄."""
     from .. import swr as SWR
-    from .. import us_gap as UG
-    from .. import us_orb as UO
-    js = UG.load()
-    rt = UO.my_rt()
-    s_ = UG.stats(js.get("trades") or [], rt)
-    lv = SWR.get("gap_live", lambda: UG.live(4), 300, 1800, block=False) or {}
+    from . import auto_view as AV
+    try:
+        sp = AV._spec(mk)  # noqa: SLF001
+    except Exception:  # noqa: BLE001
+        return
+    M, rt = sp["M"], sp["rt"]
+    tr = M.load().get("trades") or []
+    s_ = M.stats(tr, rt)
+    lv = SWR.get(f"rule_live|{mk}", lambda: M.live(4 if mk == "us" else 2), 300, 1800, block=False) or {}
     hold = lv.get("open") or []
-    if not UG.ok(js.get("trades") or [], rt):
-        msg = f"<b>미국 자동매매 정지</b>: 내 비용 {rt:.2f}%를 빼면 손해라 신호를 내지 않아요"
+    nm = lambda t: sp["names"].get(t) or (t.split("-")[0] if mk == "crypto" else t)  # noqa: E731
+    when = {"kr": "매일 09:00 시가", "us": "뉴욕 10:30 (한국 00:30 · 서머타임 23:30)", "crypto": "매일 한국 새벽 1시"}[mk]
+    if not M.ok(tr, rt):
+        msg = f"<b>{PICK_MARKETS.get(mk, mk)} 자동매매 정지</b>: 내 비용 {rt:.2f}%를 빼면 손해라 신호를 내지 않아요"
     elif hold:
-        msg = "<b>미국 자동매매 (갭 상승 이어가기)</b>: 보유 중 " + " · ".join(f"<b>{esc(t['t'])}</b> {t['gross']:+.2f}%" for t in hold)
+        msg = f"<b>{PICK_MARKETS.get(mk, mk)} 자동매매 ({M.NAME})</b>: 보유 중 " + " · ".join(f"<b>{esc(nm(t['t']))}</b> {t['gross']:+.2f}%" for t in hold)
     else:
-        msg = "<b>미국 자동매매 (갭 상승 이어가기)</b>: 뉴욕 10:30 (한국 00:30 · 서머타임 23:30)에 2% 넘게 갭 상승 후 계속 오른 종목을 최대 3개 사요"
+        msg = f"<b>{PICK_MARKETS.get(mk, mk)} 자동매매 ({M.NAME})</b>: {when}에 조건을 통과한 {'코인' if mk == 'crypto' else '종목'}을 사요"
     st.markdown(f"<div class='pk-banner info'>{msg}<br><span style='font-size:12px;color:#AEB4C6'>"
-                + (f"11년 재현 거래당 {s_['avg']:+.2f}% (내 비용 {rt:.2f}% 뺀 값) · {s_['ny']}년 중 {s_['ypos']}년 수익 · " if s_.get("n") else "")
-                + "자세히는 자동매매 탭</span></div>", unsafe_allow_html=True)
+                + (f"과거 {tr[0]['d'][:4]}년부터 거래당 {s_['avg']:+.2f}% (내 비용 {rt:.2f}% 뺀 값) · {s_['ny']}년 중 {s_['ypos']}년 수익 · " if s_.get("n") else "")
+                + "자세히는 자동매매 탭 · 아래는 장중 단타 추천 (별도 규칙)</span></div>", unsafe_allow_html=True)
 
 
 def render_sim():

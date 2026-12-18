@@ -271,7 +271,7 @@ def _stocks_only(df: pd.DataFrame, drop_etf: bool = True) -> pd.DataFrame:
 def _kpi_card(mk: str, inv: str, now: dict | None, daily: pd.DataFrame | None) -> str:
     if not now:
         return (f"<div class='sm-card'><div class='l'><span>{mk} {inv}</span></div>"
-                f"<div class='v' style='color:{MUTED};font-size:16px'>불러오는 중 / 연결 안 됨</div>"
+                f"<div class='v' style='color:{MUTED};font-size:16px'>자료 기다리는 중</div>"
                 f"<div class='sub'>네이버 응답 대기</div></div>")
     v = now.get(inv)
     d5 = ""
@@ -284,7 +284,7 @@ def _kpi_card(mk: str, inv: str, now: dict | None, daily: pd.DataFrame | None) -
             f"<div class='sub'>{d5}{' · ' if d5 else ''}개인 {eok(now.get('개인'))}</div></div>")
 
 
-def _top3_card(title: str, df: pd.DataFrame, empty: str = "불러오는 중 / 연결 안 됨") -> str:
+def _top3_card(title: str, df: pd.DataFrame, empty: str = "자료 기다리는 중") -> str:
     rows = ""
     if df is not None and not df.empty:
         for r in df.head(3).itertuples():
@@ -332,13 +332,13 @@ def summary(data: dict):
         for r in bought.head(3).itertuples():
             us13 += (f"<div class='row'><span class='n'>{esc(r.ticker)} · {esc(UI.short_name(r.name, 24))}</span>"
                      f"<span class='a' style='color:{UP}'>{_int(r.n_buys)}명 매수</span></div>")
-    nf = "OpenInsider 불러오는 중 / 연결 안 됨"
+    nf = "OpenInsider 자료 기다리는 중"
     st.markdown("<div class='sm-grid'>"
                 + _top3_card("🇰🇷 외국인이 가장 많이 산 종목", top("외국인"))
                 + _top3_card("🇰🇷 기관이 가장 많이 산 종목", top("기관"))
                 + f"<div class='sm-card'><h5>🇺🇸 최근 큰 내부자 매수 {badge('live', '공시 직후 반영')}</h5>{us_ins or f'<div class=sub>{nf}</div>'}</div>"
                 + f"<div class='sm-card'><h5>🇺🇸 대가들이 많이 산 종목 {badge('delay', '13F 최대 45일 지연')}</h5>"
-                  f"{us13 or '<div class=sub>Dataroma 불러오는 중 / 연결 안 됨</div>'}</div>"
+                  f"{us13 or '<div class=sub>Dataroma 자료 기다리는 중</div>'}</div>"
                 + "</div>", unsafe_allow_html=True)
 
 
@@ -349,7 +349,7 @@ def summary(data: dict):
 def _kr_rank_chart(rk: dict, inv: str, key: str, drop_etf: bool, n: int = 10):
     b, s = _stocks_only(rk.get("buy"), drop_etf).head(n), _stocks_only(rk.get("sell"), drop_etf).head(n)
     if b.empty and s.empty:
-        note(f"{inv} 순위 불러오는 중 / 연결 안 됨")
+        note(f"{inv} 순위 자료 기다리는 중")
         return
     s = s.sort_values("amount")                     # 가장 많이 판 종목이 맨 아래
     d = pd.concat([b, s.iloc[::-1]]) if not s.empty else b
@@ -455,7 +455,7 @@ def kr_tab(data: dict):
         st.markdown("<div class='sm-sec'>⏱️ 장중 누적 순매수 흐름</div>", unsafe_allow_html=True)
         intra = M.kr_flow_intraday(mk)
         if intra is None or intra.empty:
-            note("장중 데이터 불러오는 중 / 연결 안 됨")
+            note("장중 데이터 자료 기다리는 중")
         else:
             fig = go.Figure()
             for nm, c in (("외국인", UP), ("기관", INST_COLOR), ("개인", "#9AA0B4")):
@@ -476,7 +476,7 @@ def kr_tab(data: dict):
         if not isinstance(dd, pd.DataFrame) or dd.empty:
             dd = M.kr_flow_daily(mk, 20)
         if dd is None or dd.empty:
-            note("일별 수급 불러오는 중 / 연결 안 됨")
+            note("일별 수급 자료 기다리는 중")
         else:
             x = dd.index.strftime("%m/%d")
             fig = go.Figure()
@@ -500,7 +500,7 @@ def kr_tab(data: dict):
     except Exception:  # noqa: BLE001
         stk = None
     if stk is None or stk.empty:
-        note("종목별 수급 불러오는 중 / 연결 안 됨")
+        note("종목별 수급 자료 기다리는 중")
         return
     stk = stk[(stk["f_streak"] >= 2) | (stk["i_streak"] >= 2)].head(20)
     if stk.empty:
@@ -543,7 +543,7 @@ def insider_tab(data: dict):
     with a:
         st.markdown("**💰 이번 주 임원 매수 금액 TOP** (종목별 합계)")
         if wk.empty:
-            note("이번 주 임원 매수 목록 불러오는 중 / 연결 안 됨")
+            note("이번 주 임원 매수 목록 자료 기다리는 중")
         else:
             g = (wk.groupby("ticker").agg(company=("company", "first"), value=("value", "sum"), n=("insider", "nunique"),
                                           title=("title", "first"), price=("price", "last"))
@@ -557,7 +557,7 @@ def insider_tab(data: dict):
     with b:
         st.markdown("**👥 최근 클러스터 매수** (여러 내부자 동시 매수, 최신 공시순)")
         if cl.empty:
-            note("클러스터 매수 불러오는 중 / 연결 안 됨")
+            note("클러스터 매수 자료 기다리는 중")
         else:
             rec = cl.sort_values("filed", ascending=False).drop_duplicates("ticker").head(8)
             ind_ko = _ko(tuple(rec["industry"].fillna("").astype(str))) if "industry" in rec else [""] * len(rec)
@@ -596,13 +596,13 @@ def insider_tab(data: dict):
 def _manager_holdings():
     mg = D.dataroma_managers()
     if mg is None or mg.empty:
-        note("매니저 목록 불러오는 중 / 연결 안 됨")
+        note("매니저 목록 자료 기다리는 중")
         return
     names = mg["name"].tolist()
     sel = st.selectbox("투자자", names, index=next((i for i, n in enumerate(names) if "Buffett" in n), 0), key="sm_13f_mgr")
     h = D.dataroma_holdings(mg.loc[mg["name"] == sel, "code"].iloc[0])
     if h is None or h.empty:
-        note("보유 종목 불러오는 중 / 연결 안 됨")
+        note("보유 종목 자료 기다리는 중")
         return
     h = h.copy()
     h["ticker"] = h["ticker"].astype(str).str.replace(".", "-", regex=False)
@@ -632,7 +632,7 @@ def f13_tab(data: dict):
     with a:
         st.markdown(f"**🟥 가장 많은 대가가 산 종목** (매수한 대가 수)")
         if bought.empty:
-            note("Dataroma 불러오는 중 / 연결 안 됨")
+            note("Dataroma 자료 기다리는 중")
         else:
             g = bought.head(15)
             hov = [f"{t} · {n}<br>{int(k)}명 매수 · 대가 평균 매입가 ${hp:,.2f} → 현재 ${p:,.2f} ({pct(v, 1)})"
@@ -644,7 +644,7 @@ def f13_tab(data: dict):
     with b:
         st.markdown(f"**🟦 가장 많은 대가가 판 종목** (매도한 대가 수)")
         if sold.empty:
-            note("Dataroma 불러오는 중 / 연결 안 됨")
+            note("Dataroma 자료 기다리는 중")
         else:
             g = sold.head(15)
             show_chart(hbar(g["ticker"], g["n_sells"], [DOWN] * len(g),
@@ -656,7 +656,7 @@ def f13_tab(data: dict):
         st.markdown("**🆕 이번 분기 신규 편입** (새로 사들인 대가 수)")
         nb = M.dataroma_new_buys(10)
         if nb is None or nb.empty:
-            note("불러오는 중 / 연결 안 됨")
+            note("자료 기다리는 중")
         else:
             cards = "".join(
                 f"<div class='row'><span class='n'>{esc(r.ticker)} · {esc(UI.short_name(r.name, 24))}</span>"
@@ -668,7 +668,7 @@ def f13_tab(data: dict):
         st.markdown("**💪 포트폴리오 비중을 가장 크게 늘린 매수**")
         ba = M.dataroma_big_adds(10)
         if ba is None or ba.empty:
-            note("불러오는 중 / 연결 안 됨")
+            note("자료 기다리는 중")
         else:
             cards = "".join(
                 f"<div class='row'><span class='n'>{esc(r.ticker)} · {esc(UI.short_name(r.name, 24))}</span>"
@@ -680,7 +680,7 @@ def f13_tab(data: dict):
     with st.expander(":material/account_balance: 대가들이 가장 많이 보유한 종목 (Grand Portfolio)"):
         gp = _df(data.get("grand"))
         if gp.empty:
-            note("불러오는 중 / 연결 안 됨")
+            note("자료 기다리는 중")
         else:
             gp = gp.copy()
             gp["ticker"] = gp["ticker"].astype(str).str.replace(".", "-", regex=False)
