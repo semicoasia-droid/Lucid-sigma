@@ -42,6 +42,7 @@ NAVER_POLL = "https://polling.finance.naver.com/api/realtime"
 NAVER_CHART = "https://api.stock.naver.com/chart"
 YH = "https://query1.finance.yahoo.com"
 BN, BNF = "https://api.binance.com", "https://fapi.binance.com"
+BN_PUBLIC = "https://data-api.binance.vision"   # 공개 시세 전용 (미국에서도 열림)
 
 COIN_SET = {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "ADA", "AVAX", "LINK", "DOT", "TRX", "SUI", "TON", "LTC",
             "BCH", "NEAR", "HBAR", "XLM", "ATOM", "ETC", "UNI", "AAVE", "SHIB", "PEPE"}
@@ -568,6 +569,9 @@ def _bn_klines(symbol: str, interval: str, start_ms: int | None = None, limit: i
     base = f"{BNF}/fapi/v1/klines" if futures else f"{BN}/api/v3/klines"
     url = f"{base}?symbol={symbol}&interval={interval}&limit={limit}" + (f"&startTime={start_ms}" if start_ms else "")
     js = _json(url, timeout=5)
+    if (not js or not isinstance(js, list)) and not futures:
+        # 미국 서버(Streamlit 배포)에서는 api.binance.com 이 막힘(451) → 같은 자료를 주는 공개 주소로 다시
+        js = _json(url.replace(BN, BN_PUBLIC, 1), timeout=6)
     if not js or not isinstance(js, list):
         return pd.DataFrame()
     a = np.array([[float(x[0]), float(x[1]), float(x[2]), float(x[3]), float(x[4]), float(x[5]), float(x[9])] for x in js])
