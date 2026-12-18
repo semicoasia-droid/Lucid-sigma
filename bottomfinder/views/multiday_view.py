@@ -130,7 +130,7 @@ def _kr():
 
 def render():
     st.markdown(_CSS, unsafe_allow_html=True)
-    st.markdown("<div class='md-s'>당일 단타는 수수료 때문에 남는 게 적어서, <b>20년 데이터</b>(미국 959 · 한국 224종목 · 코인 34개)를 "
+    st.markdown("<div class='md-s'>당일 단타는 수수료 때문에 남는 게 적어서, <b>20년 데이터</b>(한국 224 · 미국 959종목 · 코인 34개)를 "
                 "실제 계좌처럼 굴려 보고 <b>며칠 들고 가는 규칙</b>을 찾았어요. 그냥 지수를 사서 들고 있는 것보다 나았던 건 아래 두 가지뿐이에요. "
                 "미국은 수수료 0.25%로는 나스닥100·S&P500을 그냥 들고 있는 게 가장 나았어요.</div>", unsafe_allow_html=True)
     _kr()

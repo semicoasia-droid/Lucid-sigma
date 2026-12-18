@@ -12,7 +12,7 @@ from . import scoring as S
 from . import theme as _TH
 UP, DOWN = _TH.UP, _TH.DOWN          # 한국식: 오름·수익 빨강, 내림·손실 파랑 (theme.py 한곳에서 관리)
 CUR_SYM = {"USD": "$", "KRW": "₩", "JPY": "¥", "CNY": "¥", "HKD": "HK$"}
-MARKET_KO = {"us": "미국", "kr": "한국", "jp": "일본", "cn": "중국", "hk": "홍콩", "crypto": "코인"}
+MARKET_KO = {"kr": "한국", "us": "미국", "jp": "일본", "cn": "중국", "hk": "홍콩", "crypto": "코인"}
 MARKET_CUR = {"us": "USD", "kr": "KRW", "jp": "JPY", "cn": "CNY", "hk": "HKD", "crypto": "USD"}
 
 

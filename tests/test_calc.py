@@ -408,6 +408,77 @@ check("3일이 안 지났으면 보유 중", _gt3["out"] == "OPEN", str(_gt3))
 _gfr2 = {**_gfr, "SPY": {"m1": _g1m(100, 99, (99, 99)), "daily": _gdaily(100, [])}}
 check("SPY 가 10:30 에 시가 아래면 쉼", UG.pick_day(_gd, _gfr2)["picks"] == [])
 
+# ── 🇰🇷 하락 출발 반등 (kr_gapdn) — 가짜 일봉 ──
+print("한국 하락 출발 반등")
+from bottomfinder import kr_gapdn as KG  # noqa: E402
+_kd = pd.Timestamp("2026-11-16")
+
+
+def _kdaily(o, h, c, y_close=97.0, trend=100.0):
+    """250일 동안 종가 90→trend 직선 (200일선 아래로 어제 종가 유지) · 하루 범위 ±2 (ATR≈4) · 어제 종가 y_close · 오늘 (o, h, c)."""
+    idx = pd.bdate_range(end=_kd - pd.offsets.BDay(1), periods=250)
+    cl = np.linspace(80, trend, 250)
+    cl[-1] = y_close
+    d = pd.DataFrame({"open": cl, "high": cl + 2, "low": cl - 2, "close": cl, "volume": 1e6}, index=idx)
+    d.loc[_kd] = [o, h, min(o, c) - 1, c, 1e6]
+    return d * [100, 100, 100, 100, 1]          # 가격 ×100 (1,000원 이상 조건)
+
+
+# 어제 종가 97 (그제 ~100 → 어제 -3% ≈ -0.75 ATR) · 200일선 ≈ 90 → 위 · 오늘 시가 94 (-3%) · 고가 99 (> 94+4) → 목표가 매도
+_kfr = {"AAA.KS": _kdaily(94, 99, 96), "BBB.KS": _kdaily(96.5, 97, 96),            # BBB: 시가 -0.5% → 탈락
+        "CCC.KS": _kdaily(94, 95, 93, trend=120.0)}                                  # CCC: 200일선(≈107) 아래 → 탈락
+_ks = KG.pick_day(_kd, _kfr)
+check("하락 출발 · 어제 하락 · 200일선 위 종목만 (AAA)", [p["t"] for p in _ks["picks"]] == ["AAA.KS"], str(_ks["cands"]))
+_kt = KG.trade("AAA.KS", _kfr["AAA.KS"], _kd, 400.0)
+check("고가가 시가 + 1 ATR 넘으면 목표가 매도", _kt["out"] == "TARGET" and abs(_kt["sell"] - 9800) < 1e-6, str(_kt))
+_kt2 = KG.trade("AAA.KS", _kdaily(94, 97, 96), _kd, 400.0)
+check("목표 못 닿으면 종가 매도", _kt2["out"] == "TIME" and _kt2["sell"] == 9600, str(_kt2))
+_kt3 = KG.trade("AAA.KS", _kdaily(94, 97, 96), _kd, 400.0, done=False)
+check("장중이면 보유 중", _kt3["out"] == "OPEN", str(_kt3))
+
+# ── 코인 새벽 상승 (cr_mom) — 가짜 5분봉 ──
+print("코인 새벽 상승 이어가기")
+from bottomfinder import cr_mom as CM  # noqa: E402
+_cd = pd.Timestamp("2026-11-16")
+
+
+def _cm5(rise, after, vol_today=2.0):
+    """지난 20일 평평 100 · 오늘 00:00→16:00 100→100+rise · 16:00 이후 after 로 직선 · 오늘 거래량 배수."""
+    idx = pd.date_range(_cd - pd.Timedelta(days=20), _cd + pd.Timedelta(hours=23, minutes=55), freq="5min")
+    px = np.full(len(idx), 100.0)
+    vol = np.full(len(idx), 1000.0)
+    t = (idx >= _cd) & (idx < _cd + pd.Timedelta(hours=16))
+    px[t] = np.linspace(100, 100 + rise, t.sum())
+    vol[idx >= _cd] *= vol_today
+    a = idx >= _cd + pd.Timedelta(hours=16)
+    px[a] = np.linspace(after[0], after[1], a.sum())
+    return pd.DataFrame({"open": px, "high": px + 0.05, "low": px - 0.05, "close": px, "volume": vol}, index=idx)
+
+
+_cdl = pd.DataFrame({"open": np.linspace(80, 100, 80), "high": np.linspace(80, 100, 80) + 2, "low": np.linspace(80, 100, 80) - 2,
+                     "close": np.linspace(80, 100, 80), "volume": 1e6}, index=pd.date_range(end=_cd - pd.Timedelta(days=1), periods=80))  # ATR≈4 · 50일선 위
+_cfr = {"AAA": {"m5": _cm5(5, (105, 110)), "daily": _cdl},          # +5 (≈1.25 ATR) → 통과 · 이후 110 → 목표 109 닿음
+        "BBB": {"m5": _cm5(2, (102, 102)), "daily": _cdl}}          # +2 (0.5 ATR) → 탈락
+_cs = CM.pick_day(_cd, _cfr)
+check("UTC 16:00 까지 1 ATR 넘게 오른 코인만 (AAA)", [p["t"] for p in _cs["picks"]] == ["AAA"], str(_cs["cands"]))
+_ct = CM.trade("AAA", _cfr["AAA"]["m5"], _cd, _cs["picks"][0]["atr"])
+check("8시간 안에 +1 ATR 닿으면 목표가 매도", _ct["out"] == "TARGET" and _ct["sell"] >= _ct["tgt"], str(_ct))
+_ct2 = CM.trade("AAA", _cm5(5, (105, 105.5)), _cd, 4.0)
+check("못 닿으면 8시간 뒤(UTC 24:00) 매도", _ct2["out"] == "TIME" and _ct2["sell_ts"] == "2026-11-17 00:00", str(_ct2))
+
+# ── 세 규칙 한 계좌 (combo) ──
+print("세 규칙 한 계좌")
+from bottomfinder import combo as CB  # noqa: E402
+_T = pd.Timestamp
+_rs = [(_T("2026-01-01 00:00"), _T("2026-01-01 06:00"), 10.0, "kr", "A", False),
+       (_T("2026-01-01 16:00"), _T("2026-01-02 00:00"), -10.0, "crypto", "B", False)]
+_a = CB.account(_rs, {"kr": 0.5, "crypto": 0.5})
+check("비중 1/2: +10% 뒤 −10% → 1.05 × 0.9475", abs(_a["tot"] - (1.05 * (1 - 0.05 * 1.05 / 1.05) - 1)) < 1e-9 and abs(_a["tot"] - (1.05 - 0.0525 - 1)) < 1e-9, str(_a))
+_rs2 = [(_T("2026-01-01 00:00"), _T("2026-01-03 00:00"), 10.0, "us", "A", False),
+        (_T("2026-01-01 12:00"), _T("2026-01-01 18:00"), 10.0, "kr", "B", False)]
+_a2 = CB.account(_rs2, {"us": 1.0, "kr": 1.0})
+check("빚 없음: 돈이 다 묶여 있으면 그 신호는 못 삼", _a2["n"] == 1 and abs(_a2["tot"] - 0.10) < 1e-9, str(_a2))
+
 print()
 if FAILS:
     print(f"❌ {len(FAILS)}개 실패: " + ", ".join(FAILS))

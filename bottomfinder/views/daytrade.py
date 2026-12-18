@@ -6,7 +6,7 @@
 
 시세 · RVOL · 갭 · ATR 사용률 · 스프레드 / 핵심 가격대(전일·프리마켓·시가범위·VWAP 밴드·피벗) /
 장중 차트(VWAP±σ, OR 박스, 레벨 선) / 주문 흐름(호가 불균형·체결 테이프·CVD·펀딩·청산 | 한국 호가 10단계·체결강도·거래원 | 미국 업/다운틱 추정) /
-스캐너(미국·한국·코인, 자동 갱신) / 시장 내부 지표(선물·VIX·DXY·금리·코스피·외국인 선물).
+스캐너(한국·미국·코인, 자동 갱신) / 시장 내부 지표(선물·VIX·DXY·금리·코스피·외국인 선물).
 실시간 부분은 @st.fragment(run_every=N) 로 그 부분만 다시 그린다. 데이터는 daytrade_data (짧은 TTL 캐시 + 병렬 수집).
 """
 from __future__ import annotations
@@ -1946,7 +1946,7 @@ GUIDE = """
 4. **목표가** 에 닿으면 **전량** 매도 (나눠 팔지 않음). 손절은 셋업 기준폭보다 넓게 잡아 잡음에 덜 털리게 함.
 5. 시간 손절 없음 — 최대 보유 시간(일반 추천: 한국·미국 2시간 · 코인 30분)이 지나면 남은 물량 정리.
 ※ ✅ 확실 추천은 **손절은 넓게 · 하루 안에 정리**합니다 — 한국·미국은 장 마감까지(한국 눌림 지지는 최대 4시간), 코인은 최대 24시간.
-목표 = 손절폭의 1/2(미국) · 1/3(코인) · 한국은 셋업마다 달라요 — 당일 고가 돌파는 1/4(작게), **VWAP 눌림 지지는 손절폭과 같게(크게)**.
+목표 = 한국은 셋업마다 달라요 — 당일 고가 돌파는 손절폭의 1/4(작게), **VWAP 눌림 지지는 손절폭과 같게(크게)** · 미국 손절폭의 1/2 · 코인 1/3.
 한국 눌림 지지 ✅ 는 이기는 비율은 낮아도(약 53%) 한 번 이길 때 크게 벌어 수수료를 빼고도 남는 구조예요. **코인 ✅ 는 여러 코인이 동시에 급등할 때만** (지난 30분 안에 거래량이 평소 3배 이상 터진 코인이 3개 이상) — 혼자 튀는 코인은 과거에 손해였어요. 손절가는 반드시 지키세요.
 6. 하루 손실 한도(예: 계좌의 3%)에 닿으면 그날은 종료.
 
@@ -2257,7 +2257,7 @@ def scorecard_body():
         __import__("bottomfinder.errlog", fromlist=["note"]).note("성적표 모듈 오류", e)
         st.warning(f"성적표 모듈 오류: {e}")
         return
-    st.markdown("<div class='dt-sec'>✅ 확실 추천만 따랐다면? <span class='src'>빨강 = 벌었음 · 파랑 = 잃었음 · 수수료·미끄러짐 포함 (미국은 ⚙️ 설정의 내 비용)</span></div>",
+    st.markdown("<div class='dt-sec'>자동매매 규칙을 따랐다면? <span class='src'>오래 검증한 규칙 · 모의투자 중 · 빨강 = 벌었음 · 파랑 = 잃었음 · 내 비용 뺀 값</span></div>",
                 unsafe_allow_html=True)
     _health_banner(TR)
     mks = (DT.backtest_stats().get("markets") or {})
@@ -2266,23 +2266,26 @@ def scorecard_body():
     for mk in ("kr", "us", "crypto"):
         rule = DT.SURE_RULE.get(mk)
         nm = PICK_MARKETS.get(mk, mk)
-        if mk == "us":   # 🇺🇸 미국 = 갭 상승 이어가기 (ORB 는 11년 검증 손해로 뺌 · 2026-12-17)
+        # 2026-12-18 · 세 시장 모두 오래 검증한 모의투자 규칙 (한국 하락 출발 반등 · 미국 갭 상승 · 코인 새벽 상승) — 옛 ✅ 추천은 아래 실시간 기록에만
+        try:
+            from .. import cr_mom as CM
+            from .. import kr_gapdn as KG
+            from .. import us_gap as UG
             from .. import us_orb as UO
-            try:                                         # 🇺🇸 모의투자 규칙 = 갭 상승 이어가기 (11년 검증 통과)
-                from .. import us_gap as UG
-                gj = UG.load()
-                gt = gj.get("trades") or []
-                g = UG.stats(gt, UO.my_rt())
-                if g.get("n"):
-                    c = TH.UP if g["avg"] > 0 else TH.DOWN
-                    p0 = (gj.get("period") or [gt[0]["d"]])[0]
-                    cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · {UG.NAME} · 과거 11년 {p0} ~ {gt[-1]['d']} · 모의투자 중</span></div>"
-                                 f"<div class='v' style='color:{c}'>{g['avg']:+.2f}% <span style='font-size:13px;color:{MUTED}'>거래당</span></div>"
-                                 f"<div class='sub'>{g['n']}회 · 승률 {g['win'] * 100:.0f}% · {g['ny']}년 중 {g['ypos']}년 수익 · 내 비용 {UO.my_rt():.2f}% 뺀 값<br>"
-                                 "조건: 2% 넘게 갭 상승 · 10:30까지 계속 오름 · SPY 상승 날 최대 3종목 10:30 매수 · 손절 1 ATR · 목표 2 ATR · "
-                                 "최대 3거래일 보유 (자세히: 자동매매 탭)</div></div>")
-            except Exception as e:  # noqa: BLE001
-                cards.append(f"<div class='dt-card'><div class='v' style='font-size:15px'>갭 상승 기록 오류</div><div class='sub'>{esc(e)}</div></div>")
+            M, rt_, how = {"kr": (KG, KG.rt(), "09:00 시가가 변동폭 0.5배 넘게 하락 출발 · 어제도 하락 · 200일선 위 · 1종목 · 목표 1 ATR 또는 종가 매도"),
+                           "us": (UG, UO.my_rt(), "2% 넘게 갭 상승 · 10:30까지 계속 오름 · SPY 상승 날 최대 3종목 · 손절 1 ATR · 목표 2 ATR · 최대 3거래일"),
+                           "crypto": (CM, CM.rt(), "한국 새벽 1시에 오늘 변동폭 1배 넘게 오른 코인 · 50일선 위 · 최대 3개 · 목표 1 ATR 또는 8시간")}[mk]
+            gt = M.load().get("trades") or []
+            g = M.stats(gt, rt_)
+            if g.get("n"):
+                c = TH.UP if g["avg"] > 0 else TH.DOWN
+                cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · {M.NAME} · 과거 {gt[0]['d'][:4]} ~ {gt[-1]['d']} · 모의투자 중</span></div>"
+                             f"<div class='v' style='color:{c}'>{g['avg']:+.2f}% <span style='font-size:13px;color:{MUTED}'>거래당</span></div>"
+                             f"<div class='sub'>{g['n']:,}회 · 승률 {g['win'] * 100:.0f}% · {g['ny']}년 중 {g['ypos']}년 수익 · 내 비용 {rt_:.2f}% 뺀 값<br>"
+                             f"조건: {how} (자세히: 자동매매 탭)</div></div>")
+                continue
+        except Exception as e:  # noqa: BLE001
+            cards.append(f"<div class='dt-card'><div class='v' style='font-size:15px'>{nm} 규칙 기록 오류</div><div class='sub'>{esc(e)}</div></div>")
             continue
         if not rule:
             cards.append(f"<div class='dt-card'><div class='l'><span>{nm} · {(lmk.get(mk) or {}).get('period') or '과거 4주'}</span></div><div class='v' style='font-size:15px'>확실 추천 없음</div>"
@@ -2435,7 +2438,7 @@ def render():
     st.markdown(_CSS, unsafe_allow_html=True)
     now = DT.now_kst()
     st.markdown(f"<div class='dt-head'><h2>{TH.icon('swap_vert', '#8AB4FF')} 트레이딩</h2><span class='s'>{now:%m/%d %H:%M} KST · "
-                f"미국 {DT.SESSION_KO[DT.us_session()]} · 한국 {DT.SESSION_KO[DT.kr_session()]} · 코인 24시간</span></div>",
+                f"한국 {DT.SESSION_KO[DT.kr_session()]} · 미국 {DT.SESSION_KO[DT.us_session()]} · 코인 24시간</span></div>",
                 unsafe_allow_html=True)
     tabs = st.tabs(TABS, key="dt_tab", on_change="rerun")
     fns = (render_auto, render_picks, render_multiday, render_scorecard, render_sim)

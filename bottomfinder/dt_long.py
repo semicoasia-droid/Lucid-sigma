@@ -225,8 +225,12 @@ def update(days: int = 3, markets=("kr", "us", "crypto"), log=print) -> dict:
                 UO.update(days + 2, log=log)
                 from . import us_gap as UG                   # 💰 모의 투자 미국 = 갭 상승 이어가기 (11년 검증 통과 · 2026-12-17)
                 UG.update(days + 5, log=log)
-            else:
-                SIM.update_from(mk, new, cut, dict(uni), log=log)
+            elif mk == "kr":                             # 💰 모의 투자 한국 = 하락 출발 반등 (11년 검증 · 2026-12-18)
+                from . import kr_gapdn as KG
+                KG.update(days + 5, log=log)
+            else:                                        # 💰 모의 투자 코인 = 새벽 상승 이어가기 (2017~ 검증 · 2026-12-18)
+                from . import cr_mom as CM
+                CM.update(days + 5, log=log)
         except Exception as e:  # noqa: BLE001
             log(f"모의 투자 갱신 실패 ({mk}): {e}")
         data = merge(data, mk, new, "1m")

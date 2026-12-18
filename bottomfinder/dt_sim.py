@@ -118,7 +118,7 @@ def live_rows(data: dict | None = None) -> list[dict]:
         log = [x for x in TR.load_log() if x.get("sure")
                and (x.get("market") != "crypto" or (x.get("crowd") or 0) >= DT.CROWD_MIN)]   # 코인 = 여러 코인 동시 급등 때만
         names = data.setdefault("names", {})
-        for mk in ("kr", "crypto"):                      # 🇺🇸 미국은 갭 상승 이어가기 기록(us_gap.json)이 매일 dt_sim 에 들어감
+        for mk in ():                                    # 2026-12-18 부터 세 시장 모두 11년 검증 규칙(kr_gapdn · us_gap · cr_mom)이 매일 dt_sim 에 들어감 — 옛 ✅ 실시간 기록은 안 섞음
             rows = rows_from_replay(mk, [x for x in log if x.get("market") == mk])
             for r in rows:
                 if r["buy_ts"][:10] > last.get(mk, ""):
@@ -331,14 +331,16 @@ def _fx_recent(days: int = 10) -> dict:
         return {}
 
 
-def replace_rows(market: str, rows: list[dict], log=print) -> int:
-    """그 시장의 모의 투자 행을 rows 로 통째로 교체 (🇺🇸 갭 상승 이어가기 — us_gap.update 가 호출) · 환율 보충."""
+def replace_rows(market: str, rows: list[dict], log=print, names: dict | None = None) -> int:
+    """그 시장의 모의 투자 행을 rows 로 통째로 교체 (us_gap · kr_gapdn · cr_mom 의 update 가 호출) · 환율 · 이름 보충."""
     data = json.loads(PATH.read_text(encoding="utf-8")) if PATH.exists() else {"fx": {}, "trades": [], "names": {}}
     keep = [x for x in data.get("trades", []) if x["m"] != market]
     data["trades"] = sorted(keep + rows, key=lambda x: x["buy_ts"])
     data["fx"] = {**(data.get("fx") or {}), **_fx_recent()}
     nm = data.setdefault("names", {})
     for x in rows:
+        if (names or {}).get(x["t"]):
+            nm[x["t"]] = names[x["t"]]
         nm.setdefault(x["t"], x["t"])
     data["generated"] = datetime.now().isoformat(timespec="seconds")
     PATH.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

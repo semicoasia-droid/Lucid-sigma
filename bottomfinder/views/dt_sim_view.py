@@ -1,4 +1,4 @@
-"""⚡ 단타 → 💰 모의 투자 — 정한 돈으로 과거 1년 ✅ 확실 추천을 그대로 따라 했다면?"""
+"""⚡ 단타 → 💰 모의 투자 — 정한 돈으로 자동매매 규칙(한국 하락 출발 반등 · 미국 갭 상승 · 코인 새벽 상승)을 그대로 따라 했다면?"""
 from __future__ import annotations
 
 import datetime as dt
@@ -94,14 +94,14 @@ def render():
     if not data.get("trades"):
         st.info("모의 투자 데이터가 아직 없습니다.")
         return
-    st.markdown("<div class='sm-note'>💰 <b>모의 투자</b> — 과거 재현 기간(한국 1년 · 미국 2년 · 코인 2017년~) 동안 나온 <b>✅ 확실 추천</b>을 정한 돈으로 그대로 따라 했다면 얼마를 벌었을지 계산해요.<br>"
+    st.markdown("<div class='sm-note'>💰 <b>모의 투자</b> — 과거 재현 기간(한국 2014년~ · 미국 2016년~ · 코인 2017년~) 동안 <b>자동매매 규칙</b>(한국 하락 출발 반등 · 미국 갭 상승 이어가기 · 코인 새벽 상승 이어가기)을 정한 돈으로 그대로 따라 했다면 얼마를 벌었을지 계산해요.<br>"
                 "· <b>운용 방식</b>: 기본은 매번 <b>같은 돈</b>으로 사요. '번 돈까지 다시 투자(복리)'나 자동매매 프로그램처럼 '🤖 위험 기준'으로 바꿔 볼 수 있고, "
                 "아래 <b>⚖️ 운용 방식 비교</b>에서 어느 방식이 덜 흔들리고 많이 벌었는지 한눈에 비교돼요.<br>"
                 "· 주식은 <b>1주 단위</b>로만 사요 (예: 1,000만원으로 400만원짜리는 2주). 1주도 못 사는 비싼 종목은 제외돼요.<br>"
                 "· 코인은 소수점으로 살 수 있어서 정한 돈을 전부 써요.<br>"
                 "· <b>동시에 들고 있을 종목 수</b>를 고를 수 있어요 (투자금을 똑같이 나눠 삼). 자리가 다 차 있으면 그 신호는 건너뛰어요.<br>"
-                "· <b>실시간 누적</b>: 과거 재현 뒤로는 앱이 실제로 낸 ✅ 추천 결과가 정리되는 대로 계속 이어 붙어요.<br>"
-                "· 목표가에 닿으면 목표가에, 손절가에 닿으면 손절가에 팔고, 둘 다 아니면 하루 안에 정리해요 (주식은 장 마감 · 코인은 24시간). 코인은 여러 코인이 동시에 급등한 때의 ✅ 만 따라 해요. "
+                "· <b>실시간 누적</b>: 과거 재현 뒤로는 매일 아침 같은 규칙으로 다시 계산한 결과가 계속 이어 붙어요.<br>"
+                "· 목표가에 닿으면 목표가에 팔고, 아니면 정한 때에 정리해요 (한국 그날 종가 · 미국 손절 또는 3거래일 뒤 · 코인 8시간 뒤). "
                 f"수수료·세금·미끄러짐 포함 (미국은 ⚙️ 설정의 내 비용 · 지금 한 번 사고팔 때 {__import__('bottomfinder.costs', fromlist=['pct']).pct('us'):.2f}%) · "
                 "미국 주식·코인은 그 날 환율로 원화 계산.</div>", unsafe_allow_html=True)
 
@@ -126,7 +126,7 @@ def render():
                                           format_func=lambda v: f"계좌의 {v:g}% ({man(cap * v / 100)})")
         with m3:
             kw["guard"] = st.toggle("정지 스위치", key="sim_guard",
-                                    help="그 시장의 최근 20번 ✅ 거래 평균이 손해면 잠시 쉬고, 다시 + 가 되면 재개해요. "
+                                    help="그 시장의 최근 20번 거래 평균이 손해면 잠시 쉬고, 다시 + 가 되면 재개해요. "
                                          "과거 재현에선 오히려 성적이 낮아져서(쉬는 동안 놓친 수익이 더 큼) 기본은 꺼 둬요.")
     st.caption(f"ℹ️ {MODE_HELP[mode]}")
     _overview(cap, slots, kw)
@@ -140,7 +140,7 @@ def render():
         tk = st.selectbox("종목", opts, key=f"sim_tk_{mk}",
                           format_func=lambda t: "전체 종목 (한 계좌로 차례대로)" if t == "__all__" else lab.get(t, t))
     if mk == "all":
-        st.caption("🌐 전체 = 한국·미국·코인 ✅ 신호를 한 계좌로 한국 시간 순서대로 따라 해요. 시각은 모두 한국 시간이에요.")
+        st.caption("🌐 전체 = 한국·미국·코인 규칙 신호를 한 계좌로 한국 시간 순서대로 따라 해요. 시각은 모두 한국 시간이에요.")
     rng = S.date_range(mk)
     lo, hi = (dt.date.fromisoformat(rng[0]), dt.date.fromisoformat(rng[1])) if rng else (None, None)
     dsel = st.date_input("기간 (비워 두면 전체)", value=(), min_value=lo, max_value=hi, key=f"sim_dt_{mk}", format="YYYY-MM-DD")
@@ -311,7 +311,7 @@ def _compare(mk: str, cap: float, slots: int, d0, d1, tk, cur: str):
                  f"<td style='color:{DN}'>{s['mdd_pct']:.1f}%</td><td><b>{s['calmar']:.1f}</b></td><td>{s['n']}회</td></tr>")
     head = "".join(f"<th>{h}</th>" for h in ("운용 방식", "수익률", "최대 낙폭", "수익÷낙폭", "거래"))
     st.markdown("<div style='font-weight:800;font-size:15px;margin:12px 0 4px'>⚖️ 운용 방식 비교 <span style='color:#8B90A0;font-size:12px;font-weight:500'>"
-                f"· 같은 ✅ 신호 · 같은 기간 · {slots}종목까지 · 돈 쓰는 방법만 다르게</span></div>"
+                f"· 같은 신호 · 같은 기간 · {slots}종목까지 · 돈 쓰는 방법만 다르게</span></div>"
                 "<div style='overflow-x:auto'><table class='sm-ov'><thead><tr>" + head + "</tr></thead><tbody>" + body + "</tbody></table></div>"
                 f"<div class='sm-note' style='margin-top:6px'>⭐ <b>{best}</b> 이(가) 이 조건에서 "
                 "<b>수익 ÷ 최대 낙폭</b>이 가장 좋아요 (적게 흔들리면서 많이 범). "
@@ -347,5 +347,5 @@ def _verify_note():
         st.markdown("<div style='overflow-x:auto'><table class='sm-ov'><thead><tr><th>시장</th><th>검증 기간</th><th>거래</th><th>수익률</th><th>최대 낙폭</th></tr></thead>"
                     f"<tbody>{rows}</tbody></table></div>", unsafe_allow_html=True)
         st.markdown("<div class='sm-note' style='margin-top:6px'>📌 결론: 지난 기록에 딱 맞춘 규칙은 <b>처음 보는 달에서 대부분 손해</b>였어요 "
-                    "(과거에만 잘 맞는 '끼워 맞추기'). 그래서 앱은 규칙을 매달 바꾸지 않고, 여러 기간·이웃 설정에서 꾸준했던 <b>✅ 확실 추천 규칙을 고정</b>해서 써요. "
+                    "(과거에만 잘 맞는 '끼워 맞추기'). 그래서 앱은 규칙을 매달 바꾸지 않고, 여러 기간·이웃 설정에서 꾸준했던 <b>규칙을 고정</b>해서 써요. "
                     f"<span style='color:#8B90A0'>· 계산 {js.get('asof', '')}</span></div>", unsafe_allow_html=True)
