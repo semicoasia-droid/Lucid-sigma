@@ -10,9 +10,24 @@ from .. import watchlist as W
 
 def render(pages: list[str], labels: dict):
     st.markdown("## :material/settings: 설정")
-    _link_section()
-    st.divider()
-    st.caption("설정은 이 기기(또는 연결한 기기들)에 저장됩니다.")
+    t_al, t_ui, t_dev, t_adv = st.tabs([":material/notifications: 알림", ":material/tune: 화면", ":material/devices: 기기 · 앱",
+                                        ":material/build: 고급"])
+    with t_al:
+        _alerts_section()
+    with t_ui:
+        _display_section(pages, labels)
+    with t_dev:
+        _link_section()
+        st.divider()
+        _install_section()
+    with t_adv:
+        s = US.get("settings", {}) or {}
+        _cost_section(s)
+        st.divider()
+        _health_section(s)
+
+
+def _display_section(pages: list[str], labels: dict):
     easy0 = bool(US.setting("easy_mode", False))
     easy = st.toggle("🙂 쉬운 화면 (가족용)", value=easy0,
                      help="꼭 필요한 것만 보여요 — 차트의 지표 추가 · 그리기 도구, 전문가용 시장 화면(매크로 · 스마트머니 · 모멘텀 · 바닥권 종목)을 숨겨요. "
@@ -40,14 +55,11 @@ def render(pages: list[str], labels: dict):
             st.error("저장에 실패했습니다. 잠시 후 다시 시도해 주세요.")
         else:
             st.rerun()
-    st.divider()
-    _cost_section(s)
-    st.divider()
-    _alerts_section()
-    st.divider()
-    _health_section(s)
-    st.divider()
-    st.markdown("### :material/smartphone: 휴대폰 · PC 앱으로 설치")
+    st.caption("설정은 이 기기(또는 연결한 기기들)에 저장됩니다.")
+
+
+def _install_section():
+    st.markdown("#### :material/smartphone: 휴대폰 · PC 앱으로 설치")
     st.markdown("""
 아래 **앱 설치 페이지**를 열고 오른쪽 아래 **⬇ 앱 설치**를 누르세요. 앱스토어 없이 무료로 설치되고, 홈 화면에 σ 칩 아이콘이 생깁니다.
 
@@ -62,7 +74,7 @@ def render(pages: list[str], labels: dict):
 | **PC (크롬·엣지)** | 위 주소 → 주소창 오른쪽 **설치 아이콘(⊕)** |
 
 가족에게는 위 주소를 보내 주면 같은 방법으로 설치할 수 있어요.""")
-    st.markdown("### :material/keyboard: 단축키 (PC)")
+    st.markdown("#### :material/keyboard: 단축키 (PC)")
     st.markdown("`/` 검색창으로 이동 · `W` 지금 종목 관심종목 등록/해제 · `1`~`9` 메뉴 이동 · `?` 단축키 도움말")
 
 
@@ -78,7 +90,7 @@ def _link_section():
     """기기 연결: 기본은 기기(휴대폰·PC 브라우저·앱)마다 따로 저장. 연결 코드로 연결한 기기끼리만 같은 데이터를 쓴다."""
     import time
     import uuid
-    st.markdown("### :material/link: 기기 연결 (휴대폰 ↔ PC 같은 데이터 쓰기)")
+    st.markdown("#### :material/link: 기기 연결 (휴대폰 ↔ PC 같은 데이터 쓰기)")
     st.caption("관심종목 · 알림 규칙 · 설정 · 단타 감시 · **차트 설정(켠 지표·패널·매수/매도 선 · 전체보기에서 추가한 지표와 그린 그림)** 은 **기기마다 따로** 저장됩니다. 새로 설치한 앱은 빈 상태로 시작해요. "
                "다른 기기와 같은 목록을 쓰고 싶을 때만 아래에서 연결하세요.")
     if W.current_user() == W.LOCAL:
@@ -176,7 +188,7 @@ def _health_section(s: dict):
     """🩺 앱 상태 점검 — 바깥 데이터가 지금 들어오는지 + 고장 나면 휴대폰 알림 받기."""
     from .. import health as H
     from .. import swr as SWR
-    st.markdown("### :material/monitor_heart: 앱 상태 점검")
+    st.markdown("#### :material/monitor_heart: 앱 상태 점검")
     st.caption("앱은 네이버 증권 · 야후 · 업비트 같은 바깥 사이트에서 자료를 받아 와요. 그쪽이 막히면 일부 화면이 비어요. "
                "서버가 30분마다 사이트를 열어 보고 아래 항목을 점검해요.")
     c1, c2 = st.columns([1, 1])
@@ -251,7 +263,8 @@ def _alerts_section():
     """📍 차트 가격 알림 목록 + 📱 휴대폰 알림 연결 (예전 '알림 센터' 메뉴 대신)."""
     from .. import level_alerts as LA
     from .alerts_center import _setup
-    st.markdown("### :material/notifications: 알림")
+    _setup(False)
+    st.divider()
     rules = LA.load()
     st.markdown("#### :material/location_on: 차트 가격 알림")
     if not rules:
@@ -266,14 +279,13 @@ def _alerts_section():
                 del st.session_state[k]
             st.rerun()
     st.caption("앱이 열려 있으면 1분마다 확인해 화면 · 소리 · 휴대폰 알림으로, 앱을 닫아도 휴대폰 알림을 연결해 두면 서버가 확인해 보내 드려요.")
-    _setup(False)
 
 
 def _cost_section(s: dict):
     """💸 미국주식 거래 비용 — 단타 성적 · 모의 투자 · 추천 카드의 손익에 그대로 쓰인다."""
     from .. import costs as CS
     from .. import dt_sim as SIM
-    st.markdown("### :material/payments: 미국주식 거래 비용")
+    st.markdown("#### :material/payments: 미국주식 거래 비용")
     st.caption("단타 성적표 · 모의 투자 · 추천 카드의 수익은 여기 비용을 빼고 계산해요. 증권사 앱의 '해외주식 수수료'와 '환율 우대'를 보고 맞춰 주세요.")
     cur = {**CS.DEFAULTS, **((s.get("cost") or {}))}
     c1, c2 = st.columns(2)

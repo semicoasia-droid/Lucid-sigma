@@ -143,44 +143,51 @@ def _ntfy_recent(topic: str) -> list[dict] | None:
 
 
 def _ntfy_setup():
-    """📲 토큰 없이 휴대폰 푸시 — ntfy 앱에서 이 앱이 만든 '주제'를 구독하면 끝."""
-    st.markdown("#### :material/notifications_active: 휴대폰 알림 (ntfy · 가입·토큰 필요 없음)")
+    """📲 휴대폰 알림 (ntfy) — 연결 전엔 3단계 안내, 연결 뒤엔 '연결됨' 한 줄 + 버튼만 (안내는 접어 둠)."""
+    st.markdown("#### :material/notifications_active: 휴대폰 알림 (ntfy)")
     topic = US.setting("ntfy_topic", "") or ""
+    steps = ("1. 휴대폰에 **ntfy** 앱 설치 — [안드로이드](https://play.google.com/store/apps/details?id=io.heckel.ntfy) · "
+             "[아이폰](https://apps.apple.com/app/ntfy/id1625396347)\n"
+             "2. 앱에서 **＋ (구독)** → 아래 **주제 이름**을 그대로 붙여넣고 구독 (서버 주소는 기본 ntfy.sh 그대로)\n"
+             "3. **📨 테스트**를 눌러 휴대폰에 알림이 오면 끝")
     if not topic:
-        st.markdown("무료 알림 앱 **ntfy** 로 받아요. 가입도, 봇도, 토큰도 필요 없어요.")
+        st.markdown("<span style='color:#FF9100;font-weight:700'>○ 꺼짐</span> — 무료 앱 **ntfy** 로 받아요. 가입 · 토큰 필요 없어요.",
+                    unsafe_allow_html=True)
         if st.button(":material/add_alert: 내 알림 주소 만들기", key="nt_new", type="primary"):
             US.set_setting("ntfy_topic", A.new_ntfy_topic())
             st.rerun()
         return
-    st.markdown("1. 휴대폰에 **ntfy** 앱 설치 — [안드로이드](https://play.google.com/store/apps/details?id=io.heckel.ntfy) · "
-                "[아이폰](https://apps.apple.com/app/ntfy/id1625396347)\n"
-                "2. 앱에서 **＋ (구독)** → 아래 **주제 이름**을 그대로 붙여넣고 구독 (서버 주소는 바꾸지 말고 기본 ntfy.sh 그대로)\n"
-                "3. 여기서 **테스트** → 휴대폰에 알림이 오면 끝")
-    st.code(topic, language=None)
-    st.caption(f"휴대폰에서 [ntfy.sh/{topic}](https://ntfy.sh/{topic}) 를 열어도 돼요. 주제 이름이 곧 받는 주소라 다른 사람에게 알려 주지 마세요 "
-               "(알림 내용은 ntfy.sh 공개 서버를 거쳐 가요 — 종목 · 가격 · 뉴스 제목 정도만 담겨요).")
+    st.markdown("<span style='color:#00E676;font-weight:700'>● 켜짐</span> — 이 휴대폰의 ntfy 앱으로 알림이 와요", unsafe_allow_html=True)
     c1, c2, c3 = st.columns(3)
     if c1.button("📨 테스트", key="nt_test", width="stretch"):
         ok, why = A.ntfy_send(topic, "✅ Lucid-sigma 알림 테스트" + chr(10) + "휴대폰 알림이 연결되었습니다.")
         _ntfy_recent.clear()
         (st.success if ok else st.error)("보냈어요. 휴대폰을 확인하세요 (안 오면 아래 '안 올 때' 참고)." if ok else f"보내지 못했어요 — {why}")
-    if c2.button(":material/refresh: 주소 새로 만들기", key="nt_re", width="stretch", help="주소가 남에게 알려졌을 때. 휴대폰에서 새 주제로 다시 구독해야 해요."):
-        US.set_setting("ntfy_topic", A.new_ntfy_topic())
-        st.rerun()
-    if c3.button(":material/notifications_off: 끄기", key="nt_off", width="stretch"):
-        US.set_setting("ntfy_topic", "")
-        st.rerun()
-    b1, b2 = st.columns(2)
-    for col, kind, lbl in ((b1, "morning", "☀️ 아침 브리핑 지금 받아 보기"), (b2, "evening", "🌙 저녁 브리핑 지금 받아 보기")):
+    for col, kind, lbl in ((c2, "morning", "☀️ 아침 브리핑 받아 보기"), (c3, "evening", "🌙 저녁 브리핑 받아 보기")):
         if col.button(lbl, key=f"nt_brief_{kind}", width="stretch", help="매일 오는 브리핑을 지금 한 번 미리 받아 봐요 (내 휴대폰으로만)"):
             from .. import briefing as BR
             with st.spinner("뉴스 모으는 중… (10초 안팎)"):
                 try:
-                    ok, why = A.ntfy_send(topic, BR.brief(kind, watch=W.load()))
+                    ok, why = True, ""
+                    for part in BR.brief_parts(kind, watch=W.load()):
+                        o1, w1 = A.ntfy_send(topic, part)
+                        ok, why = ok and o1, why or w1
                 except Exception as e:  # noqa: BLE001
                     ok, why = False, str(e)[:120]
             _ntfy_recent.clear()
             (st.success if ok else st.error)("보냈어요. 휴대폰 ntfy 를 확인하세요." if ok else f"보내지 못했어요 — {why}")
+    with st.expander("주제 이름 · 다른 휴대폰 연결 · 끄기"):
+        st.markdown(steps)
+        st.code(topic, language=None)
+        st.caption("주제 이름이 곧 받는 주소라 다른 사람에게 알려 주지 마세요 (알림은 ntfy.sh 공개 서버를 거쳐 가요 — 종목 · 가격 · 뉴스 제목 정도만).")
+        d1, d2 = st.columns(2)
+        if d1.button(":material/refresh: 주소 새로 만들기", key="nt_re", width="stretch",
+                     help="주소가 남에게 알려졌을 때. 휴대폰에서 새 주제로 다시 구독해야 해요."):
+            US.set_setting("ntfy_topic", A.new_ntfy_topic())
+            st.rerun()
+        if d2.button(":material/notifications_off: 휴대폰 알림 끄기", key="nt_off", width="stretch"):
+            US.set_setting("ntfy_topic", "")
+            st.rerun()
     recent = _ntfy_recent(topic)
     with st.expander(f"최근 24시간 보낸 알림 {len(recent) if recent is not None else '?'}건 · 안 올 때"):
         if recent:
@@ -229,32 +236,32 @@ def _setup(is_local: bool):
             changed = True
     if changed:
         US.put("settings", cfg)
-    st.caption("🚨 속보는 실시간으로 — 1시간 안 · 중요도 높은 것만, 한 번에 최대 3건 · 같은 뉴스는 두 번 보내지 않아요. "
-               "그 밖의 뉴스(내 관심종목 뉴스 포함)는 ☀️ 아침 브리핑(매일 07:30 무렵 · 밤사이 미국장)과 🌙 저녁 브리핑(매일 18:00 무렵 · 한국장 마감) · 주말 포함에 모아서 와요. "
-               "📅 한국 K1 신호는 장 마감 뒤(15:35~) 신호가 있는 날만 · 5거래일째 아침엔 '오늘 종가에 정리' 안내, "
-               "₿ 비트코인은 200일선 위·아래가 바뀐 날에만 와요.")
     ea = st.toggle("관심종목 실적 발표 2일 전 알림", value=US.setting("earn_alerts", True))
     if ea != US.setting("earn_alerts", True):
         US.set_setting("earn_alerts", ea)
-    st.markdown("#### ⚡ 앱을 닫아도 오는 실시간 알림")
-    from .. import realtime as RT
-    on = RT.alive()
-    beat = RT.status().get("beat")
-    hl = RT.health()
-    if hl.get("last"):
-        ago = hl["age_h"] * 60
-        txt = f"{ago:.0f}분 전" if ago < 90 else f"{hl['age_h']:.1f}시간 전"
-        (st.caption if hl["ok"] else st.warning)(
-            f"🩺 알림 감시가 마지막으로 돈 시각: {datetime.fromtimestamp(hl['last'], KST):%m/%d %H:%M} ({txt})" +
-            ("" if hl["ok"] else " — 4시간 넘게 멈춰 있어요. 그동안 알림이 오지 않았을 수 있어요."))
-    st.markdown(("<span style='color:#00E676;font-weight:700'>● 실시간 감시 켜짐</span>" if on else
-                 "<span style='color:#FF9100;font-weight:700'>● 실시간 감시 쉬는 중</span>") +
-                (f" <span class='small'>(이 서버 마지막 확인 {datetime.fromtimestamp(beat, KST):%H:%M:%S})</span>" if beat else ""),
-                unsafe_allow_html=True)
-    st.markdown("휴대폰 알림을 연결해 두면 사이트 서버가 **1분마다** 실시간 시세로 가격 알림 · 차트 가격선 · 보유 종목 관리선 · 알림 규칙을 확인하고, "
-                "**3분마다** 속보를 확인해 바로, 브리핑은 아침 · 저녁에 보내 드려요. 앱을 닫아도 돼요.\n\n"
-                "서버가 잠깐 재시작 중일 때는 GitHub 예약 작업(30분~1시간 간격)이 대신 보내요." +
-                ("\n\n(내 PC: `monitor.bat` 을 켜 두면 5분마다 같은 규칙으로 알림)" if is_local else ""))
+    with st.expander("언제 무엇이 오나요? · 알림 감시 상태"):
+        st.caption("🚨 속보는 실시간으로 — 1시간 안 · 중요도 높은 것만, 한 번에 최대 3건 · 같은 뉴스는 두 번 보내지 않아요. "
+                   "그 밖의 뉴스(내 관심종목 뉴스 포함)는 ☀️ 아침 브리핑(매일 07:30 무렵 · 밤사이 미국장)과 🌙 저녁 브리핑(매일 18:00 무렵 · 한국장 마감) · 주말 포함에 모아서 와요. "
+                   "📅 한국 K1 신호는 장 마감 뒤(15:35~) 신호가 있는 날만 · 5거래일째 아침엔 '오늘 종가에 정리' 안내, "
+                   "₿ 비트코인은 200일선 위·아래가 바뀐 날에만 와요.")
+        from .. import realtime as RT
+        on = RT.alive()
+        beat = RT.status().get("beat")
+        hl = RT.health()
+        if hl.get("last"):
+            ago = hl["age_h"] * 60
+            txt = f"{ago:.0f}분 전" if ago < 90 else f"{hl['age_h']:.1f}시간 전"
+            (st.caption if hl["ok"] else st.warning)(
+                f"🩺 알림 감시가 마지막으로 돈 시각: {datetime.fromtimestamp(hl['last'], KST):%m/%d %H:%M} ({txt})" +
+                ("" if hl["ok"] else " — 4시간 넘게 멈춰 있어요. 그동안 알림이 오지 않았을 수 있어요."))
+        st.markdown(("<span style='color:#00E676;font-weight:700'>● 실시간 감시 켜짐</span>" if on else
+                     "<span style='color:#FF9100;font-weight:700'>● 실시간 감시 쉬는 중</span>") +
+                    (f" <span class='small'>(이 서버 마지막 확인 {datetime.fromtimestamp(beat, KST):%H:%M:%S})</span>" if beat else ""),
+                    unsafe_allow_html=True)
+        st.markdown("휴대폰 알림을 연결해 두면 사이트 서버가 **1분마다** 실시간 시세로 가격 알림 · 차트 가격선 · 보유 종목 관리선 · 알림 규칙을 확인하고, "
+                    "**3분마다** 속보를 확인해 바로, 브리핑은 아침 · 저녁에 보내 드려요. 앱을 닫아도 돼요.\n\n"
+                    "서버가 잠깐 재시작 중일 때는 GitHub 예약 작업(30분~1시간 간격)이 대신 보내요." +
+                    ("\n\n(내 PC: `monitor.bat` 을 켜 두면 5분마다 같은 규칙으로 알림)" if is_local else ""))
 
 
 def render(is_local: bool = True):

@@ -118,7 +118,7 @@
         src="https://lucid-sigma.streamlit.app/?embed=true&embed_options=dark_theme"></iframe>
 
 <button id="installBtn" type="button">⬇ 앱 설치</button>
-<button id="bellBtn" type="button">🔔 알림 켜기</button>
+<button id="bellBtn" type="button" hidden>🔔</button>
 <div id="toast" role="status"></div>
 
 <div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -188,7 +188,7 @@
   const canNotify = 'Notification' in window;
   // 🔔 오른쪽 아래 '알림 켜기' = 휴대폰 알림(ntfy) 연결. 사이트가 ntfy 연결 상태를 알려 주면 켜진 동안은 숨김.
   const ntfyOn = () => { try { return localStorage.getItem('ls_ntfy_on') === '1'; } catch (x) { return false; } };
-  const refreshBell = () => { bell.textContent = '🔔 알림 켜기'; bell.style.display = ntfyOn() ? 'none' : 'block'; };
+  const refreshBell = () => { bell.style.display = 'none'; };   // 떠다니는 버튼은 없앰 (2026-12-19) — 알림 연결은 관심종목 · 설정에서
   refreshBell();
   bell.onclick = () => {
     document.getElementById('app').src = SITE + '/?embed=true&embed_options=dark_theme&ntfy=1';

@@ -171,7 +171,11 @@ def ntfy_send(topic: str | None, text: str) -> tuple[bool, str]:
     title, _, rest = body.partition("\n")
     acts = [{"action": "view", "label": (f"{n}. " + t)[:28] if len(links) > 1 else "기사 열기", "url": u, "clear": False}
             for n, (u, t) in enumerate(links[:3], 1) if u.startswith(("http://", "https://"))]
-    payload = {"topic": topic, "title": title.strip()[:200], "message": (rest.strip() or title.strip())[:3900],
+    msg = (rest.strip() or title.strip())
+    b = msg.encode("utf-8")
+    if len(b) > 3900:                       # ntfy 는 4KB 가 넘으면 글 대신 파일로 보냄 → 바이트 기준으로 자름
+        msg = b[:3880].decode("utf-8", "ignore").rsplit("\n", 1)[0] + "\n…"
+    payload = {"topic": topic, "title": title.strip()[:200], "message": msg,
                "tags": ["chart_with_upwards_trend"], "priority": 4}
     if acts:
         payload["actions"] = acts

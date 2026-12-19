@@ -76,7 +76,7 @@ def news_messages(settings: dict, watch: list[dict] | None, sent: set, now: date
     return out
 
 
-def _strip() -> str:
+def _strip() -> str:  # (예전 브리핑 첫 줄 — 지금은 _market 이 대신)
     from . import news_feed as NF
     rows = []
     for x in NF.market_strip(ttl=300, deadline=8.0) or []:
@@ -116,8 +116,149 @@ def _watch_news(watch: list[dict] | None, hours: float, now: datetime, n: int = 
     return [f"{_line(it)} ({html.escape(', '.join(names.get(t, t) for t in tks))})" for it, tks in hit]
 
 
-def brief(kind: str, now: datetime | None = None, watch: list[dict] | None = None) -> str:
-    """kind = morning | evening."""
+# 브리핑에 넣는 시장 자료 (그룹, 이름, 티커, 단위)
+BRIEF_MKT = [("🇰🇷 한국", "코스피", "^KS11", ""), ("🇰🇷 한국", "코스닥", "^KQ11", ""),
+             ("🇺🇸 미국", "S&P500", "^GSPC", ""), ("🇺🇸 미국", "나스닥", "^IXIC", ""), ("🇺🇸 미국", "다우", "^DJI", ""),
+             ("🇺🇸 미국", "반도체(SOX)", "^SOX", ""), ("🇺🇸 미국", "러셀2000", "^RUT", ""),
+             ("🌏 아시아", "닛케이", "^N225", ""), ("🌏 아시아", "항셍", "^HSI", ""),
+             ("💱 환율·금리", "원/달러", "KRW=X", "원"), ("💱 환율·금리", "달러인덱스", "DX-Y.NYB", ""), ("💱 환율·금리", "美10년물", "^TNX", "%"),
+             ("🛢 원자재", "WTI 유가", "CL=F", "$"), ("🛢 원자재", "금", "GC=F", "$"),
+             ("₿ 코인", "비트코인", "BTC-USD", "$"), ("₿ 코인", "이더리움", "ETH-USD", "$")]
+
+
+def _hist(tk: str, period: str = "1y"):
+    from . import data as D
+    try:
+        df = D.history(tk, period=period)
+        return df["close"].dropna() if df is not None and len(df) else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _num(v: float) -> str:
+    return f"{v:,.2f}" if abs(v) < 100 else f"{v:,.0f}"
+
+
+def _pct(x) -> str:
+    return "" if x is None or x != x else f"{x:+.1f}%"
+
+
+def _arrow(x) -> str:
+    return "▲" if (x or 0) > 0.05 else "▼" if (x or 0) < -0.05 else "·"
+
+
+def _market(now: datetime) -> tuple[list[str], dict, dict]:
+    """그룹별 시세 줄 + 계산해 둔 종가들(시장 온도에 다시 씀)."""
+    from concurrent.futures import ThreadPoolExecutor
+    from . import news_feed as NF
+    live = {x["ticker"]: x for x in (NF.market_strip(ttl=300, deadline=8.0) or [])}   # 코스피 등은 네이버 실시간 값
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        hs = dict(zip([r[2] for r in BRIEF_MKT], ex.map(_hist, [r[2] for r in BRIEF_MKT])))
+    lines, grp, chg = [], None, {}
+    for g, name, tk, unit in BRIEF_MKT:
+        c = hs.get(tk)
+        if c is None or len(c) < 6:
+            continue
+        last, d1 = float(c.iloc[-1]), (float(c.iloc[-1]) / float(c.iloc[-2]) - 1) * 100
+        if tk in live and live[tk].get("last"):
+            last, d1 = float(live[tk]["last"]), live[tk].get("chg_pct", d1)
+        w1 = (last / float(c.iloc[-6]) - 1) * 100
+        chg[name] = d1
+        if g != grp:
+            lines.append(f"\n{g}")
+            grp = g
+        u = unit if unit in ("원", "%") else ""
+        pre = "$" if unit == "$" else ""
+        lines.append(f"{_arrow(d1)} {name} {pre}{_num(last)}{u}  {_pct(d1)}  (1주 {_pct(w1)})")
+    return lines, hs, chg
+
+
+def _one_line(chg: dict) -> str:
+    """📌 한 줄 요약 — 미국 · 한국 · 코인 · 환율 방향."""
+    def w(x, up="상승", dn="하락", flat="보합"):
+        return flat if x is None or abs(x) < 0.3 else up if x > 0 else dn
+    bits = []
+    if "나스닥" in chg:
+        bits.append(f"미국 {w(chg['나스닥'])}(나스닥 {_pct(chg['나스닥'])})")
+    if "코스피" in chg:
+        bits.append(f"코스피 {w(chg['코스피'])}({_pct(chg['코스피'])})")
+    if "비트코인" in chg:
+        bits.append(f"비트코인 {_pct(chg['비트코인'])}")
+    if "원/달러" in chg:
+        bits.append(f"환율 {w(chg['원/달러'], '오름(원화 약세)', '내림(원화 강세)', '보합')}")
+    return "📌 " + " · ".join(bits) if bits else ""
+
+
+def _mood(hs: dict) -> list[str]:
+    """🧭 시장 온도 — 공포 지수 · 큰 추세(200일선) · 미국 추세 규칙(QLD)."""
+    out = []
+    v = _hist("^VIX", "1mo")
+    if v is not None and len(v):
+        x = float(v.iloc[-1])
+        word = "안정" if x < 15 else "보통" if x < 20 else "불안" if x < 30 else "공포"
+        out.append(f"• 공포 지수(VIX) {x:.1f} → {word}")
+    for name, tk in (("S&P500", "^GSPC"), ("코스피", "^KS11"), ("비트코인", "BTC-USD")):
+        c = hs.get(tk)
+        if c is not None and len(c) >= 200:
+            gap = (float(c.iloc[-1]) / float(c.iloc[-200:].mean()) - 1) * 100
+            out.append(f"• {name} 200일선 {'위' if gap >= 0 else '아래'} {gap:+.1f}% → {'긴 추세 상승' if gap >= 0 else '긴 추세 하락'}")
+    q = _hist("QQQ", "1y")
+    if q is not None and len(q) >= 150:
+        gap = (float(q.iloc[-1]) / float(q.iloc[-150:].mean()) - 1) * 100
+        st_ = "QLD 보유 구간" if gap > 1 else "현금 구간" if gap < -1 else "경계(±1% 안 · 전 상태 유지)"
+        out.append(f"• 미국 추세 규칙: 나스닥100 150일선 대비 {gap:+.1f}% → {st_}")
+    return out
+
+
+def _watch_px(watch: list[dict] | None) -> list[str]:
+    """⭐ 내 관심종목 — 오늘 · 1개월 · 최고가대비 (많이 움직인 순, 최대 10개)."""
+    if not watch:
+        return []
+    from concurrent.futures import ThreadPoolExecutor
+    from . import data as D
+    tks = [d["ticker"] for d in watch][:20]
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        hs = list(ex.map(lambda t: _hist(t, "max" if D.market_of(t) == "crypto" else "10y"), tks))
+    rows = []
+    for d, c in zip(watch, hs):
+        if c is None or len(c) < 22:
+            continue
+        last = float(c.iloc[-1])
+        d1 = (last / float(c.iloc[-2]) - 1) * 100
+        m1 = (last / float(c.iloc[-22]) - 1) * 100
+        dd = (last / float(c.max()) - 1) * 100
+        nm = (d.get("name") or d["ticker"])[:10]
+        rows.append((abs(d1), f"{_arrow(d1)} {nm} {_num(last)}  오늘 {_pct(d1)} · 1개월 {_pct(m1)} · 최고가대비 {dd:.0f}%"))
+    return [r for _, r in sorted(rows, key=lambda x: -x[0])[:10]]
+
+
+def _clean_sum(it: dict) -> str:
+    import re
+    sm = (it.get("summary_ko") or it.get("summary") or "").strip()
+    sm = re.sub(r"^(Key Points|핵심 포인트|요점)\s*", "", sm)
+    sm = re.sub(r"^\([^)]*=[^)]*\)\s*", "", sm)                       # (서울=연합뉴스)
+    sm = re.sub(r"^[가-힣]{2,4}\s*(특파원|기자)\s*=\s*", "", sm)       # 홍길동 기자 =
+    sm = re.sub(r"^\[[^\]]*\]\s*", "", sm)
+    sm = re.split(r"(?<=[.!?。])\s|(?<=다\.)", sm)[0].strip()
+    t = _title(it)
+    if not sm or sm[:15] == t[:15]:
+        return ""
+    return sm[:60] + ("…" if len(sm) > 60 else "")
+
+
+def _news_block(items: list[dict], start: int) -> list[str]:
+    out = []
+    for n, it in enumerate(items, start):
+        t = html.escape(_title(it).rstrip("."))
+        head = f"<a href=\"{html.escape(it['url'])}\">{t}</a>" if it.get("url") else t
+        sm = _clean_sum(it)
+        src = it.get("source") or ""
+        out.append(f"{n}. {head}" + (f"\n   └ {html.escape(sm)}" if sm else "") + (f"\n   <i>{html.escape(src)}</i>" if src else ""))
+    return out
+
+
+def brief_parts(kind: str, now: datetime | None = None, watch: list[dict] | None = None) -> list[str]:
+    """브리핑을 휴대폰 알림 2개로: ① 시장 숫자 · 시장 온도 · 내 관심종목 ② 일정 · 분야별 뉴스 (한 알림이 너무 길면 ntfy 가 파일로 바꿔 버림)."""
     from . import news_feed as NF
     now = now or datetime.now(timezone.utc)
     k = now.astimezone(KST)
@@ -125,22 +266,47 @@ def brief(kind: str, now: datetime | None = None, watch: list[dict] | None = Non
     sub_m = "밤사이 미국장 마감" if wd in (1, 2, 3, 4, 5) else "주말 · 시장 휴장"        # 토요일 아침 = 금요일 미국장 마감
     sub_e = "한국장 마감" if wd < 5 else "주말 · 시장 휴장"
     day = f"{k:%m/%d} ({'월화수목금토일'[wd]})"
-    head = {"morning": f"☀️ <b>아침 브리핑</b> · {day} · {sub_m}",
-            "evening": f"🌙 <b>저녁 브리핑</b> · {day} · {sub_e}"}[kind]
-    parts = [head, _strip()]
+    icon, name = ("☀️", "아침 브리핑") if kind == "morning" else ("🌙", "저녁 브리핑")
+    sub = sub_m if kind == "morning" else sub_e
+    # ① 시장
+    mk, hs, chg = _market(now)
+    p1 = [f"{icon} <b>{name} ① 시장</b> · {day} · {sub}"]
+    ol = _one_line(chg)
+    if ol:
+        p1.append(ol)
+    p1 += mk
+    mood = _mood(hs)
+    if mood:
+        p1.append("\n🧭 <b>시장 온도</b>\n" + "\n".join(mood))
+    wp = _watch_px(watch)
+    if wp:
+        p1.append("\n⭐ <b>내 관심종목</b>\n" + "\n".join(wp))
+    # ② 뉴스
+    p2 = [f"{icon} <b>{name} ② 뉴스</b> · {day}"]
     ev = _events(f"{k:%Y-%m-%d}")
     if kind == "evening":
         ev = [e for e in ev if e[2:4] >= "18" or not e[2:3].isdigit()]
     if ev:
-        parts.append(("📅 <b>오늘 일정</b>\n" if kind == "morning" else "📅 <b>오늘 밤 일정</b>\n") + "\n".join(ev[:5]))
-    top = NF.top_stories(feed(), n=5, hours=12 if kind == "morning" else 10)
-    if top:
-        parts.append("📰 <b>주요 뉴스</b>\n" + "\n".join(_line(i) for i in top))
-    wn = _watch_news(watch, 14 if kind == "morning" else 10, now)
+        p2.append(("📅 <b>오늘 일정</b>\n" if kind == "morning" else "📅 <b>오늘 밤 일정</b>\n") + "\n".join(ev[:5]))
+    hours = 14 if kind == "morning" else 10
+    items = feed()
+    n = 1
+    for title, cats, cnt in (("🇰🇷 국내 증시", {"kr"}, 3), ("🌎 해외 · 경제", {"us", "macro", "tech"}, 4), ("₿ 코인", {"crypto"}, 2)):
+        pool = [i for i in items if i.get("category") in cats]
+        top = NF.top_stories(pool, n=cnt, hours=hours) if pool else []
+        if top:
+            p2.append(f"{title}\n" + "\n".join(_news_block(top, n)))
+            n += len(top)
+    wn = _watch_news(watch, hours, now)
     if wn:
-        parts.append("⭐ <b>내 관심종목 뉴스</b>\n" + "\n".join(wn))
-    parts.append("<i>Lucid-sigma · 받을 소식은 ⚙️ 설정 › 알림에서 바꿀 수 있어요</i>")
-    return "\n\n".join(p for p in parts if p)
+        p2.append("⭐ <b>내 관심종목 뉴스</b>\n" + "\n".join(wn))
+    p2.append("<i>아래 버튼으로 1~3번 기사를 바로 열 수 있어요 · 받을 소식은 ⚙️ 설정 › 알림</i>")
+    return ["\n".join(p1), "\n\n".join(x for x in p2 if x)]
+
+
+def brief(kind: str, now: datetime | None = None, watch: list[dict] | None = None) -> str:
+    """kind = morning | evening (한 덩어리 글 — 화면 미리보기 · 점검용)."""
+    return "\n\n".join(brief_parts(kind, now, watch))
 
 
 def due_briefs(settings: dict, done: dict, now: datetime | None = None) -> list[str]:
@@ -165,7 +331,10 @@ def run_for_user(settings: dict, watch: list[dict] | None, send, state: dict, no
     day = f"{now.astimezone(KST):%Y-%m-%d}"
     for kind in due_briefs(settings, done, now):
         try:
-            if send(brief(kind, now, watch)):
+            ok = False
+            for part in brief_parts(kind, now, watch):
+                ok = send(part) or ok
+            if ok:
                 n += 1
                 done[kind] = day
         except Exception as e:  # noqa: BLE001

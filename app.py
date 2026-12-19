@@ -1486,7 +1486,7 @@ def page_live():
                     f"{'<b style=\"color:#00E676\">monitor.bat 실행 중</b>' if mon else '<b style=\"color:#FF9100\">꺼짐</b> — 창을 닫아도 알림을 받으려면 monitor.bat 을 실행하세요'}"
                     f"</div>", unsafe_allow_html=True)
     else:
-        st.markdown(f"<div class='small'>{len(tickers)}종목 감시 중 · 앱을 닫아도 알림을 받으려면 ⚙️ 설정에서 휴대폰 알림을 연결하세요</div>",
+        st.markdown(f"<div class='small'>{len(tickers)}종목 감시 중</div>",
                     unsafe_allow_html=True)
 
     @st.fragment(run_every=price_every())
