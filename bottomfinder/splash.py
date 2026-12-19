@@ -103,10 +103,7 @@ def show():
     (같은 종류 요소라 다른 화면 요소는 그대로 · 메뉴를 옮길 때 시작 화면이 다시 재생되던 문제 방지)."""
     import time
     t0 = st.session_state.setdefault("_splash_t0", time.time())
-    back = "state" in st.query_params and ("code" in st.query_params or "error" in st.query_params)   # 카카오 로그인에서 돌아옴
-    if back:
-        st.session_state["_splash_t0"] = 0.0
-    if back or time.time() - t0 > 5:
+    if time.time() - t0 > 5:
         st.markdown("<div id='bfsp-done' style='display:none'></div>", unsafe_allow_html=True)
         return
     st.markdown(_CSS + f"""<div id="bfsp" aria-hidden="true">{_chip_svg()}

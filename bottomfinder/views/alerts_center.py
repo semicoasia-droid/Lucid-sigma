@@ -1,4 +1,4 @@
-"""🔔 알림 센터 — 알림 규칙 만들기 · 알림 기록 · 휴대폰(카카오톡)/서버 알림 설정."""
+"""🔔 알림 센터 — 알림 규칙 만들기 · 알림 기록 · 휴대폰(ntfy)/서버 알림 설정."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -186,59 +186,13 @@ def _ntfy_setup():
                     "**여기에도 없다면** — 보낼 일이 아직 없었던 거예요. 서버는 평일 장 시간 30분마다 · 주말 2시간마다 확인해요.")
 
 
-def _kakao_setup():
-    """💬 카카오톡 '나와의 채팅'으로 알림 받기 — 카카오 계정으로 1번 로그인하면 끝."""
-    import secrets
-    st.markdown("#### :material/chat: 카카오톡 알림")
-    cfg = US.get("settings", {}) or {}
-    if not A.kakao_ready():
-        st.info("카카오톡 알림 준비 중이에요 — 관리자가 카카오 앱 키를 넣으면 여기서 바로 연결할 수 있어요. (설정 방법: 카카오톡알림_설정방법.md)")
-    elif cfg.get("kakao_refresh") and cfg.get("kakao_err"):
-        st.error(f"카카오톡 알림이 끊겼어요 ({cfg['kakao_err']}) — 아래 **다시 연결**을 눌러 카카오 로그인을 한 번 더 해 주세요.")
-        if st.button("🔄 카카오톡 다시 연결", key="kk_re", type="primary", width="stretch"):
-            cfg["kakao_refresh"], cfg["kakao_err"] = "", ""
-            US.put("settings", cfg)
-            st.rerun()
-    elif cfg.get("kakao_refresh"):
-        st.markdown(f"<span style='color:#00E676;font-weight:700'>● 카카오톡 연결됨</span> "
-                    f"<span class='small'>({cfg.get('kakao_at', '')} 연결 · 내 카톡 '나와의 채팅'으로 와요)</span>", unsafe_allow_html=True)
-        c1, c2 = st.columns(2)
-        if c1.button("📨 테스트 메시지", key="kk_test", width="stretch"):
-            ok, why = A.kakao_send(cfg, "✅ Lucid-sigma 알림 테스트\n카카오톡 알림이 잘 연결돼 있어요.")
-            (st.success if ok else st.error)("보냈어요. 카카오톡 '나와의 채팅'을 확인하세요." if ok else f"보내지 못했어요 — {why}")
-        if c2.button(":material/link_off: 연결 끊기", key="kk_off", width="stretch"):
-            cfg["kakao_refresh"], cfg["kakao_err"] = "", ""
-            US.put("settings", cfg)
-            st.rerun()
-    else:
-        if not cfg.get("kakao_state"):
-            cfg["kakao_state"] = secrets.token_urlsafe(24)
-            US.put("settings", cfg)
-        A.kakao_pending(cfg["kakao_state"], W.current_user())
-        st.markdown("1. 아래 **카카오톡 연결**을 누르고 카카오 계정으로 로그인\n"
-                    "2. **'카카오톡 메시지 전송'에 동의** → 이 앱으로 돌아오면 끝\n"
-                    "3. 카카오톡 '나와의 채팅'에 **연결 완료** 메시지가 와요")
-        st.link_button("💬 카카오톡 연결", A.kakao_login_url(cfg["kakao_state"]), type="primary", width="stretch")
-        _kakao_wait()
-        st.caption("가족은 각자 자기 휴대폰에서 연결하면 각자 카톡으로 받아요. 이 앱은 '나에게 보내기'만 쓰고, 친구 목록 · 대화 내용은 보지 않아요.")
-    if cfg.get("ntfy_topic"):
-        with st.expander("예전 방식(ntfy) 쓰는 중", expanded=False):
-            st.caption("카카오톡을 연결하면 ntfy 는 자동으로 꺼져요. 그 전까지는 ntfy 로 계속 와요.")
-            if st.button("ntfy 끄기", key="nt_off2"):
-                cfg["ntfy_topic"] = ""
-                US.put("settings", cfg)
-                st.rerun()
-
-
 def health_banner():
-    """🩺 첫 화면 맨 위 — 휴대폰 알림을 켠 사람에게만, 문제가 있을 때만 (카카오 끊김 · 알림 감시 멈춤)."""
+    """🩺 첫 화면 맨 위 — 휴대폰 알림을 켠 사람에게만, 문제가 있을 때만 (알림 감시 멈춤)."""
     try:
         cfg = US.get("settings", {}) or {}
         if not A.has_push(cfg):
             return
         msgs = []
-        if cfg.get("kakao_refresh") and cfg.get("kakao_err"):
-            msgs.append(f"💬 <b>카카오톡 알림이 끊겼어요</b> ({cfg['kakao_err']}) — ⚙️ 설정 → 🔔 알림 → 💬 카카오톡 알림에서 <b>다시 연결</b>을 눌러 주세요.")
         from .. import realtime as RT
         hl = RT.health()
         if hl.get("last") and not hl["ok"]:
@@ -250,24 +204,9 @@ def health_banner():
         pass
 
 
-@st.fragment(run_every=4)
-def _kakao_wait():
-    """카카오 로그인이 다른 창에서 끝나면 이 화면도 스스로 '연결됨'으로 (앱을 다시 켜지 않아도). 10분 동안만 확인."""
-    import time
-    t0 = st.session_state.setdefault("_kk_wait_t0", time.time())
-    if time.time() - t0 > 600:
-        return
-    try:
-        if (US.get("settings", {}, max_age=0) or {}).get("kakao_refresh"):
-            st.session_state.pop("_kk_wait_t0", None)
-            st.rerun(scope="app")
-    except Exception:  # noqa: BLE001
-        pass
-
-
 def _setup(is_local: bool):
     from .. import briefing as BR
-    _kakao_setup()
+    _ntfy_setup()
     st.markdown("##### 받을 소식")
     cfg = US.get("settings", {}) or {}
     changed = False
@@ -281,7 +220,6 @@ def _setup(is_local: bool):
         US.put("settings", cfg)
     st.caption("🚨 속보는 실시간으로 — 1시간 안 · 중요도 높은 것만, 한 번에 최대 3건 · 같은 뉴스는 두 번 보내지 않아요. "
                "그 밖의 뉴스(내 관심종목 뉴스 포함)는 ☀️ 아침 브리핑(평일 07:30 무렵 · 밤사이 미국장)과 🌙 저녁 브리핑(평일 18:00 무렵 · 한국장 마감)에 모아서 와요. "
-               "카카오톡 한 메시지는 200자까지라 긴 브리핑은 몇 개로 나눠 와요. "
                "📅 한국 K1 신호는 장 마감 뒤(15:35~) 신호가 있는 날만 · 5거래일째 아침엔 '오늘 종가에 정리' 안내, "
                "₿ 비트코인은 200일선 위·아래가 바뀐 날에만 와요.")
     ea = st.toggle("관심종목 실적 발표 2일 전 알림", value=US.setting("earn_alerts", True))
@@ -314,7 +252,7 @@ def render(is_local: bool = True):
     cfg0 = US.get("settings", {}) or {}
     on = A.push_label(cfg0)
     st.markdown(f"<div class='small'>규칙 {len(rules)}개 · 휴대폰 알림 "
-                f"{f'<b style=\"color:#00E676\">{on} 연결됨</b>' if on else '<b style=\"color:#FF9100\">미연결</b> — 📱 휴대폰 알림 탭에서 카카오톡을 연결하세요'}"
+                f"{f'<b style=\"color:#00E676\">{on} 연결됨</b>' if on else '<b style=\"color:#FF9100\">미연결</b> — 📱 휴대폰 알림 탭에서 ntfy 를 연결하세요'}"
                 f"</div>", unsafe_allow_html=True)
     t1, t2, t3 = st.tabs([":material/settings: 알림 규칙", ":material/history: 알림 기록", ":material/smartphone: 휴대폰 알림 · 소식"])
     with t1:

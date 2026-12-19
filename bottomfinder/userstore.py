@@ -80,7 +80,7 @@ def _write(user: str, field: str, value):
                           headers={**W._headers(), "Prefer": "resolution=merge-duplicates,return=minimal"},  # noqa: SLF001
                           json=[{"email": user, col: value, "updated_at": datetime.now(timezone.utc).isoformat()}], timeout=10)
         r.raise_for_status()
-        _cache.pop((user, field), None)   # 다른 곳(알림 · 카카오 연결)에서 직접 쓴 값이 15초 동안 옛 값으로 보이지 않게
+        _cache.pop((user, field), None)   # 다른 곳(알림 · 실시간 감시)에서 직접 쓴 값이 15초 동안 옛 값으로 보이지 않게
         return
     p = _path(user, field)
     tmp = p.with_suffix(".tmp")

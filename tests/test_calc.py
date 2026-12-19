@@ -232,53 +232,24 @@ kt = [{"d": "2026-01-02", "ts": "2026-01-02 09:10", "te": "2026-01-02 10:00", "g
 ks = AV.kc_stats("kr", kt, 0.25)
 check("한국·코인 성적: 한 번에 1종목 · 계좌 전부 · 복리 · 들고 있을 때 온 신호는 건너뜀",
       ks["n"] == 2 and ks["skipped"] == 1 and near(ks["tot"], 1.0175 * 1.0075 - 1) and ks["win"] == 1.0, f"{ks['tot']:.5f} {ks['n']} {ks['skipped']}")
-# ── 💬 카카오톡 알림 · 브리핑 ──
-print("카카오톡 알림 · 브리핑")
+# ── 📲 휴대폰 알림 (ntfy 만) · 브리핑 ──
+print("휴대폰 알림 · 브리핑")
 from bottomfinder import alerts as AL  # noqa: E402
 from bottomfinder import briefing as BRF  # noqa: E402
 from datetime import datetime as _dt, timezone as _tz  # noqa: E402
-long = "☀️ <b>아침 브리핑</b>\n\n" + "\n".join(f"• 뉴스 {i} " + "가" * 40 for i in range(40))
-ck = AL.kakao_chunks(long)
-check("카톡: 200자 넘는 메시지는 줄 단위로 나눠 보냄 (모두 200자 이하 · 최대 6개 · 번호)",
-      1 < len(ck) <= AL.KPARTS and all(len(c) <= 200 for c in ck) and ck[0].startswith("(1/") and "앱에서 더 보기" in ck[-1], str([len(c) for c in ck]))
-check("카톡: 짧은 알림은 1개 · HTML 태그는 빼고", AL.kakao_chunks("🔴 <b>손절</b> NVDA") == ["🔴 손절 NVDA"])
 _sent = []
-_k, _n = AL.kakao_send, AL.ntfy_send
-AL.kakao_send = lambda s, t: (_sent.append(("kakao", t)), (True, ""))[1]
-AL.ntfy_send = lambda tp, t: (_sent.append(("ntfy", t)), (True, ""))[1]
-AL.push({"kakao_refresh": "x", "ntfy_topic": "y"}, "a")
+_n = AL.ntfy_send
+AL.ntfy_send = lambda tp, t: (_sent.append((tp, t)), (True, ""))[1]
 AL.push({"ntfy_topic": "y"}, "b")
 r0 = AL.push({}, "c")
-AL.kakao_send = lambda s, t: (_sent.append(("kakao-fail", t)), (False, "x"))[1]
-AL.push({"kakao_refresh": "x", "ntfy_topic": "y"}, "d")
-AL.kakao_send, AL.ntfy_send = _k, _n
-check("알림 보내는 곳: 카카오톡 우선 · 연결 안 했으면 예전 ntfy · 카톡 실패면 ntfy 로 대신 · 둘 다 없으면 안 보냄",
-      _sent == [("kakao", "a"), ("ntfy", "b"), ("kakao-fail", "d"), ("ntfy", "d")] and r0 is False and AL.has_push({"kakao_refresh": "x"}) and not AL.has_push({}), str(_sent))
-import bottomfinder.userstore as _US  # noqa: E402
-_store = {"dev:abc": {"kakao_state": "S" * 24, "ntfy_topic": "old"}}
-_r, _w, _ex, _ks, _au, _g = _US._read, _US._write, AL.kakao_exchange, AL.kakao_send, _US.all_users, _US.get
-_US._read = lambda u, f, d=None: dict(_store.get(u, {}))
-_US._write = lambda u, f, v: _store.__setitem__(u, v)
-_US.all_users = lambda: []
-_US.get = lambda *a, **k: {}
-AL.kakao_exchange = lambda code: "RT-" + code
-AL.kakao_send = lambda s, t: (True, "")
-AL.kakao_pending("S" * 24, "dev:abc")
-okc = AL.kakao_callback("c1", "S" * 24)
-bad = AL.kakao_callback("c2", "Z" * 24)
-again = AL.kakao_callback("c1", "S" * 24)    # 사이트가 같은 주소를 두 번 열어도 첫 결과 그대로
-_US._read, _US._write, AL.kakao_exchange, AL.kakao_send, _US.all_users, _US.get = _r, _w, _ex, _ks, _au, _g
-check("카톡 연결: 카카오에서 돌아올 때 기기를 몰라도 서버가 기억한 요청으로 그 사람에게 저장 · ntfy 끔 · 모르는 요청은 거절",
-      okc[0] and _store["dev:abc"].get("kakao_refresh") == "RT-c1" and _store["dev:abc"].get("ntfy_topic") == "" and "kakao_state" not in _store["dev:abc"]
-      and not bad[0] and again == okc, f"{okc} {bad} {again} {_store}")
+r1 = AL.push({"kakao_refresh": "옛 값"}, "d")       # 예전 카카오 연결만 남은 사람 → 보내지 않음 (ntfy 연결 필요)
+AL.ntfy_send = _n
+check("알림 보내는 곳: ntfy 만 · 연결 안 했으면 안 보냄 · 카카오톡 기능 없음",
+      _sent == [("y", "b")] and r0 is False and r1 is False and AL.has_push({"ntfy_topic": "y"}) and not AL.has_push({"kakao_refresh": "x"})
+      and not hasattr(AL, "kakao_send"), str(_sent))
 
 import time as _tm  # noqa: E402
 import bottomfinder.realtime as _RT  # noqa: E402
-_ks = {"kakao_refresh": "zz-test-only"}
-_A_mod = __import__("bottomfinder.alerts", fromlist=["x"])
-_A_mod._kakao_mark(_ks, "로그인 만료"); _e1 = _ks.get("kakao_err")
-_A_mod._kakao_mark(_ks, "다른 이유"); _e2 = _ks.get("kakao_err")
-_A_mod._kakao_mark(_ks, None); _e3 = _ks.get("kakao_err")
 _RT._H.update(at=_tm.time(), v={"rt": _tm.time() - 5 * 3600, "job": _tm.time() - 600}); _h1 = _RT.health()
 _RT._H.update(at=_tm.time(), v={"rt": _tm.time() - 5 * 3600, "job": _tm.time() - 6 * 3600}); _h2 = _RT.health()
 _RT._H.update(at=0, v=None)
@@ -328,9 +299,8 @@ _vs = [_TVR.verdict(-0.6, 70, 10)[0], _TVR.verdict(-0.6, 30, 10)[0], _TVR.verdic
        _TVR.verdict(0.0, 65, 0)[0], _TVR.verdict(None, None, None)[0]]
 check("🧭 종합 한 줄: 추세와 바닥/고점 점수가 엇갈려도 하나로 (떨어지는 중 바닥 신호 → 나눠서 · 오르는 중 과열 → 일부 챙기기)",
       _vs == ["떨어지는 중 · 바닥 신호", "하락 중 → 지켜보기", "오르는 중 · 과열", "오르는 중", "옆걸음 · 바닥 신호", "방향 없음 → 기다리기"], str(_vs))
-check("🩺 알림 감시: 카카오 실패는 처음 한 번만 기록 · 성공하면 지움 · 4시간 넘게 안 돌면 '멈춤'",
-      "로그인 만료" in (_e1 or "") and _e2 == _e1 and _e3 == "" and _h1["ok"] and not _h2["ok"] and round(_h2["age_h"]) == 5,
-      f"{_e1} {_e2} {_e3} {_h1} {_h2}")
+check("🩺 알림 감시: 4시간 넘게 안 돌면 '멈춤'",
+      _h1["ok"] and not _h2["ok"] and round(_h2["age_h"]) == 5, f"{_h1} {_h2}")
 import bottomfinder.derivs as DXM  # noqa: E402
 _px = pd.DataFrame({"close": [100.0, 101, 102, 103, 104]}, index=pd.date_range("2026-01-01", periods=5, freq="h"))
 _al = DXM.align({"oi": pd.Series([10.0, 12, 15], index=pd.date_range("2026-01-01 02:00", periods=3, freq="h")),
