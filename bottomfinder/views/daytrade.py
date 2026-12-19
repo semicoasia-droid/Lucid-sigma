@@ -2261,13 +2261,13 @@ def scorecard_body():
     for mk in ("kr", "us", "crypto"):
         rule = DT.SURE_RULE.get(mk)
         nm = PICK_MARKETS.get(mk, mk)
-        # 2026-12-18 · 세 시장 모두 오래 검증한 모의투자 규칙 (한국 하락 출발 반등 · 미국 갭 상승 · 코인 새벽 상승) — 옛 ✅ 추천은 아래 실시간 기록에만
+        # 2026-12-18 · 세 시장 모두 오래 검증한 모의투자 규칙 (한국 깊은 하락 출발 반등 · 미국 갭 상승 · 코인 새벽 상승) — 옛 ✅ 추천은 아래 실시간 기록에만
         try:
             from .. import cr_mom as CM
             from .. import kr_gapdn as KG
             from .. import us_gap as UG
             from .. import us_orb as UO
-            M, rt_, how = {"kr": (KG, KG.rt(), "09:00 시가가 변동폭 0.5배 넘게 하락 출발 · 어제도 하락 · 200일선 위 · 1종목 · 목표 1 ATR 또는 종가 매도"),
+            M, rt_, how = {"kr": (KG, KG.rt(), "전 종목 중 09:00 시가가 변동폭 1배 넘게 하락 출발 · 어제도 하락 · 가장 깊게 빠진 1종목 · 목표 +1.5 ATR · 손절 −1.5 ATR · 아니면 종가 매도"),
                            "us": (UG, UO.my_rt(), "2% 넘게 갭 상승 · 10:30까지 계속 오름 · SPY 상승 날 최대 3종목 · 손절 1 ATR · 목표 2 ATR · 최대 3거래일"),
                            "crypto": (CM, CM.rt(), "한국 새벽 1시에 오늘 변동폭 1배 넘게 오른 코인 · 50일선 위 · 최대 3개 · 목표 1 ATR 또는 8시간")}[mk]
             gt = M.load().get("trades") or []
@@ -2399,7 +2399,7 @@ def render_auto():
 
 
 def _rule_banner(mk: str):
-    """실시간 시그널 맨 위 — 그 시장 자동매매 규칙(한국 하락 출발 반등 · 미국 갭 상승 · 코인 새벽 상승)의 지금 상태 한 줄."""
+    """실시간 시그널 맨 위 — 그 시장 자동매매 규칙(한국 깊은 하락 출발 반등 · 미국 갭 상승 · 코인 새벽 상승)의 지금 상태 한 줄."""
     from .. import swr as SWR
     from . import auto_view as AV
     try:

@@ -225,7 +225,7 @@ def update(days: int = 3, markets=("kr", "us", "crypto"), log=print) -> dict:
                 UO.update(days + 2, log=log)
                 from . import us_gap as UG                   # 💰 모의 투자 미국 = 갭 상승 이어가기 (11년 검증 통과 · 2026-12-17)
                 UG.update(days + 5, log=log)
-            elif mk == "kr":                             # 💰 모의 투자 한국 = 하락 출발 반등 (11년 검증 · 2026-12-18)
+            elif mk == "kr":                             # 💰 모의 투자 한국 = 깊은 하락 출발 반등 (전 종목 13년 검증 · 2026-12-19)
                 from . import kr_gapdn as KG
                 KG.update(days + 5, log=log)
             else:                                        # 💰 모의 투자 코인 = 새벽 상승 이어가기 (2017~ 검증 · 2026-12-18)
