@@ -9,7 +9,7 @@
   ① 시장 순풍: SPY 가 10:30 에 오늘 시가보다 위
   ② 오늘 시가가 어제 종가보다 2% 이상 높게 시작 (갭 상승) · 가격 $5 이상 · 최근 20일 하루 거래대금 $2천만 이상
   ③ 09:30 → 10:30 상승폭이 하루 평균 변동폭(ATR14)의 0.6배 이상 (갭 뒤에도 계속 오름)
-  ④ 통과 종목 중 평소 변동폭(ATR ÷ 가격)이 큰 순 최대 3종목을 10:30 에 매수
+  ④ 통과 종목 중 평소 변동폭(ATR ÷ 가격)이 가장 큰 1종목을 10:30 에 매수 (2026-12-19 · 3종목 → 1종목: 2016~26 연 +12% → +14%)
   ⑤ 손절 = 매수가 − 1 ATR · 목표 = 매수가 + 2 ATR · 둘 다 안 걸리면 3거래일 뒤 종가에 매도
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ import pandas as pd
 
 from . import daytrade_data as DT
 
-RULE = {"entry": "10:30", "gap_min": 2.0, "z_min": 0.6, "price_min": 5.0, "dv_min": 2e7, "top": 3, "stop_atr": 1.0, "tgt_atr": 2.0,
+RULE = {"entry": "10:30", "gap_min": 2.0, "z_min": 0.6, "price_min": 5.0, "dv_min": 2e7, "top": 1, "stop_atr": 1.0, "tgt_atr": 2.0,
         "hold": 3, "spy_up": True, "rank": "atrp"}
 OUT = Path(__file__).resolve().parent.parent / "data" / "us_gap.json"
 NAME = "갭 상승 이어가기"
