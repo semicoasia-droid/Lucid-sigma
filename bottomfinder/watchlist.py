@@ -28,6 +28,12 @@ _cfg: dict = {}                      # {"url", "key"} — Supabase
 _cache: dict[str, tuple[float, list]] = {}
 
 
+def _now_kst() -> datetime:
+    """지금 한국 시간 (서버가 UTC 여도 관심종목 '추가한 날'이 한국 날짜로 찍히게)."""
+    from datetime import timedelta, timezone
+    return datetime.now(timezone(timedelta(hours=9))).replace(tzinfo=None)
+
+
 def configure_supabase(url: str | None, key: str | None):
     if url and key:
         _cfg.update(url=url.rstrip("/"), key=key)
