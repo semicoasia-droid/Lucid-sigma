@@ -246,10 +246,30 @@ def _clean_sum(it: dict) -> str:
     return sm[:60] + ("…" if len(sm) > 60 else "")
 
 
-def _news_block(items: list[dict], start: int) -> list[str]:
+def _watch_items(watch: list[dict] | None, hours: float, now: datetime) -> list[tuple[dict, str]]:
+    """내 관심종목 이름이 제목·요약에 나온 뉴스 (중요한 순) → [(기사, '삼성전자, 엔비디아')]."""
+    from . import news_feed as NF
+    if not watch:
+        return []
+    pats = NF._watch_patterns(watch)  # noqa: SLF001
+    names = {d.get("ticker"): (d.get("name") or d.get("ticker")) for d in watch}
+    hit = []
+    for it in feed():
+        if _age_min(it, now) > hours * 60:
+            continue
+        text = f"{it.get('title', '')} {it.get('title_ko', '')} {it.get('summary_ko', '')}"
+        tks = [tk for tk, rx in pats if rx.search(text)]
+        if tks:
+            hit.append((it, ", ".join(names.get(t, t) for t in tks[:3])))
+    return sorted(hit, key=lambda x: (-x[0].get("importance", 0), -x[0]["time"].timestamp()))
+
+
+def _news_block(items: list[dict], start: int, tags: list[str] | None = None) -> list[str]:
     out = []
     for n, it in enumerate(items, start):
         t = html.escape(_title(it).rstrip("."))
+        if tags:
+            t = f"[{html.escape(tags[n - start])}] " + t
         head = f"<a href=\"{html.escape(it['url'])}\">{t}</a>" if it.get("url") else t
         sm = _clean_sum(it)
         src = it.get("source") or ""
@@ -258,7 +278,7 @@ def _news_block(items: list[dict], start: int) -> list[str]:
 
 
 def brief_parts(kind: str, now: datetime | None = None, watch: list[dict] | None = None) -> list[str]:
-    """브리핑을 휴대폰 알림 2개로: ① 시장 숫자 · 시장 온도 · 내 관심종목 ② 일정 · 분야별 뉴스 (한 알림이 너무 길면 ntfy 가 파일로 바꿔 버림)."""
+    """브리핑을 휴대폰 알림 3개로: ① 시장 숫자 · 시장 온도 ② 일정 · 주요 뉴스 · 관심종목 뉴스 ③ 분야별 뉴스 (한 알림이 너무 길면 ntfy 가 파일로 바꿔 버림)."""
     from . import news_feed as NF
     now = now or datetime.now(timezone.utc)
     k = now.astimezone(KST)
@@ -278,9 +298,6 @@ def brief_parts(kind: str, now: datetime | None = None, watch: list[dict] | None
     mood = _mood(hs)
     if mood:
         p1.append("\n🧭 <b>시장 온도</b>\n" + "\n".join(mood))
-    wp = _watch_px(watch)
-    if wp:
-        p1.append("\n⭐ <b>내 관심종목</b>\n" + "\n".join(wp))
     # ② 뉴스
     p2 = [f"{icon} <b>{name} ② 뉴스</b> · {day}"]
     ev = _events(f"{k:%Y-%m-%d}")
@@ -289,19 +306,53 @@ def brief_parts(kind: str, now: datetime | None = None, watch: list[dict] | None
     if ev:
         p2.append(("📅 <b>오늘 일정</b>\n" if kind == "morning" else "📅 <b>오늘 밤 일정</b>\n") + "\n".join(ev[:5]))
     hours = 14 if kind == "morning" else 10
-    items = feed()
+    import re as _re
+    items, seen_w = [], []
+    for it in sorted(feed(), key=lambda i: -i.get("importance", 0)):   # 같은 소식(제목 낱말이 절반 넘게 겹침)은 중요한 쪽 한 번만
+        if _re.search(r"(CEO|CFO|COO|이사|임원|director|officer|insider).{0,40}(매입|매각|인수|매수|매도|구매|buys|sells|acquires)", _title(it), _re.I) \
+                and _re.search(r"(\$|달러)\s?[\d,]+|[\d,]+\s?달러", _title(it)):
+            continue                                    # 임원 소액 주식 거래 공시는 뉴스가 아니라 뺌
+        w = {x for x in _re.findall(r"[0-9A-Za-z가-힣]{2,}", _title(it))}
+        if w and any(len(w & v) / max(1, min(len(w), len(v))) >= 0.5 for v in seen_w):
+            continue
+        seen_w.append(w)
+        items.append(it)
+    used: set = set()
     n = 1
-    for title, cats, cnt in (("🇰🇷 국내 증시", {"kr"}, 3), ("🌎 해외 · 경제", {"us", "macro", "tech"}, 4), ("₿ 코인", {"crypto"}, 2)):
-        pool = [i for i in items if i.get("category") in cats]
-        top = NF.top_stories(pool, n=cnt, hours=hours) if pool else []
-        if top:
-            p2.append(f"{title}\n" + "\n".join(_news_block(top, n)))
-            n += len(top)
-    wn = _watch_news(watch, hours, now)
-    if wn:
-        p2.append("⭐ <b>내 관심종목 뉴스</b>\n" + "\n".join(wn))
-    p2.append("<i>아래 버튼으로 1~3번 기사를 바로 열 수 있어요 · 받을 소식은 ⚙️ 설정 › 알림</i>")
-    return ["\n".join(p1), "\n\n".join(x for x in p2 if x)]
+    top = NF.top_stories(items, n=5, hours=hours) if items else []          # 📰 주요 뉴스 (분야 상관없이 가장 중요한 것)
+    if top:
+        p2.append("📰 <b>주요 뉴스</b>\n" + "\n".join(_news_block(top, n)))
+        n += len(top)
+        used |= {i.get("id") for i in top}
+    ids = {i.get("id") for i in items}
+    wl, per = [], {}
+    for it, tag in _watch_items(watch, 24, now):           # ⭐ 바로 아래 내 관심종목 뉴스 (종목마다 최대 2건 · 모두 5건)
+        if it.get("id") in used or it.get("id") not in ids or per.get(tag, 0) >= 2:
+            continue
+        per[tag] = per.get(tag, 0) + 1
+        wl.append((it, tag))
+        if len(wl) >= 5:
+            break
+    if wl:
+        p2.append("⭐ <b>관심종목 뉴스</b>\n" + "\n".join(_news_block([i for i, _ in wl], n, tags=[t for _, t in wl])))
+        n += len(wl)
+        used |= {i.get("id") for i, _ in wl}
+    elif watch:
+        p2.append("⭐ <b>관심종목 뉴스</b>\n• 지난 하루 동안 내 관심종목 소식은 없었어요")
+    p2.append("<i>아래 버튼으로 1~3번 기사를 바로 열 수 있어요</i>")
+    p3 = [f"{icon} <b>{name} ③ 분야별 뉴스</b> · {day}"]
+    for title, cats, cnt in (("🇰🇷 국내 증시", {"kr"}, 3), ("🌎 해외 · 경제", {"us", "macro", "tech"}, 3), ("₿ 코인", {"crypto"}, 2)):
+        pool = [i for i in items if i.get("category") in cats and i.get("id") not in used]
+        more = NF.top_stories(pool, n=cnt, hours=hours) if pool else []
+        if more:
+            p3.append(f"{title}\n" + "\n".join(_news_block(more, n)))
+            n += len(more)
+            used |= {i.get("id") for i in more}
+    p3.append("<i>아래 버튼으로 이 묶음의 첫 3개 기사를 열 수 있어요 · 받을 소식은 ⚙️ 설정 › 알림</i>")
+    out = ["\n".join(p1), "\n\n".join(x for x in p2 if x)]
+    if len(p3) > 2:
+        out.append("\n\n".join(p3))
+    return out
 
 
 def brief(kind: str, now: datetime | None = None, watch: list[dict] | None = None) -> str:
