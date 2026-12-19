@@ -309,9 +309,10 @@ check("코인 파생: 차트 봉 시각에 맞춤 · 받기 전 구간은 빼고
       _al["oi"] == [2, [10.0, 12.0, 15.0]] and _al["fr"] == [1, [0.01, 0.01, 0.01, 0.01]] and DXM.align({"none": True}, _px) == {"none": 1}
       and DXM.coin_of("BTC-USD") == "BTC" and DXM.coin_of("AAPL") is None, str(_al))
 utc = lambda y, m, d, h, mi: _dt(y, m, d, h, mi, tzinfo=_tz.utc)  # noqa: E731
-check("브리핑: 평일 아침 07:30~ · 저녁 18:00~ (한국 시간) · 주말 없음 · 하루 1번",
+check("브리핑: 매일 아침 07:30~ · 저녁 18:00~ (한국 시간) · 주말 포함 · 낮엔 없음 · 하루 1번",
       BRF.due_briefs({}, {}, utc(2026, 12, 13, 22, 40)) == ["morning"] and BRF.due_briefs({}, {}, utc(2026, 12, 14, 9, 30)) == ["evening"]
-      and BRF.due_briefs({}, {}, utc(2026, 12, 12, 9, 30)) == [] and BRF.due_briefs({}, {"evening": "2026-12-14"}, utc(2026, 12, 14, 9, 30)) == [])
+      and BRF.due_briefs({}, {}, utc(2026, 12, 12, 9, 30)) == ["evening"] and BRF.due_briefs({}, {}, utc(2026, 12, 12, 4, 0)) == []
+      and "주말" in BRF.brief.__code__.co_consts.__repr__() and BRF.due_briefs({}, {"evening": "2026-12-14"}, utc(2026, 12, 14, 9, 30)) == [])
 check("실시간으로는 속보만 (관심종목 뉴스는 브리핑에)", "news_watch" not in BRF.OPTIONS and "brief_evening" in BRF.OPTIONS)
 
 # --- 이번 버그 수정 점검 ---

@@ -186,20 +186,20 @@
   const SITE = 'https://lucid-sigma.streamlit.app';
   const bell = document.getElementById('bellBtn'), toast = document.getElementById('toast');
   const canNotify = 'Notification' in window;
-  const refreshBell = () => { bell.style.display = canNotify && Notification.permission !== 'granted' ? 'block' : 'none'; };
+  // 🔔 오른쪽 아래 '알림 켜기' = 휴대폰 알림(ntfy) 연결. 사이트가 ntfy 연결 상태를 알려 주면 켜진 동안은 숨김.
+  const ntfyOn = () => { try { return localStorage.getItem('ls_ntfy_on') === '1'; } catch (x) { return false; } };
+  const refreshBell = () => { bell.textContent = '🔔 알림 켜기'; bell.style.display = ntfyOn() ? 'none' : 'block'; };
   refreshBell();
-  bell.onclick = async () => {
-    if (!canNotify) { alert('이 브라우저는 알림을 지원하지 않습니다. 아이폰은 홈 화면에 추가한 앱에서만 알림이 됩니다.'); return; }
-    const r = await Notification.requestPermission(); refreshBell();
-    if (r === 'granted') show({title: '🔔 알림이 켜졌습니다', body: '감시 중인 단타 종목이 진입·T1·T2·STOP 에 닿으면 알려 드려요.', tag: 'ls-test'});
-    else alert('알림이 차단되어 있습니다. 브라우저(또는 휴대폰 설정 → 앱 → Lucid-sigma → 알림)에서 허용해 주세요.');
+  bell.onclick = () => {
+    document.getElementById('app').src = SITE + '/?embed=true&embed_options=dark_theme&ntfy=1';
+    inPage({title: '🔔 휴대폰 알림 켜기', body: '관심종목 화면에 열린 "휴대폰 알림 (ntfy)"에서 알림 주소를 만들고 ntfy 앱에 구독하면 끝이에요. 켜지면 이 버튼은 사라져요.'});
   };
   function inPage(m) { toast.innerHTML = '<b>' + (m.title || '') + '</b><br>' + (m.body || ''); toast.style.display = 'block';
     clearTimeout(window.__tt); window.__tt = setTimeout(() => toast.style.display = 'none', 8000);
     try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} }
   async function show(m) {
     inPage(m);
-    if (!canNotify || Notification.permission !== 'granted') { bell.classList.add('pulse'); return; }
+    if (!canNotify || Notification.permission !== 'granted') return;
     const opt = {body: m.body || '', tag: m.tag || ('ls-' + Date.now()), icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', renotify: true,
                  vibrate: [200, 100, 200], data: {url: location.href}};
     try { const reg = await navigator.serviceWorker.ready; await reg.showNotification(m.title || 'Lucid-sigma', opt); }
@@ -215,6 +215,10 @@
     if (!e.data || typeof e.data !== 'object') return;
     if (!(e.origin === SITE || e.origin.endsWith('.streamlit.app') || e.origin.endsWith('.streamlitapp.com'))) return;
     const t = e.data.type;
+    if (t === 'ls-ntfy-state') {                              // 사이트: ntfy 연결 켜짐/꺼짐
+      try { localStorage.setItem('ls_ntfy_on', e.data.on ? '1' : '0'); } catch (x) {}
+      refreshBell(); return;
+    }
     if (t === 'ls-notify') {
       if (!getOn()) return;                                   // 알림 꺼짐
       show({title: String(e.data.title || '').slice(0, 120), body: String(e.data.body || '').slice(0, 300), tag: String(e.data.tag || '')});
@@ -224,8 +228,7 @@
       if ((t === 'ls-notify-toggle' && e.data.on) || t === 'ls-notify-permission') {
         if (canNotify && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (x) {} refreshBell(); }
         if (granted()) show({title: '🔔 알림이 켜졌습니다', body: '감시 중인 단타 종목이 진입·목표·손절에 닿으면 알려 드려요.', tag: 'ls-test'});
-        else { bell.style.display = 'block'; bell.classList.add('pulse');
-          inPage({title: '🔔 알림 허용이 필요해요', body: '오른쪽 아래 노란 "🔔 알림 켜기"를 누르거나, 휴대폰 설정 → 앱 → Lucid-sigma → 알림을 켜 주세요.'}); }
+        else inPage({title: '🔔 알림 허용이 필요해요', body: '휴대폰 설정 → 앱 → Lucid-sigma → 알림을 켜 주세요. (앱을 닫아도 오는 알림은 관심종목 화면의 ntfy 로 받아요)'});
       } else if (t === 'ls-notify-toggle') inPage({title: '🔕 알림을 껐습니다', body: '다시 켜려면 단타 화면의 "🔔 알림 켜기"를 누르세요.'});
       tell();
     }

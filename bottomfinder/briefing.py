@@ -5,8 +5,8 @@
 
 설정(⚙️ › 알림 › 받을 소식) — 모두 기본 켜짐:
   news_breaking  속보 · 중요 뉴스만 실시간 (중요도 70 이상 또는 '속보' · 1시간 안 · 한 번에 최대 3건)
-  brief_morning  아침 브리핑 (평일 07:30~10:00 KST 첫 실행 때 1번) — 미국장 마감 · 오늘 일정 · 주요 뉴스 · 내 관심종목 뉴스
-  brief_evening  저녁 브리핑 (평일 18:00~21:00 KST) — 한국장 마감 · 오늘 주요 뉴스 · 내 관심종목 뉴스 · 오늘 밤 일정
+  brief_morning  아침 브리핑 (매일 · 주말 포함 07:30~10:00 KST 첫 실행 때 1번) — 미국장 마감 · 오늘 일정 · 주요 뉴스 · 내 관심종목 뉴스
+  brief_evening  저녁 브리핑 (매일 · 주말 포함 18:00~21:00 KST) — 한국장 마감 · 오늘 주요 뉴스 · 내 관심종목 뉴스 · 오늘 밤 일정
   (2026-12-14 사용자 요청: 관심종목 뉴스를 실시간으로 보내지 않고 브리핑에 모음 · 장 마감 요약은 브리핑으로 합침)
 """
 from __future__ import annotations
@@ -19,8 +19,8 @@ from zoneinfo import ZoneInfo
 
 KST = ZoneInfo("Asia/Seoul")
 ROOT = Path(__file__).resolve().parent.parent
-OPTIONS = {"news_breaking": "🚨 속보 · 중요 뉴스 (실시간)", "brief_morning": "☀️ 아침 브리핑 (평일 07:30 · 관심종목 뉴스 포함)",
-           "brief_evening": "🌙 저녁 브리핑 (평일 18:00 · 관심종목 뉴스 포함)",
+OPTIONS = {"news_breaking": "🚨 속보 · 중요 뉴스 (실시간)", "brief_morning": "☀️ 아침 브리핑 (매일 07:30 · 관심종목 뉴스 포함)",
+           "brief_evening": "🌙 저녁 브리핑 (매일 18:00 · 관심종목 뉴스 포함)",
            "md_k1": "📅 한국 K1 신호 (며칠 보유)", "md_btc": "₿ 비트코인 200일선 바뀔 때"}
 _FEED: dict = {"t": 0.0, "v": None}
 
@@ -121,8 +121,12 @@ def brief(kind: str, now: datetime | None = None, watch: list[dict] | None = Non
     from . import news_feed as NF
     now = now or datetime.now(timezone.utc)
     k = now.astimezone(KST)
-    head = {"morning": f"☀️ <b>아침 브리핑</b> · {k:%m/%d (%a)} · 밤사이 미국장 마감",
-            "evening": f"🌙 <b>저녁 브리핑</b> · {k:%m/%d (%a)} · 한국장 마감"}[kind]
+    wd = k.weekday()
+    sub_m = "밤사이 미국장 마감" if wd in (1, 2, 3, 4, 5) else "주말 · 시장 휴장"        # 토요일 아침 = 금요일 미국장 마감
+    sub_e = "한국장 마감" if wd < 5 else "주말 · 시장 휴장"
+    day = f"{k:%m/%d} ({'월화수목금토일'[wd]})"
+    head = {"morning": f"☀️ <b>아침 브리핑</b> · {day} · {sub_m}",
+            "evening": f"🌙 <b>저녁 브리핑</b> · {day} · {sub_e}"}[kind]
     parts = [head, _strip()]
     ev = _events(f"{k:%Y-%m-%d}")
     if kind == "evening":
@@ -143,11 +147,11 @@ def due_briefs(settings: dict, done: dict, now: datetime | None = None) -> list[
     """지금 보낼 차례인 브리핑 종류 (이미 오늘 보낸 것은 빼고)."""
     now = now or datetime.now(timezone.utc)
     k = now.astimezone(KST)
-    hm, wd, day = k.hour * 100 + k.minute, k.weekday(), f"{k:%Y-%m-%d}"
+    hm, day = k.hour * 100 + k.minute, f"{k:%Y-%m-%d}"
     due = []
-    if on(settings, "brief_morning") and wd < 5 and 730 <= hm < 1000:
+    if on(settings, "brief_morning") and 730 <= hm < 1000:            # 주말 포함 매일 (2026-12-19 사용자 요청)
         due.append("morning")
-    if on(settings, "brief_evening") and wd < 5 and 1800 <= hm < 2100:
+    if on(settings, "brief_evening") and 1800 <= hm < 2100:
         due.append("evening")
     return [x for x in due if (done or {}).get(x) != day]
 

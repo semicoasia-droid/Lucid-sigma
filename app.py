@@ -1442,10 +1442,28 @@ def _watch_trash(has_items: bool):
             st.rerun()
 
 
+def _ntfy_bar():
+    """📲 휴대폰 알림(ntfy) 켜짐/꺼짐을 한눈에 + 그 자리에서 연결. 설치 앱(껍데기)에도 상태를 알려 '알림 켜기' 버튼을 숨기거나 보임."""
+    topic = US.setting("ntfy_topic", "") or ""
+    on = bool(topic)
+    if st.session_state.get("_ntfy_told") != on:
+        st.session_state["_ntfy_told"] = on
+        components.html("<script>try{window.top.postMessage({type:'ls-ntfy-state',on:" + ("true" if on else "false") + "},'*')}catch(e){}</script>",
+                        height=0)
+    head = ("📲 휴대폰 알림 (ntfy) · <b style='color:#00E676'>● 켜짐</b> — 이 휴대폰 ntfy 앱으로 알림이 와요" if on else
+            "📲 휴대폰 알림 (ntfy) · <b style='color:#FF9100'>○ 꺼짐</b> — 아래를 눌러 1분이면 켤 수 있어요")
+    st.markdown(f"<div class='small' style='margin:2px 0 4px'>{head}</div>", unsafe_allow_html=True)
+    with st.expander("알림 설정 · 테스트" if on else "🔔 휴대폰 알림 켜기 (ntfy)", expanded=bool(st.session_state.pop("_ntfy_open", False))):
+        V_AL._ntfy_setup()  # noqa: SLF001
+        st.caption("켜 두면 앱을 닫아도: 차트에 그은 가격 알림 · 관심종목 바닥/고점 신호 · 보유 종목 손절/익절 · 속보 · 아침/저녁 브리핑이 와요. "
+                   "받을 소식은 ⚙️ 설정 › 🔔 알림에서 고를 수 있어요.")
+
+
 def page_live():
     st.markdown("## :material/star: 관심종목")
     symbol_search("watch_search", mode="add",
                   placeholder="관심종목 추가 — 종목을 검색해서 클릭하면 바로 추가됩니다 (예: 테슬라, 005930, BTC)")
+    _ntfy_bar()
     items = W.load()
     _watch_trash(bool(items))
     if not items:
@@ -1903,6 +1921,13 @@ if (not _is_local() and W._cfg) or os.environ.get("BF_RT") == "1":   # noqa: SLF
         EL.note("실시간 감시 시작", e)
 
 
+if "ntfy" in st.query_params:            # 설치 앱 오른쪽 아래 '🔔 알림 켜기' → 관심종목 화면의 휴대폰 알림(ntfy) 연결을 펼쳐서
+    st.session_state["page"] = "⭐ 관심종목"
+    st.session_state["_ntfy_open"] = True
+    try:
+        del st.query_params["ntfy"]
+    except Exception:
+        pass
 if "home" in st.query_params:            # 왼쪽 위 Lucid-sigma 로고를 누르면 홈으로
     st.session_state["page"] = "🏠 홈"
     try:

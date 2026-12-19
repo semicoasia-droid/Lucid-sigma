@@ -58,11 +58,15 @@ def _f(x):
 
 def key_stats(a) -> dict:
     """⭐ 관심종목 핵심 데이터 — 기간별 수익률 · 52주 위치 · 거래량 · 변동성 · PER · 30일 미니 차트 · 🧭 종합 한 줄."""
+    return price_stats(a.px, float(a.price), a)
+
+
+def price_stats(px, p: float, a=None) -> dict:
+    """가격만으로 계산하는 칸들 (빠름). a(전체 분석)가 있으면 PER · 종합 판단까지."""
     out: dict = {"ks": 2}   # 형식 표시 — 계산이 중간에 실패해도 '새 형식'으로 보고 무한 재계산하지 않음
     try:
-        px = a.px.dropna(subset=["close"])
+        px = px.dropna(subset=["close"])
         c = px["close"]
-        p = float(a.price)
         ret = lambda n: _f((p / float(c.iloc[-1 - n]) - 1) * 100) if len(c) > n else None  # noqa: E731
         out.update(r1w=ret(5), r1m=ret(21), r3m=ret(63))
         yr = c[c.index.year == c.index[-1].year]
@@ -84,6 +88,8 @@ def key_stats(a) -> dict:
         tr = (px["high"] - px["low"]).combine((px["high"] - c.shift()).abs(), max).combine((px["low"] - c.shift()).abs(), max)
         out["atrp"] = _f(tr.iloc[-14:].mean() / p * 100)
         out["spark"] = [round(float(x), 6) for x in c.iloc[-30:]]
+        if a is None:
+            return out
         info = (a.blocks.get("valuation").extra or {}).get("info") if a.blocks.get("valuation") else None
         if isinstance(info, dict):
             out["per"] = _f(info.get("trailingPE"))
@@ -96,8 +102,39 @@ def key_stats(a) -> dict:
     return out
 
 
+def _quick(t: str) -> None:
+    """1단계: 가격 자료만 받아 수익률 · 52주 위치 · 최고가대비 · 200일선 · 미니 차트를 먼저 채움 (종목당 1초 안팎).
+    점수(바닥 · 고점 · 종합 판단)는 2단계 전체 분석에서 채워짐. 저장 시각(ts)은 건드리지 않아 2단계는 그대로 돎."""
+    try:
+        px = D.history(t, period="max" if D.market_of(t) == "crypto" else "10y")
+        if px is None or px.empty or len(px) < 60:
+            return
+        q = price_stats(px, float(px["close"].dropna().iloc[-1]))
+        q["close"] = float(px["close"].dropna().iloc[-1])
+        with _lock:
+            old = _mem.get(t) or {}
+            _mem[t] = {**old, **{k: v for k, v in q.items() if v is not None}, "ts": old.get("ts", 0), "ks": old.get("ks", 0)}
+    except Exception:  # noqa: BLE001
+        pass
+
+
+_quick_busy: set = set()
+
+
+def _quick_many(tickers: list[str]) -> None:
+    try:
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            list(ex.map(_quick, tickers))
+    finally:
+        _quick_busy.difference_update(tickers)
+
+
 def _refresh(tickers: list[str]):
     try:
+        new = [t for t in tickers if "spark" not in (_mem.get(t) or {}) or _mem[t].get("ks", 0) < 2]
+        if new:                                         # 처음 보는 종목은 가격 칸부터 바로 (동시에 6개)
+            with ThreadPoolExecutor(max_workers=6) as ex:
+                list(ex.map(_quick, new))
         regime = S.get_regime()
         markets = {D.market_of(t) for t in tickers}
         sents = {"us": S.market_sentiment_block()}
@@ -116,8 +153,9 @@ def _refresh(tickers: list[str]):
                     _mem[t] = r
                 _running["pending"].discard(t)
 
-        with ThreadPoolExecutor(max_workers=3) as ex:   # 동시에 3종목까지 (서버가 다른 요청에 답할 여유를 남김)
-            list(ex.map(one, tickers))
+        order = sorted(tickers, key=lambda t: "bottom" in (_mem.get(t) or {}))   # 점수가 아직 없는 종목부터
+        with ThreadPoolExecutor(max_workers=4) as ex:   # 동시에 4종목까지 (대부분 자료 받기 대기라 서버 부담은 작음)
+            list(ex.map(one, order))
         with _lock:
             _save()
     finally:
@@ -132,7 +170,11 @@ def get(tickers: list[str], max_age_sec: float = 180) -> tuple[dict, set]:
         now = time.time()
         stale = [t for t in tickers if t not in _mem or now - _mem[t].get("ts", 0) > max_age_sec
                  or _mem[t].get("ks", 0) < 2]   # 예전 형식(새 항목 없음)으로 저장된 것도 한 번 다시 계산
-        if stale and not _running["on"] and now - _running.get("last", 0) > 30:   # 다시 계산은 최소 30초 간격 (서버 과부하 방지)
+        fresh = [t for t in tickers if t not in _mem and t not in _quick_busy]
+        if fresh:                                       # 방금 추가한 종목: 다른 계산을 기다리지 않고 가격 칸부터 바로
+            _quick_busy.update(fresh)
+            threading.Thread(target=_quick_many, args=(fresh,), daemon=True).start()
+        if stale and not _running["on"] and (now - _running.get("last", 0) > 30 or any(t not in _mem or "bottom" not in _mem[t] for t in stale)):   # 다시 계산은 최소 30초 간격 (서버 과부하 방지)
             _running["last"] = now
             _running["on"] = True
             _running["pending"] = set(stale)
