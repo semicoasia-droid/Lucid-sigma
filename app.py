@@ -35,6 +35,31 @@ def _bf_hot_reload():
         born = _os.stat(f"/proc/{_os.getpid()}").st_ctime   # 서버 프로세스가 켜진 시각 (리눅스 · 클라우드)
     except Exception:  # noqa: BLE001
         born = None                                           # 내 PC(윈도우)는 스트림릿이 알아서 다시 읽음
+    # 상태를 가진 모듈: 다시 읽지 않고, 새 파일의 '함수'만 바꿔 끼움 (저장된 값 · 캐시 · 잠금은 그대로).
+    # 예전에는 아예 건너뛰어서, watchlist 에 고친 함수가 서버 재시작 전까지 안 들어가 관심종목 추가가 계속 오류였다.
+    for n, m in list(_sys.modules.items()):
+        if not (n.startswith("bottomfinder.") and getattr(m, "__file__", None) and n.rsplit(".", 1)[-1] in keep):
+            continue
+        try:
+            mt = _os.path.getmtime(m.__file__)
+            loaded = getattr(m, "__bf_loaded__", born)
+            if loaded is None or mt <= loaded + 1:
+                continue
+            import types as _types
+            src = open(m.__file__, encoding="utf-8").read()
+            ns = {"__name__": n, "__file__": m.__file__, "__package__": m.__package__}
+            exec(compile(src, m.__file__, "exec"), ns)               # noqa: S102 — 우리 저장소의 자기 파일
+            for k, v in ns.items():
+                if isinstance(v, _types.FunctionType) and v.__module__ == n:
+                    m.__dict__[k] = _types.FunctionType(v.__code__, m.__dict__, k, v.__defaults__, v.__closure__)
+                    m.__dict__[k].__kwdefaults__ = v.__kwdefaults__
+                    m.__dict__[k].__doc__ = v.__doc__
+                elif k not in m.__dict__:
+                    m.__dict__[k] = v                                 # 새로 생긴 값만 추가
+            print(f"[reload-fn] {n}", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"[reload-fn] {n} 실패: {e}", flush=True)
+        m.__bf_loaded__ = time.time()
     mods = [(n, m) for n, m in list(_sys.modules.items())
             if n.startswith("bottomfinder.") and getattr(m, "__file__", None) and n.rsplit(".", 1)[-1] not in keep]
     mods.sort(key=lambda x: (".views." in x[0], x[0]))   # 계산 모듈 먼저, 화면 모듈 나중
