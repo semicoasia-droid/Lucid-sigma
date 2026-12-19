@@ -290,7 +290,7 @@ def brief_parts(kind: str, now: datetime | None = None, watch: list[dict] | None
     sub = sub_m if kind == "morning" else sub_e
     # ① 시장
     mk, hs, chg = _market(now)
-    p1 = [f"{icon} <b>{name} ① 시장</b> · {day} · {sub}"]
+    p1 = [f"{icon} <b>{name} (1/3) 시장</b> · {day} · {sub}"]
     ol = _one_line(chg)
     if ol:
         p1.append(ol)
@@ -299,7 +299,7 @@ def brief_parts(kind: str, now: datetime | None = None, watch: list[dict] | None
     if mood:
         p1.append("\n🧭 <b>시장 온도</b>\n" + "\n".join(mood))
     # ② 뉴스
-    p2 = [f"{icon} <b>{name} ② 뉴스</b> · {day}"]
+    p2 = [f"{icon} <b>{name} (2/3) 주요 · 관심종목 뉴스</b> · {day}"]
     ev = _events(f"{k:%Y-%m-%d}")
     if kind == "evening":
         ev = [e for e in ev if e[2:4] >= "18" or not e[2:3].isdigit()]
@@ -339,8 +339,8 @@ def brief_parts(kind: str, now: datetime | None = None, watch: list[dict] | None
         used |= {i.get("id") for i, _ in wl}
     elif watch:
         p2.append("⭐ <b>관심종목 뉴스</b>\n• 지난 하루 동안 내 관심종목 소식은 없었어요")
-    p2.append("<i>아래 버튼으로 1~3번 기사를 바로 열 수 있어요</i>")
-    p3 = [f"{icon} <b>{name} ③ 분야별 뉴스</b> · {day}"]
+    p2.append("<i>아래 버튼으로 1~3번 기사를 바로 열 수 있어요\n👉 국내 · 해외 · 코인 뉴스는 다음 알림 (3/3)으로 이어져요</i>")
+    p3 = [f"{icon} <b>{name} (3/3) 분야별 뉴스</b> · {day}"]
     for title, cats, cnt in (("🇰🇷 국내 증시", {"kr"}, 3), ("🌎 해외 · 경제", {"us", "macro", "tech"}, 3), ("₿ 코인", {"crypto"}, 2)):
         pool = [i for i in items if i.get("category") in cats and i.get("id") not in used]
         more = NF.top_stories(pool, n=cnt, hours=hours) if pool else []
@@ -349,9 +349,13 @@ def brief_parts(kind: str, now: datetime | None = None, watch: list[dict] | None
             n += len(more)
             used |= {i.get("id") for i in more}
     p3.append("<i>아래 버튼으로 이 묶음의 첫 3개 기사를 열 수 있어요 · 받을 소식은 ⚙️ 설정 › 알림</i>")
+    p1.append("\n👉 주요 뉴스 · 관심종목 뉴스는 다음 알림 (2/3)으로 이어져요")
     out = ["\n".join(p1), "\n\n".join(x for x in p2 if x)]
     if len(p3) > 2:
         out.append("\n\n".join(p3))
+    else:                                                  # 분야별 뉴스가 없으면 2개로 끝 — 번호도 맞춤
+        out = [o.replace("(1/3)", "(1/2)").replace("(2/3)", "(2/2)").replace("\n👉 국내 · 해외 · 코인 뉴스는 다음 알림 (3/3)으로 이어져요", "")
+               .replace("다음 알림 (2/3)", "다음 알림 (2/2)") for o in out]
     return out
 
 
