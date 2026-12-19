@@ -58,7 +58,7 @@ def _f(x):
 
 def key_stats(a) -> dict:
     """⭐ 관심종목 핵심 데이터 — 기간별 수익률 · 52주 위치 · 거래량 · 변동성 · PER · 30일 미니 차트 · 🧭 종합 한 줄."""
-    out: dict = {"ks": 1}   # 형식 표시 — 계산이 중간에 실패해도 '새 형식'으로 보고 무한 재계산하지 않음
+    out: dict = {"ks": 2}   # 형식 표시 — 계산이 중간에 실패해도 '새 형식'으로 보고 무한 재계산하지 않음
     try:
         px = a.px.dropna(subset=["close"])
         c = px["close"]
@@ -71,6 +71,14 @@ def key_stats(a) -> dict:
         w = px.iloc[-252:]
         hi, lo = float(w["high"].max()), float(w["low"].min())
         out["pos52"] = _f((p - lo) / (hi - lo) * 100) if hi > lo else None
+        wc = c.iloc[-252:]
+        hi_c = float(wc.max())
+        out["dd52"] = _f((p / hi_c - 1) * 100)                                  # 52주 고점(종가) 대비
+        out["up52"] = _f((p / float(wc.min()) - 1) * 100)                       # 52주 저점(종가) 대비
+        out["hi_days"] = int(len(wc) - 1 - int(wc.values.argmax()))             # 52주 고점 뒤 지난 거래일
+        out["ddall"] = _f((p / float(c.max()) - 1) * 100)                       # 받은 기간(최대 10년) 최고 종가 대비
+        if len(c) >= 200:
+            out["ma200"] = _f((p / float(c.iloc[-200:].mean()) - 1) * 100)      # 200일 평균선 위/아래 %
         if "volume" in px and px["volume"].iloc[-21:-1].mean() > 0:
             out["volx"] = _f(px["volume"].iloc[-1] / px["volume"].iloc[-21:-1].mean())
         tr = (px["high"] - px["low"]).combine((px["high"] - c.shift()).abs(), max).combine((px["low"] - c.shift()).abs(), max)
@@ -123,7 +131,7 @@ def get(tickers: list[str], max_age_sec: float = 180) -> tuple[dict, set]:
         _load()
         now = time.time()
         stale = [t for t in tickers if t not in _mem or now - _mem[t].get("ts", 0) > max_age_sec
-                 or "ks" not in _mem[t]]   # 예전 형식(핵심 데이터 없음)으로 저장된 것도 한 번 다시 계산
+                 or _mem[t].get("ks", 0) < 2]   # 예전 형식(새 항목 없음)으로 저장된 것도 한 번 다시 계산
         if stale and not _running["on"] and now - _running.get("last", 0) > 30:   # 다시 계산은 최소 30초 간격 (서버 과부하 방지)
             _running["last"] = now
             _running["on"] = True

@@ -1489,7 +1489,8 @@ def page_live():
                          "바닥": s.get("bottom"), "고점": s.get("top"), "등급": label, "신호": s.get("sig", ""),
                          "가격알림": hit, "RSI": s.get("rsi"), "고점대비%": s.get("dd52"), "추세 보유형": s.get("trend", ""),
                          "특수 신호": s.get("alerts", ""), "spark": s.get("spark"), "r1w": s.get("r1w"), "r1m": s.get("r1m"),
-                         "ytd": s.get("ytd"), "pos52": s.get("pos52"), "volx": s.get("volx"), "atrp": s.get("atrp"), "per": s.get("per"),
+                         "ytd": s.get("ytd"), "pos52": s.get("pos52"), "r3m": s.get("r3m"), "up52": s.get("up52"),
+                         "hi_days": s.get("hi_days"), "ddall": s.get("ddall"), "ma200": s.get("ma200"), "volx": s.get("volx"), "atrp": s.get("atrp"), "per": s.get("per"),
                          "vd": s.get("vd") or ("계산 중…" if t in pending else ""), "vd_c": s.get("vdc")})
         live = f"<span class='live-dot'></span>LIVE {_kst_now():%H:%M:%S}" if live_on() else "실시간 꺼짐"
         busy = f" · 점수 갱신 중 {len(pending)}종목 (백그라운드)" if pending else ""
@@ -1500,7 +1501,12 @@ def page_live():
                 {"k": "spark", "l": "30일", "t": "spark"},
                 {"k": "vd", "l": "종합 판단", "t": "chip", "tip": "추세(기술 등급) + 바닥/고점 점수를 묶은 한 줄 — 참고용"},
                 {"k": "r1w", "l": "1주", "t": "pct", "d": 1}, {"k": "r1m", "l": "1개월", "t": "pct", "d": 1},
-                {"k": "ytd", "l": "올해", "t": "pct", "d": 1},
+                {"k": "r3m", "l": "3개월", "t": "pct", "d": 1}, {"k": "ytd", "l": "올해", "t": "pct", "d": 1},
+                {"k": "고점대비%", "l": "고점대비", "t": "pct", "d": 1, "tip": "1년(52주) 중 가장 높았던 종가에서 몇 % 내려와 있는지"},
+                {"k": "hi_days", "l": "고점 후", "t": "num", "d": 0, "tip": "1년 고점을 찍은 뒤 지난 거래일 수 (0 = 오늘이 고점)"},
+                {"k": "ddall", "l": "최고가대비", "t": "pct", "d": 1, "tip": "최근 10년(코인은 전체 기간) 중 가장 높았던 종가에서 몇 % 내려와 있는지"},
+                {"k": "up52", "l": "저점대비", "t": "pct", "d": 1, "tip": "1년(52주) 중 가장 낮았던 종가에서 몇 % 올라와 있는지"},
+                {"k": "ma200", "l": "200일선", "t": "pct", "d": 1, "tip": "200일 평균선보다 몇 % 위(+)·아래(−)인지 — 위면 긴 추세가 상승, 아래면 하락"},
                 {"k": "pos52", "l": "52주 위치", "t": "range", "tip": "1년 최저가 0 ~ 최고가 100 사이 어디쯤인지"},
                 {"k": "바닥", "l": "바닥 점수", "t": "score"}, {"k": "고점", "l": "고점", "t": "top"},
                 {"k": "volx", "l": "거래량", "t": "x", "tip": "오늘 거래량 ÷ 최근 20일 평균 (2배 이상이면 주황색 — 관심이 몰림)"},
@@ -1510,7 +1516,7 @@ def page_live():
                 {"k": "신호", "l": "신호", "t": "text"}, {"k": "가격알림", "l": "알림", "t": "text"},
                 {"k": "추세 보유형", "l": "추세 보유형", "t": "text"}, {"k": "특수 신호", "l": "특수 신호", "t": "text"}]
         if easy:   # 🙂 쉬운 화면: 꼭 볼 것만
-            cols = [c for c in cols if c["k"] in ("s", "종목", "현재가", "등락%", "spark", "vd", "r1m", "pos52", "가격알림")]
+            cols = [c for c in cols if c["k"] in ("s", "종목", "현재가", "등락%", "spark", "vd", "r1m", "고점대비%", "ma200", "pos52", "가격알림")]
         trows = [{**r, "_t": r["티커"], "_star": True} for r in rows]
         res = UI.stock_table("watch_tbl", cols, trows, height=min(640, 60 + 44 * len(trows)),
                              hint="더블클릭 = 상세 분석 · ★ 누르면 관심종목에서 빠짐 · 머리글 클릭 = 정렬")
