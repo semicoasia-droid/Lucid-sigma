@@ -40,6 +40,9 @@ FULL_CSS = r"""
  #selbar button.on{border-color:#2962FF}
  #selbar .cur{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;border:1px solid #fff4}
  #selbar .sp{width:1px;height:18px;background:#363A45;margin:0 2px}
+ #selbar button{display:inline-flex;align-items:center;gap:3px} #selbar button svg{flex:none}
+ #selbar button.del{color:#FF6B6B} #selbar button.del:hover{background:#3A1E22}
+ @media (max-width:640px),(pointer:coarse){ #selbar{left:6px;right:60px;max-width:none;padding:4px} #selbar button{min-height:34px;min-width:34px;justify-content:center;font-size:13px;padding:2px 7px} #selbar .sp{height:24px} }
  .pop{position:absolute;top:calc(100% + 6px);left:0;background:#1E2230;border:1px solid #363A45;border-radius:9px;padding:8px;box-shadow:0 6px 20px rgba(0,0,0,.5);z-index:26}
  .pal{display:grid;grid-template-columns:repeat(10,18px);gap:4px}
  .pal button{width:18px;height:18px;padding:0!important;border-radius:3px!important;border:1px solid #0003!important}
@@ -162,6 +165,11 @@ FULL_CSS = r"""
    .box{height:90vh}
    #tools{width:38px} #tools button{width:34px;height:34px}
  }
+ /* 도구 막대: 더 있으면 위·아래에 파란 그림자 (밀어서 보기) */
+ #tools{background:linear-gradient(#131722 30%,#13172200) top/100% 18px no-repeat local,linear-gradient(#13172200,#131722 70%) bottom/100% 18px no-repeat local,radial-gradient(farthest-side at 50% 0,#5B8CFF88,#5B8CFF00) top/100% 9px no-repeat scroll,radial-gradient(farthest-side at 50% 100%,#5B8CFF88,#5B8CFF00) bottom/100% 9px no-repeat scroll}
+ /* 휴대폰 가로 화면처럼 낮은 화면: 도구를 두 줄로 펼쳐 한 화면에 다 보이게 */
+ @media (max-height:560px){ .wrap.full #tools{display:grid;grid-template-columns:repeat(2,32px);grid-auto-rows:32px;gap:2px;width:auto;padding:4px 3px;align-content:start;justify-content:center}
+   #tools button{width:32px;height:32px} #tools .tsep,#tools .tsp{display:none} #tools .favb{margin:0} }
 """
 
 FULL_HTML = r"""
@@ -172,12 +180,12 @@ FULL_HTML = r"""
 <div class="modal" id="setm"><div class="box sm">
   <div class="bh"><b id="setT">설정</b><span style="flex:1"></span><button class="cl" data-close="setm">✕</button></div>
   <div class="frm" id="setF"></div>
-  <div class="fb"><button class="btn" id="setDef">기본값</button><button class="btn" id="setDel">🗑 삭제</button><button class="btn p" data-close="setm">확인</button></div>
+  <div class="fb"><button class="btn" id="setDef">기본값</button><button class="btn" id="setDel" style="color:#FF6B6B">삭제</button><button class="btn p" data-close="setm">확인</button></div>
 </div></div>
 <div class="modal" id="dsetm"><div class="box sm">
   <div class="bh"><b id="dsetT">그림 설정</b><span style="flex:1"></span><button class="cl" data-close="dsetm">✕</button></div>
   <div class="frm" id="dsetF"></div>
-  <div class="fb"><button class="btn" id="dsetDef">↺ 기본값</button><button class="btn" id="dsetDel">🗑 삭제</button><button class="btn p" data-close="dsetm">확인</button></div>
+  <div class="fb"><button class="btn" id="dsetDef">↺ 기본값</button><button class="btn" id="dsetDel" style="color:#FF6B6B">삭제</button><button class="btn p" data-close="dsetm">확인</button></div>
 </div></div>
 <div class="modal" id="symm"><div class="box sym">
   <div class="bh"><b>종목 검색</b><span style="flex:1"></span><button class="cl" data-close="symm">✕</button></div>
@@ -190,6 +198,10 @@ FULL_HTML = r"""
 <div class="modal" id="almm"><div class="box sm">
   <div class="bh"><b>🔔 가격 알림</b><span style="flex:1"></span><button class="cl" data-close="almm">✕</button></div>
   <div class="frm" id="almF"></div>
+</div></div>
+<div class="modal" id="askm"><div class="box sm">
+  <div class="frm" id="askT" style="font-size:14px;line-height:1.6;color:#E6E8EE;white-space:pre-line"></div>
+  <div class="fb"><button class="btn" id="askN">취소</button><button class="btn p" id="askY">확인</button></div>
 </div></div>
 <div id="fly"></div>
 <div class="toast2" id="toast2"></div>
@@ -273,6 +285,9 @@ const ICON = {
   lock: '<rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>',
+  unlock: '<rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.6-1.7"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.3"/>',
+  copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="1.5"/><path d="M15.5 8.5V5.5A1.5 1.5 0 0 0 14 4H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5h3"/>',
   undo: '<path d="M9 5L4 10l5 5"/><path d="M4 10h10a6 6 0 0 1 0 12h-3"/>',
   redo: '<path d="M15 5l5 5-5 5"/><path d="M20 10H10a6 6 0 0 0 0 12h3"/>',
   candles: '<path d="M8 3v4M8 16v5M16 5v3M16 17v3"/><rect x="6" y="7" width="4" height="9" rx=".5"/><rect x="14" y="8" width="4" height="9" rx=".5" fill="currentColor"/>',
@@ -530,8 +545,8 @@ function selBar() {
   if (!NOLINE.includes(d.type) && d.type !== 'text') h += `<button data-p="w" title="굵기">━ ${d.w || 2}px ▾</button><button data-p="s" title="선 종류">${LSN[d.ls || 0]} ▾</button>`;
   if (d.type === 'trend' || d.type === 'ray') h += `<button data-a="ext" title="선 늘리기">${['↔ 늘리기 없음', '→ 오른쪽으로', '⟷ 양쪽으로'][d.ext || 0]}</button>`;
   if (isTxt(d.type)) h += `<button data-a="edit">✎ 글자</button>`;
-  h += `<span class="sp"></span><button data-a="set" title="자세한 설정 (그림을 두 번 눌러도 돼요)">⚙</button><button data-a="lock" title="${d.lock ? '잠금 풀기' : '위치 잠그기'}">${d.lock ? '🔒' : '🔓'}</button>` +
-       `<button data-a="dup" title="복제">⧉</button><button data-a="del" title="삭제">🗑</button>`;
+  h += `<span class="sp"></span><button data-a="set" title="자세한 설정 (그림을 두 번 눌러도 돼요)" aria-label="설정">${svg('gear', 18)}</button><button data-a="lock" title="${d.lock ? '잠금 풀기' : '위치 잠그기'}" aria-label="${d.lock ? '잠금 풀기' : '잠그기'}">${svg(d.lock ? 'lock' : 'unlock', 18)}</button>` +
+       `<button data-a="dup" title="복제" aria-label="복제">${svg('copy', 18)}</button><button data-a="del" class="del" title="이 그림 지우기 (Delete 키)" aria-label="삭제">${svg('trash', 18)}삭제</button>`;
   if (POP === 'c') h += `<div class="pop"><div class="pal">${PALETTE.map(c => `<button data-c="${c}" class="${(d.c || '').toUpperCase() === c ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div>
     <div class="row2">직접 <input type="color" data-cc="1" value="${/^#[0-9a-f]{6}$/i.test(d.c || '') ? d.c.toLowerCase() : '#2962ff'}"> 불투명도 <input type="range" min="10" max="100" step="5" data-op="1" value="${Math.round((d.op ?? 1) * 100)}"> <span>${Math.round((d.op ?? 1) * 100)}%</span></div></div>`;
   if (POP === 'w') h += `<div class="pop" style="left:40px">${[1, 2, 3, 4].map(w => `<button class="opt${(d.w || 2) === w ? ' on' : ''}" data-w="${w}"><i style="border-top:${w}px solid #D1D4DC"></i>${w}px</button>`).join('')}</div>`;
@@ -556,7 +571,7 @@ selbar.addEventListener('click', e => {
   else if (b.dataset.a === 'set') { openDSet(d.id); return; }
   else if (b.dataset.a === 'edit') { askText(d, txt => { if (txt) { d.text = txt; saveDraw(); redraw(); } }, d.text); return; }
   else if (b.dataset.a === 'dup') { const c = JSON.parse(JSON.stringify(d)); c.id = uid(); delete c.lock; c.pts.forEach(p => p.t = l2t(t2l(p.t) + 5)); DRAWS().push(c); SEL = c.id; }
-  else if (b.dataset.a === 'del') { ALLDRAW[SYM] = DRAWS().filter(x => x.id !== d.id); SEL = null; }
+  else if (b.dataset.a === 'del') { ALLDRAW[SYM] = DRAWS().filter(x => x.id !== d.id); SEL = null; say2('지웠어요 (되돌리기로 살릴 수 있어요)'); }
   saveDraw(); redraw();
 });
 // ---------- 그림 자세한 설정 (두 번 누르거나 ⚙) ----------
@@ -672,9 +687,14 @@ flag('magnet', 'magnet', '자석 켬 — 점이 가까운 시가·고가·저가
 flag('keepTool', 'keep', '그리기 모드 유지 — 그린 뒤에도 같은 도구가 계속 선택돼요', '그리기 모드 유지 끔');
 flag('drawLock', 'lock', '그림 모두 잠금 — 실수로 옮겨지지 않아요', '그림 잠금 풀림');
 flag('drawHide', 'eye', '그림 모두 숨김', '그림 보임');
+// 확인 창 (휴대폰 앱에서는 브라우저 confirm() 창이 안 뜨고 그냥 '취소'가 되는 경우가 있어 화면 안 창으로)
+const askm = document.getElementById('askm');
+function askYes(msg, yes, cb) { document.getElementById('askT').textContent = msg; const y = document.getElementById('askY'); y.textContent = yes || '확인';
+  y.onclick = () => { askm.classList.remove('show'); cb(); }; document.getElementById('askN').onclick = () => askm.classList.remove('show'); askm.classList.add('show'); }
+askm.addEventListener('click', e => { if (e.target === askm) askm.classList.remove('show'); });
 tbtn(svg('trash'), '이 종목 그림 모두 지우기', () => { if (!DRAWS().length) { say2('지울 그림이 없어요'); return; }
-  if (!confirm(`이 종목에 그린 그림 ${DRAWS().length}개를 모두 지울까요? (되돌리기로 살릴 수 있어요)`)) return; snapU(); ALLDRAW[SYM] = []; SEL = null; saveDraw(); redraw(); });
-{ const sp2 = document.createElement('div'); sp2.style.flex = '1 1 auto'; toolsEl.appendChild(sp2);
+  askYes(`이 종목에 그린 그림 ${DRAWS().length}개를 모두 지울까요?\n(되돌리기로 살릴 수 있어요)`, '모두 지우기', () => { snapU(); ALLDRAW[SYM] = []; SEL = null; saveDraw(); redraw(); say2('그림을 모두 지웠어요'); }); });
+{ const sp2 = document.createElement('div'); sp2.className = 'tsp'; sp2.style.flex = '1 1 auto'; toolsEl.appendChild(sp2);
   const fb = tbtn(svg('favs'), '즐겨찾는 도구', () => openFly('favs', [['즐겨찾는 도구', PREF.favTools.filter(k => TNAME[k])]], fb)); fb.classList.add('favb'); }
 
 // ================= 지표 =================
@@ -1517,8 +1537,8 @@ sep(bar0);
 tb('undo', '', '되돌리기', undo); tb('redo', '', '다시 하기', redo);
 { const s1 = document.createElement('span'); s1.className = 'sp1'; bar0.appendChild(s1); }
 function resetChart() {
-  if (!confirm('차트 설정을 처음 상태로 되돌릴까요?\n\n켠 지표 버튼 · 아래 패널 · 추가한 지표 · 자석 같은 설정과 그림 모양 기본값이 처음으로 돌아가요.\n(그린 그림 · 즐겨찾기 · 내 지표 세트는 그대로예요)')) return;
-  LS.set(PKEY, {fav: PREF.fav, sets: PREF.sets, recent: PREF.recent}); location.reload(); }
+  askYes('차트 설정을 처음 상태로 되돌릴까요?\n\n켠 지표 버튼 · 아래 패널 · 추가한 지표 · 자석 같은 설정과 그림 모양 기본값이 처음으로 돌아가요.\n(그린 그림 · 즐겨찾기 · 내 지표 세트는 그대로예요)', '되돌리기', () => {
+  LS.set(PKEY, {fav: PREF.fav, sets: PREF.sets, recent: PREF.recent}); location.reload(); }); }
 tb('reset', '초기화', '차트 설정을 처음 상태로', resetChart);
 tb('camera', '', '차트 사진 저장', () => { try { const cv = main.takeScreenshot(); const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = `${SYM}_${D.tf}.png`; a.click(); } catch (e) { say2('사진 저장을 못 했어요'); } });
 
