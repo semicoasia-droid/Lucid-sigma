@@ -115,6 +115,12 @@ _HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewpor
  .sep{width:1px;height:18px;background:#2A2E39;margin:0 3px;flex:none}
  #main{flex:1 1 auto;position:relative;min-height:120px}
  .pane{flex:none;border-top:1px solid #1E2230;position:relative}
+ .rz{position:absolute;left:0;right:64px;height:16px;z-index:7;cursor:ns-resize;touch-action:none;display:flex;align-items:center;justify-content:center}
+ .pane>.rz{top:-8px}
+ .rz i{display:block;width:38px;height:5px;border-radius:3px;background:#3A4050;opacity:.75;transition:background .15s,width .15s}
+ .rz:hover i,.rz.on i{background:#5B8CFF;width:56px;opacity:1}
+ .rz.on{border-top:2px solid #5B8CFF;height:16px}
+ #vrz{left:0}
  .pane .x{position:absolute;right:62px;top:3px;z-index:6;background:#1E2230;border:0;color:#9AA0B4;border-radius:5px;font-size:11px;cursor:pointer;padding:1px 6px}
  .legend{position:absolute;left:8px;top:5px;z-index:5;font-size:12px;pointer-events:none;line-height:1.5;text-shadow:0 0 3px #131722}
  .legend b{color:#fff} .up{color:#ef5350} .dn{color:#5B9CFF}
@@ -411,7 +417,18 @@ function vpan(d) { VOFF += d * VZ; applyVZ(); }
 // 휴대폰 (TradingView 방식): 두 손가락 = 가로 확대·축소만 · 가격 숫자 칸을 한 손가락으로 위아래로 끌기 = 세로 확대·축소 · 두 번 톡톡 = 자동
 lsAxisTouch(mainEl, () => main, () => VZ, v => { if (v == null) { VZ = 1; VOFF = 0; } else VZ = v; applyVZ(); });
 const vol = main.addHistogramSeries({priceFormat: {type: 'volume'}, priceScaleId: 'vol', lastValueVisible: false, priceLineVisible: false});
-main.priceScale('vol').applyOptions({scaleMargins: {top: 0.84, bottom: 0}});
+// 가격 차트 안의 거래량 높이 — 거래량 위쪽 경계(⎯ 손잡이)를 위아래로 끌어 조절 (한국투자증권 앱처럼) · 두 번 톡톡 = 원래대로
+let VOLTOP = Math.min(0.95, Math.max(0.45, +PREF.volTop || 0.84));
+function applyVolTop() {
+  main.priceScale('vol').applyOptions({scaleMargins: {top: VOLTOP, bottom: 0}});
+  candle.priceScale().applyOptions({scaleMargins: {top: 0.06, bottom: Math.min(0.6, 1 - VOLTOP + 0.04)}});
+  const h = document.getElementById('vrz'); if (h) h.style.top = Math.round(mainEl.clientHeight * VOLTOP - 8) + 'px';
+}
+{ const vr = mkResizer(mainEl, () => VOLTOP, (dy, v0) => { VOLTOP = Math.min(0.95, Math.max(0.45, v0 + dy / Math.max(100, mainEl.clientHeight))); applyVolTop(); },
+    v => { PREF.volTop = +v.toFixed(3); savePref(); }, () => { VOLTOP = 0.84; delete PREF.volTop; savePref(); applyVolTop(); }, true);
+  vr.id = 'vrz'; vr.title = '거래량 크기: 위아래로 끌기 · 두 번 누르면 원래대로'; }
+applyVolTop();
+try { new ResizeObserver(() => { try { applyVolTop(); } catch (e) {} }).observe(mainEl); } catch (e) {}
 vol.setData(D.t.map((t, i) => ({time: t, value: V[i] || 0, color: C[i] >= O[i] ? 'rgba(239,83,80,.4)' : 'rgba(41,98,255,.4)'})));
 const lopt = (c, w, dash) => ({color: c, lineWidth: w, lineStyle: dash ? LC.LineStyle.Dotted : LC.LineStyle.Solid, priceLineVisible: false,
   lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf, autoscaleInfoProvider: orig => (vzOn() ? null : orig())});
@@ -624,7 +641,12 @@ const wrap = document.getElementById('wrap'), col = document.getElementById('col
 function addPane(k) { mkPane(k, PANES[k].h, ch => PANES[k].build(ch), () => togglePane(k, false)); }
 function mkPane(k, h0, build, onX, onGear) {
   if (panes[k]) return;
-  const el = document.createElement('div'); el.className = 'pane'; el.dataset.h0 = MOBILE ? Math.round(h0 * 0.8) : h0; el.style.height = el.dataset.h0 + 'px';
+  const el = document.createElement('div'); el.className = 'pane';
+  const saved = (PREF.paneH || {})[k];
+  el.dataset.h0 = saved || (MOBILE ? Math.round(h0 * 0.8) : h0); if (saved) el.dataset.user = '1'; el.style.height = el.dataset.h0 + 'px';
+  mkResizer(el, () => +el.dataset.h0 || el.clientHeight, h => { el.dataset.h0 = h; el.dataset.user = '1'; el.style.height = h + 'px'; },
+    h => { PREF.paneH = {...(PREF.paneH || {}), [k]: h}; savePref(); },
+    () => { const p = {...(PREF.paneH || {})}; delete p[k]; PREF.paneH = p; savePref(); el.dataset.h0 = MOBILE ? Math.round(h0 * 0.8) : h0; delete el.dataset.user; fitPanes(); });
   const lg = document.createElement('div'); lg.className = 'legend'; el.appendChild(lg);
   const x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.title = '지우기'; x.onclick = onX; el.appendChild(x);
   if (onGear) { const g = document.createElement('button'); g.className = 'x g'; g.textContent = '⚙'; g.title = '설정'; g.onclick = onGear; el.appendChild(g); }
@@ -642,11 +664,25 @@ function mkPane(k, h0, build, onX, onGear) {
 function fitPanes() {
   const els = Object.values(panes).map(p => p.el); if (!els.length) return;
   const tot = col.clientHeight || 0; if (tot < 200) return;
-  const want = els.reduce((a, e) => a + (+e.dataset.h0 || 100), 0), room = tot * 0.45;
+  const user = els.some(e => e.dataset.user), want = els.reduce((a, e) => a + (+e.dataset.h0 || 100), 0), room = tot * (user ? 0.8 : 0.45);
   const k = want > room ? room / want : 1;
   els.forEach(e => { e.style.height = Math.max(MOBILE ? 34 : 44, Math.round((+e.dataset.h0 || 100) * k)) + 'px'; });
 }
-window.addEventListener('resize', () => { try { fitPanes(); } catch (e) {} });
+window.addEventListener('resize', () => { try { fitPanes(); applyVolTop(); } catch (e) {} });
+// 패널 높이 조절 손잡이: 패널 위쪽 경계를 위아래로 끌기 (손가락 · 마우스) · 두 번 톡톡 = 원래 크기
+function mkResizer(host, getH, setH, done, reset, isVol) {
+  const r = document.createElement('div'); r.className = 'rz'; r.title = '위아래로 끌어 크기 조절 · 두 번 누르면 원래대로';
+  r.innerHTML = '<i></i>'; host.appendChild(r);
+  let y0 = null, h0 = 0, last = 0;
+  r.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); y0 = e.clientY; h0 = getH(); r.classList.add('on'); try { r.setPointerCapture(e.pointerId); } catch (x) {}
+    const now = Date.now(); if (now - last < 350) { y0 = null; r.classList.remove('on'); reset(); } last = now; });
+  r.addEventListener('pointermove', e => { if (y0 == null) return; e.preventDefault();
+    const tot = col.clientHeight || 600, dy = e.clientY - y0;
+    if (isVol) setH(dy, h0); else setH(Math.round(Math.max(MOBILE ? 34 : 44, Math.min(tot * 0.75, h0 - dy)))); });
+  const end = () => { if (y0 == null) return; y0 = null; r.classList.remove('on'); done(getH()); };
+  r.addEventListener('pointerup', end); r.addEventListener('pointercancel', end);
+  return r;
+}
 function removePane(k) { const p = panes[k]; if (!p) return; charts.splice(charts.indexOf(p.ch), 1); p.ch.remove(); p.el.remove(); delete panes[k]; fitPanes(); }
 function togglePane(k, on) {
   on ? addPane(k) : removePane(k);
