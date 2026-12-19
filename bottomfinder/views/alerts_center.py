@@ -170,6 +170,17 @@ def _ntfy_setup():
     if c3.button(":material/notifications_off: 끄기", key="nt_off", width="stretch"):
         US.set_setting("ntfy_topic", "")
         st.rerun()
+    b1, b2 = st.columns(2)
+    for col, kind, lbl in ((b1, "morning", "☀️ 아침 브리핑 지금 받아 보기"), (b2, "evening", "🌙 저녁 브리핑 지금 받아 보기")):
+        if col.button(lbl, key=f"nt_brief_{kind}", width="stretch", help="매일 오는 브리핑을 지금 한 번 미리 받아 봐요 (내 휴대폰으로만)"):
+            from .. import briefing as BR
+            with st.spinner("뉴스 모으는 중… (10초 안팎)"):
+                try:
+                    ok, why = A.ntfy_send(topic, BR.brief(kind, watch=W.load()))
+                except Exception as e:  # noqa: BLE001
+                    ok, why = False, str(e)[:120]
+            _ntfy_recent.clear()
+            (st.success if ok else st.error)("보냈어요. 휴대폰 ntfy 를 확인하세요." if ok else f"보내지 못했어요 — {why}")
     recent = _ntfy_recent(topic)
     with st.expander(f"최근 24시간 보낸 알림 {len(recent) if recent is not None else '?'}건 · 안 올 때"):
         if recent:
