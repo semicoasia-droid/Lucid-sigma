@@ -169,7 +169,10 @@ def _ntfy_setup():
             with st.spinner("뉴스 모으는 중… (10초 안팎)"):
                 try:
                     ok, why = True, ""
-                    for part in BR.brief_parts(kind, watch=W.load()):
+                    import time as _t
+                    for j, part in enumerate(BR.brief_parts(kind, watch=W.load())):
+                        if j:
+                            _t.sleep(1.5)               # 같은 초에 보내면 휴대폰에서 순서가 섞임
                         o1, w1 = A.ntfy_send(topic, part)
                         ok, why = ok and o1, why or w1
                 except Exception as e:  # noqa: BLE001

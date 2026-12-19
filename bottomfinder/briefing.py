@@ -387,7 +387,10 @@ def run_for_user(settings: dict, watch: list[dict] | None, send, state: dict, no
     for kind in due_briefs(settings, done, now):
         try:
             ok = False
-            for part in brief_parts(kind, now, watch):
+            import time as _t
+            for j, part in enumerate(brief_parts(kind, now, watch)):
+                if j:
+                    _t.sleep(1.5)                       # ntfy 는 초 단위로 기록 → 같은 초면 순서가 섞여 (1/3)(2/3)(3/3) 차례가 바뀜
                 ok = send(part) or ok
             if ok:
                 n += 1
