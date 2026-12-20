@@ -461,7 +461,7 @@ class DrawLayer {
       ctx.setLineDash([]); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(P.x, P.y, 3, 0, 7); ctx.fill();
       if (LASTPT === 'touch') { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(P.x, P.y, 11, 0, 7); ctx.stroke(); }
       if (pt) { label(ctx, f(pt.p), sz.width - 2, P.y, '#363A45', '#fff', 'r');
-        const dt = new Date(pt.t * 1000).toISOString(); label(ctx, D.intraday ? dt.slice(5, 16).replace('T', ' ') : dt.slice(0, 10), P.x, sz.height - 11, '#363A45', '#fff', 'c'); }
+        const dt = new Date((D.intraday ? kst(pt.t) : pt.t) * 1000).toISOString(); label(ctx, D.intraday ? dt.slice(5, 16).replace('T', ' ') : dt.slice(0, 10), P.x, sz.height - 11, '#363A45', '#fff', 'c'); }
       ctx.restore(); } }); }
 }
 const drawLayer = new DrawLayer(); candle.attachPrimitive(drawLayer);

@@ -69,7 +69,7 @@ const prOpenKst = t => { const sym = String(typeof SYM !== 'undefined' ? SYM : '
   if (/\.(KS|KQ)$/i.test(sym) || /^\d{6}$/.test(sym)) return ' · 09:00~';
   if (sym.includes('.') || sym.includes('=') || sym.startsWith('^')) return '';
   try { const z = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', timeZoneName: 'short'}).format(new Date(t * 1000 + 5 * 3600e3)); return z.includes('EDT') ? ' · KST 22:30~' : ' · KST 23:30~'; } catch (e) { return ''; } };
-const prDate = i => { const d = new Date(D.t[i] * 1000), z = n => String(n).padStart(2, '0'), s = `${String(d.getUTCFullYear()).slice(2)}.${z(d.getUTCMonth() + 1)}.${z(d.getUTCDate())}`;
+const prDate = i => { const d = new Date((D.intraday ? kst(D.t[i]) : D.t[i]) * 1000), z = n => String(n).padStart(2, '0'), s = `${String(d.getUTCFullYear()).slice(2)}.${z(d.getUTCMonth() + 1)}.${z(d.getUTCDate())}`;
   return D.intraday ? `${s} ${z(d.getUTCHours())}:${z(d.getUTCMinutes())}` : s; };
 const prCol = (inst, j, d) => { try { return colOf(inst, j); } catch (e) { return d; } };
 

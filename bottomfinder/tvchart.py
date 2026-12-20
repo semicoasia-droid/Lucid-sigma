@@ -33,6 +33,41 @@ def _bar_index(times: np.ndarray, ts: pd.Timestamp) -> int | None:
     return i
 
 
+_SRC_TZ = {"crypto": "UTC", "us": "America/New_York", "kr": "Asia/Seoul", "jp": "Asia/Tokyo", "cn": "Asia/Shanghai", "hk": "Asia/Hong_Kong"}
+
+
+def kst_offsets(idx: pd.Index, ticker: str) -> list[list[int]]:
+    """분봉 시각(거래소 현지 벽시계)을 한국 시간으로 보여 주기 위한 더할 초 — [[시작 시각, 초], ...] (바뀌는 곳만).
+    계산(하루 묶음 · 세션)은 현지 시각 그대로 두고 화면 글자만 KST로 바꾼다."""
+    try:
+        from . import data as D
+        t = str(ticker or "").upper()
+        if t.startswith("^") or "=" in t:
+            return []
+        src = _SRC_TZ.get(D.market_of(t))
+        if not src or src == "Asia/Seoul" or len(idx) == 0:
+            return []
+        di = pd.DatetimeIndex(idx).tz_localize(None)
+        loc = di.tz_localize(src, ambiguous="NaT", nonexistent="shift_forward")
+        kst = loc.tz_convert("Asia/Seoul").tz_localize(None)
+        off = ((kst - di) // pd.Timedelta(seconds=1)).to_numpy()
+        ep = to_epoch_local(di)
+        out: list[list[int]] = []
+        for e, o in zip(ep, off):
+            if pd.isna(o):
+                continue
+            o = int(o)
+            if not out or out[-1][1] != o:
+                out.append([int(e), o])
+        return out
+    except Exception:
+        return []
+
+
+def to_epoch_local(di: pd.DatetimeIndex):
+    return ((di - pd.Timestamp("1970-01-01")) // pd.Timedelta(seconds=1)).to_numpy()
+
+
 def build(px: pd.DataFrame, bf: pd.DataFrame, tf: pd.DataFrame, plan: dict | None, *, key: str = "chart",
           tf_name: str = "일", intraday: bool = False, bars_per_day: float = 1.0, height: int = 720,
           currency: str = "USD", compare: dict[str, pd.Series] | None = None, events: list[dict] | None = None,
@@ -93,6 +128,7 @@ def build(px: pd.DataFrame, bf: pd.DataFrame, tf: pd.DataFrame, plan: dict | Non
         "mk": markers, "ev": ev, "lines": lines, "sr": sr, "cmp": cmp,
         "intraday": intraday, "bpd": bars_per_day, "nd": nd, "cur": currency, "key": key, "tf": tf_name,
         "days": default_days, "score": show_score, "page": page, "name": name,
+        "koff": kst_offsets(px.index, key) if intraday else [],
     }
     data.update(extra or {})
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
@@ -147,6 +183,9 @@ _HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewpor
 </div>
 <script>
 const D = __DATA__;
+// 분봉 시각을 한국 시간(KST)으로 보여 주기: 계산은 현지 시각 그대로, 글자만 바꿈
+const KOFF = D.koff || []; const KCOIN = KOFF.length === 1 && KOFF[0][1] === 32400 && !/\.|=|\^/.test(String(D.key || ''));
+const kst = t => { if (!KOFF.length) return t; let o = KOFF[0][1]; for (let k = 0; k < KOFF.length && KOFF[k][0] <= t; k++) o = KOFF[k][1]; return t + o; };
 const escH = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 const LC = LightweightCharts;
 const N = D.t.length;
@@ -204,8 +243,13 @@ const base = {
   timeScale: {borderColor: '#2A2E39', timeVisible: D.intraday, secondsVisible: false, rightOffset: 6, barSpacing: 7},
   handleScroll: {mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false},
   handleScale: {mouseWheel: true, pinch: true, axisPressedMouseMove: {time: true, price: true}, axisDoubleClickReset: true},
-  autoSize: true, localization: {locale: 'ko-KR'},
+  autoSize: true, localization: {locale: 'ko-KR', ...(KOFF.length ? {timeFormatter: t => dstr(t)} : {})},
 };
+if (KOFF.length) base.timeScale.tickMarkFormatter = (t, type) => { const d = new Date(kst(t) * 1000), z = n => String(n).padStart(2, '0');   // 시간축 글자: 한국 시간
+  const mid = d.getUTCHours() === 0 && d.getUTCMinutes() === 0, hm = `${z(d.getUTCHours())}:${z(d.getUTCMinutes())}`;
+  // 24시간 시장(코인)은 날짜 표시를 한국 자정에 · 주식은 그날 장 시작 봉에 (그 시각의 한국 날짜)
+  if (type === 0) return String(d.getUTCFullYear()); if (type === 1) return `${d.getUTCMonth() + 1}월`;
+  if (type === 2) return mid || !KCOIN ? `${d.getUTCDate()}일` : hm; return mid ? `${d.getUTCDate()}일` : hm; };
 const mainEl = document.getElementById('main');
 const main = LC.createChart(mainEl, base);
 // 휴대폰: 오른쪽 가격 숫자 칸을 누르고 위아래로 끌면 세로 크기 조절 (차트 본문에서 위아래로 밀면 지금처럼 화면 스크롤)
@@ -724,7 +768,7 @@ function money(v) { if (v == null || !isFinite(v)) return '-'; const c = D.cur;
   if (c === 'JPY') return v >= 1e12 ? (v / 1e12).toFixed(2) + '조엔' : (v / 1e8).toFixed(1) + '억엔';
   const sym = {USD: '$', CNY: '¥', HKD: 'HK$'}[c] || ''; return v >= 1e9 ? sym + (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? sym + (v / 1e6).toFixed(1) + 'M' : sym + Math.round(v).toLocaleString(); }
 const WK = ['일', '월', '화', '수', '목', '금', '토'];
-function dstr(t) { const d = new Date(t * 1000), s = d.toISOString(); if (D.intraday) return s.slice(0, 16).replace('T', ' ') + ` (${WK[d.getUTCDay()]})`;
+function dstr(t) { if (D.intraday) t = kst(t); const d = new Date(t * 1000), s = d.toISOString(); if (D.intraday) return s.slice(0, 16).replace('T', ' ') + ` (${WK[d.getUTCDay()]})`;
   if (D.tf === '월') return s.slice(0, 7); return s.slice(0, 10) + ` (${WK[d.getUTCDay()]})`; }
 const SIG = new Map(D.mk.map(m => [m.i, m])), EVI = new Map(); D.ev.forEach(e => EVI.set(e.i, (EVI.get(e.i) || []).concat([e])));
 const E50 = ema(C, 50), E200 = ema(C, 200);
