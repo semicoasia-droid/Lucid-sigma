@@ -357,7 +357,11 @@ const baseStyle = t => ({c: defColor(t), w: (XT[t] && XT[t].w) || (t === 'hline'
 const styleOf = t => Object.assign(baseStyle(t), PREF.dstyle[t] || {});
 const rememberStyle = d => { PREF.dstyle[d.type] = {c: d.c, w: d.w, ls: d.ls || 0, op: d.op ?? 1}; savePref(); };
 let CUR = null, TOOL = 'cursor', TEMP = null, SEL = null, DRAG = null, FIXED = 0, DOWN = null, BLOCK = false;
-const FIB = [[0, '#9AA0B4'], [0.236, '#FF5252'], [0.382, '#FF9100'], [0.5, '#4CAF50'], [0.618, '#26C6DA'], [0.786, '#2962FF'], [1, '#9AA0B4']];
+// 피보나치 레벨별 색 (흔히 쓰는 기본 배색) · 기본은 0~1, 확장(1.272 · 1.618 · 2.618)은 설정에서 켬
+const FIB_ALL = [[0, '#787B86'], [0.236, '#F23645'], [0.382, '#FF9800'], [0.5, '#4CAF50'], [0.618, '#089981'], [0.786, '#00BCD4'], [1, '#787B86'], [1.272, '#2962FF'], [1.618, '#9C27B0'], [2.618, '#E040FB']];
+const FIB_DEF = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+const FIB = FIB_ALL.filter(([lv]) => FIB_DEF.includes(lv));
+const fibOf = d => { const L = Array.isArray(d.flv) && d.flv.length ? d.flv : FIB_DEF; return FIB_ALL.filter(([lv]) => L.includes(lv)); };
 const rgba = (hex, a) => { const h = hex.replace('#', ''); const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
 function posPts(d) {   // 롱/숏: [진입, 손절, 목표] (그리는 중이면 손익비 2 로 목표 계산)
   if (d.pts.length >= 3) return d.pts; const e = d.pts[0], s = d.pts[1] || e, long = d.type === 'long';
@@ -389,11 +393,15 @@ function drawOne(ctx, W, Hh, d, sel) {
     line(a, b); if (d.pts[2]) { line(a2, b2); ctx.setLineDash([4, 4]); const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.6;
       line({x: a.x, y: (a.y + a2.y) / 2}, {x: b.x, y: (b.y + b2.y) / 2}); ctx.globalAlpha = ga; ctx.setLineDash(LS_); } }
   else if (t === 'fib') { const p0 = d.pts[0].p, p1 = d.pts[1].p, x0 = Math.min(P[0].x, P[1].x), x1 = Math.max(P[0].x, P[1].x, x0 + 40);
-    ctx.setLineDash([4, 3]); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(154,160,180,.5)'; line(P[0], P[1]); ctx.setLineDash([]);
-    let py = null; FIB.forEach(([lv, col]) => { const pr = p1 + (p0 - p1) * lv, y = candle.priceToCoordinate(pr); if (y == null) return;
-      if (py != null) { ctx.fillStyle = rgba(col, 0.07); ctx.fillRect(x0, Math.min(py, y), x1 - x0, Math.abs(y - py)); }
-      ctx.strokeStyle = col; ctx.lineWidth = 1; line({x: x0, y}, {x: x1, y}); ctx.font = '700 11px Pretendard, sans-serif'; ctx.fillStyle = col; ctx.textBaseline = 'bottom';
-      ctx.fillText(`${lv} (${f(pr)})`, x0 + 3, y - 2); py = y; }); }
+    ctx.setLineDash([4, 3]); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(154,160,180,.5)'; line(P[0], P[1]); ctx.setLineDash(LS_);
+    const lvs = fibOf(d).map(([lv, col]) => ({lv, col, pr: p1 + (p0 - p1) * lv})).map(o => ({...o, y: candle.priceToCoordinate(o.pr)})).filter(o => o.y != null);
+    if (!d.nofband) lvs.forEach((o, k) => { if (!k) return; const q = lvs[k - 1]; ctx.fillStyle = rgba(o.col, d.fill ?? 0.1); ctx.fillRect(x0, Math.min(q.y, o.y), x1 - x0, Math.abs(o.y - q.y)); });
+    lvs.forEach(o => { ctx.strokeStyle = o.col; ctx.lineWidth = d.w || 1; line({x: x0, y: o.y}, {x: x1, y: o.y}); });
+    // 오른쪽 끝에 레벨 색 말풍선 "0.618 (가격)" — 꼬리 끝이 선 끝에 닿음
+    let lastY = -99; lvs.slice().sort((a, b) => a.y - b.y).forEach(o => { const txt = `${o.lv} (${f(o.pr)})`; ctx.font = '700 10.5px Pretendard, sans-serif';
+      const w = Math.ceil(ctx.measureText(txt).width) + 10, h = 16, right = x1 + 8 + w <= W - 2; let y = o.y - h / 2; if (y < lastY + h + 1) y = lastY + h + 1; lastY = y;
+      if (typeof bubOne === 'function') bubOne(ctx, {txt, c: o.col, fg: '#fff'}, right ? x1 + 8 : x1 - w - 8, y, w, h, x1, o.y, 10.5, 5, ctx.globalAlpha);
+      else { ctx.fillStyle = o.col; ctx.textBaseline = 'bottom'; ctx.fillText(txt, x0 + 3, o.y - 2); } }); }
   else if (t === 'rect') { const x = Math.min(P[0].x, P[1].x), y = Math.min(P[0].y, P[1].y), w = Math.abs(P[1].x - P[0].x), h = Math.abs(P[1].y - P[0].y);
     ctx.fillStyle = rgba(c, d.fill ?? 0.14); ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h); }
   else if (t === 'measure') { const [a, b] = P, up = d.pts[1].p >= d.pts[0].p, col = up ? '#ef5350' : '#2962FF';
@@ -434,7 +442,7 @@ function hitOne(d, q, tol) {
   if (t === 'chan') { const off = chanOff(d), a2 = sp({t: d.pts[0].t, p: d.pts[0].p + off}), b2 = sp({t: d.pts[1].t, p: d.pts[1].p + off});
     return dseg(q, P[0], P[1]) <= tol || dseg(q, a2, b2) <= tol; }
   if (t === 'fib') { const p0 = d.pts[0].p, p1 = d.pts[1].p, x0 = Math.min(P[0].x, P[1].x) - tol, x1 = Math.max(P[0].x, P[1].x, x0 + 40) + tol;
-    return q.x >= x0 && q.x <= x1 && FIB.some(([lv]) => { const y = candle.priceToCoordinate(p1 + (p0 - p1) * lv); return y != null && Math.abs(q.y - y) <= tol; }); }
+    return q.x >= x0 && q.x <= x1 && fibOf(d).some(([lv]) => { const y = candle.priceToCoordinate(p1 + (p0 - p1) * lv); return y != null && Math.abs(q.y - y) <= tol; }); }
   if (t === 'rect' || t === 'measure') return inBox(q, P[0], P[1], tol);
   if (t === 'long' || t === 'short') { const [e, s, g] = posPts(d).map(sp), w = Math.max(20, Math.abs(s.x - e.x));
     return inBox(q, {x: Math.min(e.x, s.x), y: Math.min(s.y, g.y)}, {x: Math.min(e.x, s.x) + w, y: Math.max(s.y, g.y)}, tol); }
@@ -620,6 +628,10 @@ function openDSet(id) {
   if (!NOLINE.includes(d.type) && d.type !== 'text') h += `<label>굵기<select data-k="w">${[1, 1.5, 2, 3, 4].map(w => `<option ${(d.w || 2) === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label>
     <label>선 종류<select data-k="ls">${LSN.map((n, k) => `<option value="${k}" ${(d.ls || 0) === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
   if (d.type === 'rect' || d.type === 'chan') h += `<label>배경 진하기 (%)<input type="number" min="0" max="80" step="5" data-k="fill" value="${Math.round((d.fill ?? (d.type === 'rect' ? 0.14 : 0.1)) * 100)}"></label>`;
+  if (d.type === 'fib') { const L = Array.isArray(d.flv) && d.flv.length ? d.flv : FIB_DEF;
+    h += `<label>레벨 사이 색 띠<input type="checkbox" data-k="fband" ${d.nofband ? '' : 'checked'}></label>
+    <label>띠 진하기 (%)<input type="number" min="0" max="40" step="2" data-k="fill" value="${Math.round((d.fill ?? 0.1) * 100)}"></label>
+    <div style="display:flex;flex-wrap:wrap;gap:6px 10px;font-size:13px;color:#C8CCD8">${FIB_ALL.map(([lv, col]) => `<label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" data-k="flv:${lv}" ${L.includes(lv) ? 'checked' : ''}><span style="color:${col};font-weight:800">${lv}</span></label>`).join('')}</div>`; }
   if (d.type === 'trend' || d.type === 'ray') h += `<label>선 늘리기<select data-k="ext">${['없음', '오른쪽으로', '양쪽으로'].map((n, k) => `<option value="${k}" ${(d.ext || 0) === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
   if (isTxt(d.type)) h += `<label>글자<input type="text" data-k="text" value="${(d.text || '').replace(/"/g, '&quot;')}" style="width:170px"></label>
     <label>글자 크기<select data-k="fs">${[11, 13, 16, 20, 24, 30].map(v => `<option ${(d.fs || 13) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -638,6 +650,8 @@ dsetF.addEventListener('input', e => {
   if (k === 'c') d.c = v.toUpperCase(); else if (k === 'op') d.op = Math.max(0.1, Math.min(1, (+v || 100) / 100));
   else if (k === 'w') d.w = +v; else if (k === 'ls') { d.ls = +v; delete d.dash; } else if (k === 'fill') d.fill = Math.max(0, Math.min(0.8, (+v || 0) / 100));
   else if (k === 'ext') d.ext = +v; else if (k === 'text') d.text = v.slice(0, 80); else if (k === 'fs') d.fs = +v;
+  else if (k === 'fband') d.nofband = !el.checked;
+  else if (k && k.startsWith('flv:')) { const lv = +k.slice(4), L = (Array.isArray(d.flv) && d.flv.length ? d.flv : FIB_DEF).filter(x => x !== lv); if (el.checked) L.push(lv); d.flv = L.sort((a, b) => a - b); }
   else if (k === 'bg') d.nobg = !el.checked; else if (k === 'lbl') d.nolbl = !el.checked; else if (k === 'lock') d.lock = el.checked;
   else if (/^p\d$/.test(k) && isFinite(parseFloat(v))) { if (d.type === 'long' || d.type === 'short') d.pts = posPts(d); d.pts[+k[1]].p = parseFloat(v); }
   redraw();

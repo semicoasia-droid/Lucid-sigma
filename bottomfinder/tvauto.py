@@ -61,7 +61,7 @@ AUTO_HTML = r"""
 AUTO_JS = r"""
 // ================= 실시간 자동 분석 · AI 차트패턴 (모두 이 기기 브라우저에서 계산) =================
 const AUTO_ITEMS = [['trend', '추세선'], ['sr', '지지·저항선'], ['chan', '평행 채널'], ['fib', '피보나치'], ['ob', '오더블록'], ['fvg', 'FVG (가격 빈틈)'], ['brk', '이탈·돌파 표시']];
-PREF.auto = Object.assign({on: false, pat: false, trend: true, sr: true, chan: true, fib: true, ob: true, fvg: true, brk: true},
+PREF.auto = Object.assign({on: false, pat: false, trend: true, sr: true, chan: true, fib: true, fibBand: true, ob: true, fvg: true, brk: true},
   PREF.auto && typeof PREF.auto === 'object' && !Array.isArray(PREF.auto) ? PREF.auto : {});
 Object.assign(ICON, {
   auto: '<path d="M3 18l5-6 4 3 8-9"/><path d="M15 6h5v5"/><path d="M3 21.5h18" stroke-dasharray="2 2.5"/>',
@@ -229,7 +229,7 @@ function aPat(ctx, col) { if (aHatch[col]) return aHatch[col];
   return (aHatch[col] = ctx.createPattern(c, 'repeat')); }
 const aAlpha = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
 // ---------- 말풍선 이름표: 꼬리 끝(●)이 가리키는 봉·가격에 정확히 닿음 · 겹치면 비켜 놓음 · 누르면 강조 ----------
-let BUB = [], BUB_LAST = [], BUB_PEND = false, BUB_HL = null;
+let BUB = [], BUB_LAST = [], BUB_PEND = false, BUB_HL = null, BUB_T0 = 0;
 function bubBegin() { if (BUB_PEND) return; BUB_PEND = true; setTimeout(() => { BUB_LAST = BUB; BUB = []; BUB_PEND = false; }, 0); }
 const bubHit = (r, x, y, pad) => x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
 // list: {txt, c, fg, i, p, dir(-1 위 · 1 아래), mode('c' 가운데 · 'r' 오른쪽 끝 가격표 · 'l' 오른쪽으로), tg: {box:[a,b,lo,hi]} | {seg:[a,pa,b,pb]} | {pts:[[i,v],...]} | {hl:p}}
@@ -252,7 +252,7 @@ function bubDraw(ctx, sz, X, Y, list) {
     it.y = Math.max(1, Math.min(best, sz.height - h - 1));
     const id = `${it.b.txt}@${it.b.i ?? ''}:${it.b.p}`;
     BUB.push({x: it.x, y: it.y, w: it.w, h, id, b: it.b, ax: it.ax, ay: it.ay}); it.id = id; });
-  items.forEach(it => bubOne(ctx, it.b, it.x, it.y, it.w, h, it.ax, it.ay, fs, pad, BUB_HL && BUB_HL !== it.id ? .35 : 1));
+  items.forEach(it => bubOne(ctx, it.b, it.x, it.y, it.w, h, it.ax, it.ay, fs, pad, BUB_HL && BUB_HL !== it.id ? .75 : 1));
 }
 function bubOne(ctx, b, x, y, w, h, ax, ay, fs, pad, alpha) {
   const col = b.c || '#9AA0B4'; ctx.save(); ctx.globalAlpha = alpha;
@@ -275,18 +275,19 @@ class BubHL {
   attached({requestUpdate}) { this._req = requestUpdate; } detached() {} updateAllViews() {} paneViews() { return [this._view]; }
   update() { if (this._req) this._req(); }
   _draw(tg) { if (!BUB_HL) return; const all = BUB.length ? BUB : BUB_LAST, it = all.find(r => r.id === BUB_HL); if (!it) return;
+    const k = Math.min(1, (performance.now() - BUB_T0) / 150); if (k < 1) requestAnimationFrame(() => bubHL.update());   // 150ms 동안 부드럽게
     tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => { const ts = main.timeScale(), X = i => ts.logicalToCoordinate(i), Y = p => candle.priceToCoordinate(p), b = it.b, col = b.c || '#9AA0B4', t = b.tg || {};
-      ctx.save(); ctx.fillStyle = 'rgba(11,14,20,.5)'; ctx.fillRect(0, 0, sz.width, sz.height);
-      ctx.strokeStyle = col; ctx.fillStyle = aAlpha(col, .22); ctx.lineWidth = 2.5; ctx.shadowColor = col; ctx.shadowBlur = 8;
+      ctx.save(); ctx.fillStyle = `rgba(11,14,20,${(.2 * k).toFixed(3)})`; ctx.fillRect(0, 0, sz.width, sz.height);   // 다른 그림은 살짝만 (약 80% 유지)
+      ctx.strokeStyle = aAlpha(col, .85 * k); ctx.fillStyle = aAlpha(col, .12 * k); ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
       if (t.box) { const [a, e, lo, hi] = t.box, x0 = X(a), x1 = X(e), y0 = Y(hi), y1 = Y(lo); if ([x0, x1, y0, y1].every(v => v != null)) { const xa = Math.max(0, Math.min(x0, x1)), xb = Math.min(sz.width, Math.max(x0, x1)); ctx.fillRect(xa, y0, xb - xa, y1 - y0); ctx.strokeRect(xa, y0, xb - xa, y1 - y0); } }
       else if (t.seg) { const [a, pa, e, pb] = t.seg, p1 = [X(a), Y(pa)], p2 = [X(e), Y(pb)]; if (p1.concat(p2).every(v => v != null)) { ctx.beginPath(); ctx.moveTo(...p1); ctx.lineTo(...p2); ctx.stroke(); } }
       else if (t.pts) { ctx.beginPath(); let st = false; t.pts.forEach(([i, v]) => { const x = X(i), y = Y(v); if (x == null || y == null) return; st ? ctx.lineTo(x, y) : ctx.moveTo(x, y); st = true; }); ctx.stroke(); }
       else if (t.hl != null || b.mode === 'r') { const y = Y(t.hl ?? b.p); if (y != null) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(sz.width, y); ctx.stroke(); } }
-      ctx.shadowBlur = 0; ctx.restore();
+      ctx.setLineDash([]); ctx.restore();
       bubOne(ctx, b, it.x, it.y, it.w, it.h, it.ax, it.ay, MOBILE ? 10 : 10.5, 5, 1); }); }
 }
 const bubHL = new BubHL();
-function bubSet(id) { if (id === BUB_HL) return; BUB_HL = id; try { autoLayer.update(); } catch (e) {} try { proLayer.update(); } catch (e) {} bubHL.update(); }
+function bubSet(id) { if (id === BUB_HL) return; BUB_HL = id; BUB_T0 = performance.now(); try { autoLayer.update(); } catch (e) {} try { proLayer.update(); } catch (e) {} bubHL.update(); }
 const bubAt = pt => { if (!pt) return null; const all = BUB.length ? BUB : BUB_LAST; for (let k = all.length - 1; k >= 0; k--) if (bubHit(all[k], pt.x, pt.y, MOBILE ? 6 : 2)) return all[k].id; return null; };
 main.subscribeCrosshairMove(prm => { if (MOBILE) return; bubSet(bubAt(prm && prm.point)); });
 main.subscribeClick(prm => { if (!MOBILE) return; const id = bubAt(prm && prm.point); bubSet(id && id !== BUB_HL ? id : null); });
@@ -313,10 +314,14 @@ class AutoLayer {
       if (R.chan) { const c = R.chan; seg(c.a, c.reg(c.a) + c.up, c.b, c.reg(c.b) + c.up, aAlpha(c.c, 0.8), 1.3, [5, 4]); seg(c.a, c.reg(c.a) + c.dn, c.b, c.reg(c.b) + c.dn, aAlpha(c.c, 0.8), 1.3, [5, 4]);
         seg(c.a, c.reg(c.a), c.b, c.reg(c.b), aAlpha(c.c, 0.35), 1, [2, 4]);
         const ia = vis(c.a); BL.push({txt: c.txt, c: c.c, i: ia, p: c.reg(ia) + c.up, dir: -1, tg: {seg: [c.a, c.reg(c.a) + c.up, c.b, c.reg(c.b) + c.up]}}); }
+      const fcol = r => (FIB_ALL.find(([lv]) => Math.abs(lv - r) < 1e-6) || [0, '#9AA0B4'])[1];
+      if (PREF.auto.fibBand !== false) { const core = R.fib.filter(q => !q.ext).slice().sort((a, b) => a.r - b.r);   // 레벨 사이 옅은 색 띠
+        core.forEach((q, k) => { if (!k) return; const o = core[k - 1], xa = X(q.a), xb = X(q.b), y1 = Y(q.p), y2 = Y(o.p); if ([xa, xb, y1, y2].some(v => v == null)) return;
+          ctx.fillStyle = aAlpha(fcol(q.r), 0.1); ctx.fillRect(Math.max(0, xa), Math.min(y1, y2), Math.min(sz.width, xb) - Math.max(0, xa), Math.abs(y2 - y1)); }); }
       R.fib.forEach(q => { const xa = X(q.a), xb = X(q.b), y = Y(q.p); if (xa == null || xb == null || y == null || y < -20 || y > sz.height + 20) return;
-        const key = q.r === 0.5 || q.r === 0.618, col = q.ext ? 'rgba(77,208,225,.75)' : key ? 'rgba(255,213,79,.8)' : 'rgba(154,160,180,.55)';
-        ctx.strokeStyle = col; ctx.lineWidth = key || q.ext ? 1.2 : 1; ctx.setLineDash(q.ext ? [6, 4] : [2, 3]); ctx.beginPath(); ctx.moveTo(Math.max(0, xa), y); ctx.lineTo(Math.min(sz.width, xb), y); ctx.stroke(); ctx.setLineDash([]);
-        BL.push({txt: `${q.r} · ${f(q.p)}`, c: q.ext ? '#4DD0E1' : key ? '#FFD54F' : '#9AA0B4', i: vis(q.a), p: q.p, dir: -1, mode: 'l', tg: {seg: [q.a, q.p, q.b, q.p]}}); });
+        const col = fcol(q.r);
+        ctx.strokeStyle = aAlpha(col, .85); ctx.lineWidth = 1.1; ctx.setLineDash(q.ext ? [6, 4] : []); ctx.beginPath(); ctx.moveTo(Math.max(0, xa), y); ctx.lineTo(Math.min(sz.width, xb), y); ctx.stroke(); ctx.setLineDash([]);
+        BL.push({txt: `${q.r} (${f(q.p)})`, c: col, fg: '#fff', p: q.p, i: q.b, mode: 'r', tg: {seg: [q.a, q.p, q.b, q.p]}}); });
       R.lines.forEach(l => { ctx.globalAlpha = l.al || 1; seg(l.a, l.pa, l.b, l.pb, l.c, l.w, l.dash); ctx.globalAlpha = 1; });
       R.boxes.forEach(b => { const below = b.hi < C[N - 1]; BL.push({txt: b.txt, c: b.c, i: vis(b.a), p: below ? b.lo : b.hi, dir: below ? 1 : -1, tg: {box: [b.a, b.b, b.lo, b.hi]}}); });
       (R.pats || []).forEach(p => { const col = p.dir > 0 ? '#00E676' : p.dir < 0 ? '#FF5252' : '#FFD54F';
@@ -348,7 +353,7 @@ function setPat(on) { PREF.auto.pat = !!on; savePref(); autoRefresh();
 const autom = document.getElementById('autom'), autoF = document.getElementById('autoF');
 function renderAutoSet() {
   autoF.innerHTML = `<div class="aswitch"><div><b>실시간 자동</b><small>차트가 새 시세로 다시 그려질 때마다 새로 계산해요</small></div><button class="apill${PREF.auto.on ? ' on' : ''}" data-am="on">${PREF.auto.on ? '켜짐' : '꺼짐'}</button></div>
-    <div><div class="hint" style="padding:0 0 6px">그릴 것 고르기 (여러 개)</div><div class="apills">${AUTO_ITEMS.map(([k, n]) => `<button class="apill${PREF.auto[k] ? ' on' : ''}" data-am="${k}">${n}</button>`).join('')}</div></div>
+    <div><div class="hint" style="padding:0 0 6px">그릴 것 고르기 (여러 개)</div><div class="apills">${AUTO_ITEMS.map(([k, n]) => `<button class="apill${PREF.auto[k] ? ' on' : ''}" data-am="${k}">${n}</button>`).join('')}<button class="apill${PREF.auto.fibBand !== false ? ' on' : ''}" data-am="fibBand">피보나치 색 띠</button></div></div>
     <div class="aswitch"><div><b>AI 차트패턴</b><small>쌍바닥·쌍봉 · 헤드앤숄더 · 삼각수렴 · 쐐기 · 깃발을 계산으로 찾아요 (유료 AI 없음)</small></div><button class="apill${PREF.auto.pat ? ' on' : ''}" data-am="pat">${PREF.auto.pat ? '켜짐' : '꺼짐'}</button></div>
     <div class="hint" style="padding:0">이름표 뜻: <b>지지 N회</b> = 그 가격에서 N번 받쳐 줌 · <b>이탈</b> = 지지선 아래로 내려감 · <b>돌파</b> = 저항선 위로 올라감 · <b>OB</b> = 큰 움직임이 시작된 봉(오더블록) · <b>FVG N% 채움</b> = 급하게 움직여 생긴 빈틈을 얼마나 메웠는지 · 공부·참고용이에요.</div>`; }
 function openAutoSet() { renderAutoSet(); autom.classList.add('show'); }

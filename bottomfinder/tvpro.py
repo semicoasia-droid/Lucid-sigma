@@ -64,6 +64,11 @@ function prSignals(th, flt) { const s = prScore(), ev = [], chop = flt ? prChopp
     if (s[i] >= th && s[i - 1] < th) ev.push({i, dir: 1, s: s[i]}); else if (s[i] <= -th && s[i - 1] > -th) ev.push({i, dir: -1, s: s[i]}); }
   return ev; }
 const prMax = () => MOBILE ? 5 : 9;
+// 장 시작 시각을 한국 시각으로 (한국 주식 09:00 · 미국 주식 23:30, 서머타임이면 22:30)
+const prOpenKst = t => { const sym = String(typeof SYM !== 'undefined' ? SYM : '');
+  if (/\.(KS|KQ)$/i.test(sym) || /^\d{6}$/.test(sym)) return ' · 09:00~';
+  if (sym.includes('.') || sym.includes('=') || sym.startsWith('^')) return '';
+  try { const z = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', timeZoneName: 'short'}).format(new Date(t * 1000 + 5 * 3600e3)); return z.includes('EDT') ? ' · KST 22:30~' : ' · KST 23:30~'; } catch (e) { return ''; } };
 const prDate = i => { const d = new Date(D.t[i] * 1000), z = n => String(n).padStart(2, '0'), s = `${String(d.getUTCFullYear()).slice(2)}.${z(d.getUTCMonth() + 1)}.${z(d.getUTCDate())}`;
   return D.intraday ? `${s} ${z(d.getUTCHours())}:${z(d.getUTCMinutes())}` : s; };
 const prCol = (inst, j, d) => { try { return colOf(inst, j); } catch (e) { return d; } };
@@ -226,19 +231,26 @@ Object.assign(IND, {
         if (!s || s.c !== c || Math.abs(s.al - al) > 0.05) { const prev = s; flush(i); s = {c, al, pts: [], bot: []}; if (prev && e1[i - 1] != null) { s.pts.push([i - 1, e1[i - 1]]); s.bot.push([i - 1, e2[i - 1]]); } }
         s.pts.push([i, e1[i]]); s.bot.push([i, e2[i]]); }
       flush(N); return {bg}; }},
-  sess: {nm: '세션 고가·저가 · 개장 범위', pro: 1, al: 'session high low asia london new york opening range orb 세션 아시아 런던 뉴욕 개장 30분', cat: 'trend', ov: 1, ps: [['d', '최근 며칠', 3], ['m', '개장 범위 (분)', 30]], cs: ['#FFB74D', '#4FC3F7', '#BA68C8'],
+  sess: {nm: '세션 고가·저가 · 개장 범위', pro: 1, al: 'session high low asia london new york opening range orb 세션 아시아 런던 뉴욕 개장 30분', cat: 'trend', ov: 1, ps: [['d', '최근 며칠 (거래일)', 3], ['m', '개장 범위 (분)', 30]], cs: ['#FFB74D', '#4FC3F7', '#BA68C8'],
     desc: '분봉 전용 · 코인 = 아시아 · 런던 · 뉴욕 시간대 고가·저가 상자 · 주식 = 장 시작 후 30분 범위(돌파를 많이 봐요)', sd: '시간대별 고가·저가',
     calc: () => [], lab: () => D.coin ? '세션 고·저' : '개장 범위',
     draw: (p, inst) => { if (!D.intraday) return {fg: [{note: '세션 표시는 분봉 차트에서 보여요'}]};
-      const bg = [], fg = [], days = Math.max(1, Math.round(p.d)), d0 = prDay(D.t[N - 1]) - days + 1;
-      const box = (a, b, lo, hi, c, txt) => { bg.push({box: [a - .4, b + .4, lo, hi], c, al: .1, line: 1}); fg.push({pill: {i: a, p: hi, dy: -9, txt, c, fg: '#0E1117', al: 'l', small: 1, tg: {box: [a - .4, b + .4, lo, hi]}}}); };
-      if (D.coin) { const S = [['아시아', 0, 8, prCol(inst, 0, '#FFB74D')], ['런던', 7, 16, prCol(inst, 1, '#4FC3F7')], ['뉴욕', 13, 22, prCol(inst, 2, '#BA68C8')]];
-        for (let d = d0; d <= d0 + days - 1; d++) S.forEach(([nm, h0, h1, c]) => { let a = -1, b = -1, hi = -Infinity, lo = Infinity;
+      // 시각: 코인 = UTC 벽시계 · 주식 = 그 거래소 현지 시각 (야후 기준). 이름표는 한국 시각(KST)으로 적어 줌
+      const bg = [], fg = [], days = Math.max(1, Math.round(p.d)), dt = [];
+      for (let i = Math.max(1, N - 400); i < N; i++) dt.push(D.t[i] - D.t[i - 1]); dt.sort((a, b) => a - b);
+      const bi = dt.length ? dt[Math.floor(dt.length / 2)] : 3600;   // 봉 하나 길이(초)
+      const dayList = []; for (let i = N - 1; i >= 0 && dayList.length < days; i--) { const d = prDay(D.t[i]); if (!dayList.includes(d)) dayList.push(d); }
+      const box = (a, b, lo, hi, c, txt) => { bg.push({box: [a - .4, b + .4, lo, hi], c, al: .06, line: 1});
+        fg.push({pill: {i: a, p: hi, dy: -1, txt, c, fg: '#0E1117', al: 'l', small: 1, tg: {box: [a - .4, b + .4, lo, hi]}}}); };
+      if (D.coin) { if (bi > 3600) return {fg: [{note: '세션 상자는 1시간봉 이하에서 보여요 (봉 경계가 세션 시각과 안 맞음)'}]};
+        const S = [['아시아', 0, 8, '09~17시', prCol(inst, 0, '#FFB74D')], ['런던', 7, 16, '16~01시', prCol(inst, 1, '#4FC3F7')], ['뉴욕', 13, 22, '22~07시', prCol(inst, 2, '#BA68C8')]];
+        dayList.forEach(d => S.forEach(([nm, h0, h1, kst, c]) => { let a = -1, b = -1, hi = -Infinity, lo = Infinity;
           for (let i = 0; i < N; i++) { const t = D.t[i]; if (prDay(t) !== d) continue; const hr = (t % 86400) / 3600; if (hr < h0 || hr >= h1) continue; if (a < 0) a = i; b = i; hi = Math.max(hi, H[i]); lo = Math.min(lo, L[i]); }
-          if (a >= 0) box(a, b, lo, hi, c, nm); }); }
-      else { for (let d = d0; d <= d0 + days - 1; d++) { let a = -1, b = -1, e = -1, hi = -Infinity, lo = Infinity, t0 = null;
-          for (let i = 0; i < N; i++) { const t = D.t[i]; if (prDay(t) !== d) continue; if (t0 == null) t0 = t; e = i; if (t - t0 < p.m * 60) { if (a < 0) a = i; b = i; hi = Math.max(hi, H[i]); lo = Math.min(lo, L[i]); } }
-          if (a >= 0) { box(a, b, lo, hi, prCol(inst, 0, '#FFB74D'), `개장 ${Math.round(p.m)}분`); fg.push({seg: [b, hi, e, hi], c: prCol(inst, 0, '#FFB74D'), w: 1, dash: [3, 3]}); fg.push({seg: [b, lo, e, lo], c: prCol(inst, 0, '#FFB74D'), w: 1, dash: [3, 3]}); } } }
+          if (a >= 0) box(a, b, lo, hi, c, `${nm} (KST ${kst})`); })); }
+      else { const mins = Math.max(Math.round(p.m), Math.round(bi / 60)), lab = bi / 60 > p.m ? `개장 첫 봉 ${mins >= 60 ? mins / 60 + '시간' : mins + '분'}` : `개장 ${mins}분`;
+        dayList.forEach(d => { let a = -1, b = -1, e = -1, hi = -Infinity, lo = Infinity, t0 = null;
+          for (let i = 0; i < N; i++) { const t = D.t[i]; if (prDay(t) !== d) continue; if (t0 == null) t0 = t; e = i; if (t - t0 < mins * 60) { if (a < 0) a = i; b = i; hi = Math.max(hi, H[i]); lo = Math.min(lo, L[i]); } }
+          if (a >= 0 && e > b) { const c = prCol(inst, 0, '#FFB74D'); box(a, b, lo, hi, c, lab + prOpenKst(D.t[a])); fg.push({seg: [b, hi, e, hi], c, w: 1, dash: [3, 3]}); fg.push({seg: [b, lo, e, lo], c, w: 1, dash: [3, 3]}); } }); }
       return {bg, fg}; }},
   chex: {nm: '샹들리에 손절선 (ATR)', pro: 1, al: 'chandelier exit atr trailing stop 샹들리에 손절 트레일링', cat: 'trend', ov: 1, ps: [['n', '기간', 22], ['m', 'ATR 배수', 3]], cs: ['#00E676', '#FF5252'], w: 2,
     desc: '최근 최고가에서 ATR × 배수만큼 아래(오를 때) · 최저가에서 위(내릴 때) — 이 선이 깨지면 추세가 꺾였을 수 있어요', sd: '흔들림을 감안한 손절선',

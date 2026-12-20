@@ -117,9 +117,9 @@ _HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewpor
  .pane{flex:none;border-top:1px solid #1E2230;position:relative}
  .rz{position:absolute;left:0;right:64px;height:16px;z-index:7;cursor:ns-resize;touch-action:none;display:flex;align-items:center;justify-content:center}
  .pane>.rz{top:-8px}
- .rz i{display:block;width:38px;height:5px;border-radius:3px;background:#3A4050;opacity:.75;transition:background .15s,width .15s}
- .rz:hover i,.rz.on i{background:#5B8CFF;width:56px;opacity:1}
- .rz.on{border-top:2px solid #5B8CFF;height:16px}
+ /* 칸 크기 조절: 평소엔 안 보임(얇은 경계선만) · PC 는 커서만 ↕ · 휴대폰은 꾹 누르면 켜짐 */
+ .rz i{display:block;width:100%;height:1px;background:transparent;transition:background .15s}
+ .rz.on i{background:rgba(91,140,255,.55)}
  #vrz{left:0}
  .pane .x{position:absolute;right:62px;top:3px;z-index:6;background:#1E2230;border:0;color:#9AA0B4;border-radius:5px;font-size:11px;cursor:pointer;padding:1px 6px}
  .legend{position:absolute;left:8px;top:5px;z-index:5;font-size:12px;pointer-events:none;line-height:1.5;text-shadow:0 0 3px #131722}
@@ -675,16 +675,24 @@ function fitPanes() {
 window.addEventListener('resize', () => { try { fitPanes(); applyVolTop(); } catch (e) {} });
 // 패널 높이 조절 손잡이: 패널 위쪽 경계를 위아래로 끌기 (손가락 · 마우스) · 두 번 톡톡 = 원래 크기
 function mkResizer(host, getH, setH, done, reset, isVol) {
-  const r = document.createElement('div'); r.className = 'rz'; r.title = '위아래로 끌어 크기 조절 · 두 번 누르면 원래대로';
+  const r = document.createElement('div'); r.className = 'rz'; r.title = '위아래로 끌어 크기 조절 (휴대폰은 꾹 누른 채 밀기) · 두 번 누르면 원래대로';
   r.innerHTML = '<i></i>'; host.appendChild(r);
-  let y0 = null, h0 = 0, last = 0;
-  r.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); y0 = e.clientY; h0 = getH(); r.classList.add('on'); try { r.setPointerCapture(e.pointerId); } catch (x) {}
-    const now = Date.now(); if (now - last < 350) { y0 = null; r.classList.remove('on'); reset(); } last = now; });
-  r.addEventListener('pointermove', e => { if (y0 == null) return; e.preventDefault();
+  let y0 = null, h0 = 0, last = 0, tm = null, sx = 0, sy = 0, pid = null;
+  const start = y => { y0 = y; h0 = getH(); r.classList.add('on'); };
+  const stop = () => { clearTimeout(tm); tm = null; };
+  r.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { r.setPointerCapture(e.pointerId); } catch (x) {}
+    const now = Date.now(); if (now - last < 350) { stop(); y0 = null; r.classList.remove('on'); reset(); last = 0; return; } last = now;
+    if (e.pointerType === 'mouse') { start(e.clientY); return; }
+    // 손가락: 0.4초 꾹 눌러야 조절 모드 (그 전에 움직이면 아무 일도 없음)
+    sx = e.clientX; sy = e.clientY; pid = e.pointerId; stop();
+    tm = setTimeout(() => { tm = null; start(sy); try { navigator.vibrate && navigator.vibrate(12); } catch (x) {} }, 400); });
+  r.addEventListener('pointermove', e => {
+    if (tm && Math.hypot(e.clientX - sx, e.clientY - sy) > 8) { stop(); return; }
+    if (y0 == null) return; e.preventDefault();
     const tot = col.clientHeight || 600, dy = e.clientY - y0;
     if (isVol) setH(dy, h0); else setH(Math.round(Math.max(MOBILE ? 34 : 44, Math.min(tot * 0.75, h0 - dy)))); });
-  const end = () => { if (y0 == null) return; y0 = null; r.classList.remove('on'); done(getH()); };
-  r.addEventListener('pointerup', end); r.addEventListener('pointercancel', end);
+  const end = () => { stop(); if (y0 == null) return; y0 = null; r.classList.remove('on'); done(getH()); };
+  r.addEventListener('pointerup', end); r.addEventListener('pointercancel', end); r.addEventListener('lostpointercapture', end);
   return r;
 }
 function removePane(k) { const p = panes[k]; if (!p) return; charts.splice(charts.indexOf(p.ch), 1); p.ch.remove(); p.el.remove(); delete panes[k]; fitPanes(); }
