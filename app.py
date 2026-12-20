@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 from pathlib import Path
@@ -742,7 +743,7 @@ def page_chart():
             _warm("an", raw)
     if a is None:
         EL.note("종목 데이터 없음", "분석/차트에 필요한 가격 데이터를 받지 못함")
-        st.error("데이터를 찾을 수 없습니다. 검색창에서 종목을 다시 선택하세요.")
+        _no_data(raw)
         return
     if not full or not _is_ready("ev", a.ticker):
         _wait_full(raw, a.ticker)
@@ -826,6 +827,24 @@ def _anx_popular():
                 + "".join(_anx_row(t, nm, _anx_px(t, q.get(t))) for t, nm in _ANX_POP) + "</div>", unsafe_allow_html=True)
 
 
+def _no_data(raw: str) -> None:
+    """시세가 없는 종목: 친절한 안내 (검색 목록에는 있지만 무료 시세에 가격이 없는 경우)."""
+    tk = str(raw or "").upper()
+    why = ("코넥스 종목은 무료 시세(야후)에 가격이 없어요." if tk.endswith(".KQ") and tk.split(".")[0] in _konex_codes()
+           else "아주 작은 종목 · 새로 상장한 종목 · 거래 정지 · 상장 폐지 종목은 무료 시세에 가격이 없을 수 있어요.")
+    st.info(f"데이터 없음 — '{raw}' 종목의 가격 데이터를 받지 못해 차트를 열 수 없어요. {why} 다른 종목을 검색해 보세요.")
+
+
+@functools.lru_cache(maxsize=1)
+def _konex_codes() -> frozenset:
+    try:
+        import json as _j
+        from bottomfinder import search as _S
+        return frozenset(r[2] for r in _j.loads(_S.EXT_FILE.read_text(encoding="utf-8"))["rows"] if r[4] == "KONEX")
+    except Exception:  # noqa: BLE001
+        return frozenset()
+
+
 def analyze_home():
     """📈 분석 첫 화면 — 증권사 앱처럼: 최근 본 종목 · 인기 종목(시세) · 지금 바닥권 상위. 누르면 바로 분석."""
     import html as _h
@@ -874,7 +893,7 @@ def page_analyze():
     _pre.shutdown(wait=False)
     if a is None:
         EL.note("종목 데이터 없음", "분석/차트에 필요한 가격 데이터를 받지 못함")
-        st.error("데이터를 찾을 수 없습니다. 검색창에서 종목을 다시 선택하세요.")
+        _no_data(raw)
         return
     mkt = {"us": "해외" if "." in a.ticker else "미국", "kr": "한국", "crypto": "코인", "jp": "일본", "cn": "중국", "hk": "홍콩"}[a.market]
     if st.session_state.get("_recent_last") != a.ticker:

@@ -78,14 +78,21 @@ export default function (component) {
   const { data, parentElement, setTriggerValue } = component;
   let root = parentElement.querySelector('.sbx');
   // 즉시 검색 색인 (static/search_index.json) — 한 번만 받아 둔다
+  const mkRow = (r, i) => ({s: r[0], n: r[1], a: r[2], t: r[3], e: r[4], g: r[5], i,
+                             S: r[0].toUpperCase(), B: r[0].toUpperCase().split(/[.\-=]/)[0].replace('^', ''),
+                             N: (r[1] + ' ' + r[2]).toLowerCase().replace(/\s+/g, ' ')});
   if (!window.__bfIdx) {
-    window.__bfIdx = fetch('app/static/search_index.json', {cache: 'force-cache'}).then(r => r.ok ? r.json() : {rows: []})
-      .then(j => (j.rows || []).map((r, i) => ({s: r[0], n: r[1], a: r[2], t: r[3], e: r[4], g: r[5], i,
-                                             S: r[0].toUpperCase(), B: r[0].toUpperCase().split(/[.\-=]/)[0].replace('^', ''),
-                                             N: (r[1] + ' ' + r[2]).toLowerCase().replace(/\s+/g, ' ')})))
+    window.__bfIdx = fetch('app/static/search_index.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : {rows: []})
+      .then(j => (j.rows || []).map(mkRow))
       .catch(() => []);
-    window.__bfIdx.then(rows => { window.__bfRows = rows; });
+    // 전체 종목 (한국 전 종목 · 미국 상장 전부 · 업비트/빗썸 코인) — 첫 화면이 느려지지 않게 잠시 뒤 받아 같은 목록 뒤에 덧붙임
+    window.__bfIdx.then(rows => { window.__bfRows = rows;
+      const more = () => fetch('app/static/search_index_ext.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : {rows: []})
+        .then(j => { const n0 = rows.length; (j.rows || []).forEach((r, k) => rows.push(mkRow(r, n0 + k))); window.__bfExt = true; }).catch(() => {});
+      setTimeout(() => (window.requestIdleCallback || (f => f()))(more, {timeout: 3000}), 1500); });
   }
+  const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';   // 초성 검색 (ㅅㅅㅈㅈ → 삼성전자)
+  const choOf = t => [...String(t || '')].map(ch => { const c = ch.charCodeAt(0) - 0xAC00; return c >= 0 && c < 11172 ? CHO[Math.floor(c / 588)] : ch; }).join('').replace(/\s/g, '');
   const tvNorm = q => {   // 트레이딩뷰 표기: NASDAQ:AAPL → AAPL · BTCUSDT / BINANCE:BTCUSDT / KRW-BTC → BTC-USD
     let u = q.trim().toUpperCase().replace(/\s+/g, ''); if (u.includes(':')) u = u.split(':').pop();
     u = u.replace(/\.P$/, '');
@@ -101,10 +108,11 @@ export default function (component) {
       top = {symbol: sym, name: tm.tv + ' · ' + (tm.n || (r0 ? (r0.a && /[가-힣]/.test(r0.a) ? r0.a : r0.n) : sym)), type: r0 ? r0.t : '트레이딩뷰',
              exchange: r0 ? r0.e : '-', region: r0 ? r0.g : '', tv: tm.tv}; }
     const q = tvNorm(q0);
-    const Q = q.toUpperCase(), ql = q.toLowerCase().replace(/\s+/g, ' '), qn = ql.replace(/\s/g, '');
+    const Q = q.toUpperCase(), ql = q.toLowerCase().replace(/\s+/g, ' '), qn = ql.replace(/\s/g, ''), cho = /^[ㄱ-ㅎ]{2,}$/.test(qn);
     const out = [];
     for (const r of rows) {
       let sc = -1;
+      if (cho) { if (r.C == null) r.C = choOf(r.n) + ' ' + choOf(r.a); if (r.C.startsWith(qn)) sc = 2; else if (r.C.includes(qn)) sc = 3; if (sc >= 0) out.push([sc, r.i, r]); continue; }
       if (r.S === Q || r.B === Q) sc = 0;
       else if (r.S.startsWith(Q)) sc = 1;
       else if (r.N.startsWith(ql) || r.N.replace(/\s/g, '').startsWith(qn)) sc = 2;

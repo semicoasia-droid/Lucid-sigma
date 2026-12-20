@@ -1500,9 +1500,11 @@ let csHi = 0, csList = [], sType = '', sCty = '';
 async function idxRows() {
   try { if (parent.__bfRows && parent.__bfRows.length) return parent.__bfRows;
     if (parent.__bfIdx) { await parent.__bfIdx; if (parent.__bfRows && parent.__bfRows.length) return parent.__bfRows; } } catch (e) {}
-  if (!window.__rows) window.__rows = fetch(new URL('app/static/search_index.json', parent.location.href), {cache: 'force-cache'}).then(r => r.json())
-    .then(j => (j.rows || []).map((r, i) => ({s: r[0], n: r[1], a: r[2], t: r[3], e: r[4], g: r[5], i, S: r[0].toUpperCase(),
-      B: r[0].toUpperCase().split(/[.\-=]/)[0].replace('^', ''), N: (r[1] + ' ' + r[2]).toLowerCase().replace(/\s+/g, ' ')}))).catch(() => []);
+  const mk = (r, i) => ({s: r[0], n: r[1], a: r[2], t: r[3], e: r[4], g: r[5], i, S: r[0].toUpperCase(),
+      B: r[0].toUpperCase().split(/[.\-=]/)[0].replace('^', ''), N: (r[1] + ' ' + r[2]).toLowerCase().replace(/\s+/g, ' ')});
+  const get = f => fetch(new URL('app/static/' + f, parent.location.href), {cache: 'no-cache'}).then(r => r.json()).then(j => j.rows || []).catch(() => []);
+  if (!window.__rows) window.__rows = get('search_index.json').then(b => b.map(mk)).then(rows => {   // 전체 종목은 뒤이어 받아 덧붙임
+    get('search_index_ext.json').then(x => { const n0 = rows.length; x.forEach((r, k) => rows.push(mk(r, n0 + k))); }); return rows; });
   return window.__rows; }
 const esc = t => String(t || '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
 const korName = r => r.a && /[가-힣]/.test(r.a) ? r.a : r.n;
@@ -1522,9 +1524,10 @@ async function csFind(q) {
   let top = null; const tm = tvMap(q);   // 트레이딩뷰 표기(GOLD · BTCUSDT · SPX · USDKRW · BINANCE:ETHUSDT …) → 맨 위에
   if (tm) { const r0 = tm.code ? rows.find(r => r.B === tm.s && /\.(KS|KQ)$/.test(r.s)) : rows.find(r => r.S === tm.s.toUpperCase());
     top = Object.assign({}, r0 || {s: tm.code ? tm.s + '.KS' : tm.s, n: tm.n || tm.s, a: '', t: /코인/.test(tm.n) ? '코인' : /지수/.test(tm.n) ? '지수' : '', e: '', g: '', i: -1}, {tv: tm.tv}); }
-  const Q = q.toUpperCase().replace(/\s/g, ''), ql = q.toLowerCase().replace(/\s+/g, ' '), qn = ql.replace(/\s/g, ''), out = [];
+  const Q = q.toUpperCase().replace(/\s/g, ''), ql = q.toLowerCase().replace(/\s+/g, ' '), qn = ql.replace(/\s/g, ''), out = [], cho = /^[ㄱ-ㅎ]{2,}$/.test(qn);
   const wl = sType === '★' ? new Set((D.watch || []).map(w => w.t)) : null;
   for (const r of rows) { if (wl ? !wl.has(r.s) : !okF(r)) continue; let sc = -1;
+    if (cho) { if (r.C == null) r.C = choOf(r.n).replace(/\s/g, '') + ' ' + choOf(r.a).replace(/\s/g, ''); if (r.C.startsWith(qn)) sc = 2; else if (r.C.includes(qn)) sc = 3; if (sc >= 0) out.push([sc, r.i, r]); continue; }   // 초성 (ㅅㅅㅈㅈ → 삼성전자)
     if (r.S === Q || r.B === Q) sc = 0; else if (r.S.startsWith(Q) || r.B.startsWith(Q)) sc = 1;
     else if (r.N.startsWith(ql) || r.N.replace(/\s/g, '').startsWith(qn)) sc = 2;
     else if (r.N.split(' ').some(w => w.startsWith(ql))) sc = 3; else if (qn.length >= 2 && r.N.replace(/\s/g, '').includes(qn)) sc = 4;

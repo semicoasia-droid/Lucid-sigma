@@ -233,6 +233,15 @@ _INDICES = [("^KS11", "코스피 KOSPI"), ("^KQ11", "코스닥 KOSDAQ"), ("^GSPC
             ("^TNX", "미국 10년물 금리"), ("DX-Y.NYB", "달러인덱스 DXY")]
 
 
+def _coin_en(n: str) -> str:   # 'Bitcoin Cash 비트코인캐시' → 'Bitcoin Cash'
+    return re.split(r"\s+(?=[가-힣])", n, maxsplit=1)[0]
+
+
+def _coin_ko(n: str) -> str:   # → '비트코인캐시'
+    p = re.split(r"\s+(?=[가-힣])", n, maxsplit=1)
+    return p[1] if len(p) > 1 else ""
+
+
 def build_index(us_ko: int = 300) -> int:
     """색인 파일을 만든다. 행 = [티커, 이름, 다른 이름(한글 등), 종류, 거래소, 지역]. 중요(시총) 순."""
     import json
@@ -277,7 +286,7 @@ def build_index(us_ko: int = 300) -> int:
     kos += [""] * (len(us) - len(kos))
 
     for c, n in list(COINS.items())[:6]:
-        add(f"{c}-USD", n.split(" ")[0], n.split(" ", 1)[-1], "코인", "CRYPTO", "코인")
+        add(f"{c}-USD", _coin_en(n), _coin_ko(n), "코인", "CRYPTO", "코인")
     for (u, ko), (mv, code, nm, mk, etf) in zip(zip(us[:40], kos[:40]), sorted(kr, reverse=True)[:40]):
         add(u["ticker"], u["name"], ko, "주식", "US", "미국")
         add(f"{code}.{'KQ' if mk == 'KOSDAQ' else 'KS'}", nm, code, "ETF" if etf else "주식", mk, "한국")
@@ -290,7 +299,7 @@ def build_index(us_ko: int = 300) -> int:
     for t, n in _ETFS.items():
         add(t, n, "", "ETF", "US", "미국")
     for c, n in COINS.items():
-        add(f"{c}-USD", n.split(" ")[0], n.split(" ", 1)[-1], "코인", "CRYPTO", "코인")
+        add(f"{c}-USD", _coin_en(n), _coin_ko(n), "코인", "CRYPTO", "코인")
     for t, n in _INDICES:
         add(t, n, "", "지수", "-", "지수")
     root = INDEX_FILE.parent.parent
@@ -305,8 +314,111 @@ def build_index(us_ko: int = 300) -> int:
     return len(rows)
 
 
+# ---------------------------------------------------------------------------
+# 전체 종목 색인 (static/search_index_ext.json) — 한국에서 거래할 수 있는 종목 전부 (무료 공개 목록 · 키 없음)
+#   한국: KRX 상장법인 목록(코스피·코스닥·코넥스 · 리츠 포함) + 네이버 ETF · ETN 전체
+#   미국: NASDAQ Trader 심볼 목록 (NASDAQ · NYSE · NYSE American · NYSE Arca · Cboe BZX · ETF 표시) — 시험·워런트·권리·유닛·우선주 제외
+#   코인: 업비트 · 빗썸 원화 마켓 전부 + 업비트 USDT 마켓 (한글 이름 포함) → 시세는 야후 XXX-USD
+#   기본 색인(인기 종목 1,900여 개)에 없는 것만 담고, 검색창이 열린 뒤 따로 받아 덧붙인다 → 첫 화면은 느려지지 않음.
+#   매일 GitHub Actions(dt-daily)가 다시 만든다: python -m bottomfinder.search ext
+# ---------------------------------------------------------------------------
+EXT_FILE = INDEX_FILE.with_name("search_index_ext.json")
+_US_EX = {"N": "NYSE", "A": "NYSE American", "P": "NYSE Arca", "Z": "Cboe BZX", "V": "IEX"}
+# 많이 찾는 미국 레버리지·인버스 ETF 한글 이름 (검색용)
+_US_KO = {"BITU": "비트코인 2배", "BITX": "비트코인 2배", "SBIT": "비트코인 인버스 -2배", "ETHU": "이더리움 2배", "ETHT": "이더리움 2배",
+          "SOXL": "반도체 3배", "SOXS": "반도체 인버스 -3배", "TQQQ": "나스닥100 3배", "SQQQ": "나스닥100 인버스 -3배", "QLD": "나스닥100 2배",
+          "UPRO": "S&P500 3배", "SPXL": "S&P500 3배", "SPXU": "S&P500 인버스 -3배", "SSO": "S&P500 2배", "NVDL": "엔비디아 2배", "NVDU": "엔비디아 2배",
+          "TSLL": "테슬라 2배", "TSLQ": "테슬라 인버스", "CONL": "코인베이스 2배", "MSTU": "마이크로스트래티지 2배", "MSTX": "마이크로스트래티지 2배",
+          "MSTZ": "마이크로스트래티지 인버스 -2배", "TMF": "미국 장기채 3배", "TMV": "미국 장기채 인버스 -3배", "FNGU": "빅테크 3배", "TECL": "기술주 3배",
+          "LABU": "바이오 3배", "YINN": "중국 3배", "UVXY": "VIX 1.5배", "AAPU": "애플 2배", "AMZU": "아마존 2배", "GGLL": "구글 2배", "METU": "메타 2배",
+          "PLTU": "팔란티어 2배", "AMDL": "AMD 2배", "IBIT": "비트코인 현물 ETF", "ETHA": "이더리움 현물 ETF"}
+
+
+def build_ext_index() -> dict:
+    import json
+    import re as _re
+
+    import requests
+    H = {"User-Agent": "Mozilla/5.0"}
+    have = set()
+    try:
+        have = {r[0].upper() for r in json.loads(INDEX_FILE.read_text(encoding="utf-8"))["rows"]}
+    except Exception:
+        pass
+    rows: list[list] = []
+    seen = set(have)
+    cnt = {"kr": 0, "us": 0, "coin": 0}
+
+    def add(sym, name, alt, typ, ex, region, k):
+        u = sym.upper()
+        cnt[k] += 1   # 전체 수 (기본 색인에 있는 것 포함)
+        if u in seen:
+            return
+        seen.add(u)
+        rows.append([sym, name or sym, alt or "", typ, ex, region])
+
+    def get(url, **kw):
+        r = requests.get(url, headers=H, timeout=30, **kw)
+        r.raise_for_status()
+        return r
+
+    # ---- 한국: KRX 상장법인 (코스피 · 코스닥 · 코넥스)
+    t = get("https://kind.krx.co.kr/corpgeneral/corpList.do?method=download&searchType=13").content.decode("euc-kr", "replace")
+    for tr in _re.findall(r"<tr>(.*?)</tr>", t, _re.S)[1:]:
+        td = [_re.sub(r"<.*?>|\s+", " ", x).strip() for x in _re.findall(r"<td[^>]*>(.*?)</td>", tr, _re.S)]
+        if len(td) < 3 or not _re.fullmatch(r"[0-9A-Z]{6}", td[2]):
+            continue
+        nm, mk, code = td[0], td[1], td[2]
+        ex = {"유가": "KOSPI", "코스닥": "KOSDAQ", "코넥스": "KONEX"}.get(mk, mk)
+        typ = "스팩" if "스팩" in nm else "리츠" if "리츠" in nm.replace("메리츠", "") else "주식"
+        add(f"{code}.{'KS' if ex == 'KOSPI' else 'KQ'}", nm, code, typ, ex, "한국", "kr")
+    # ETF · ETN (모두 코스피)
+    for url, key, typ in (("https://finance.naver.com/api/sise/etfItemList.nhn", "etfItemList", "ETF"),
+                          ("https://finance.naver.com/api/sise/etnItemList.nhn", "etnItemList", "ETN")):
+        for it in get(url).json()["result"][key]:
+            add(f"{it['itemcode']}.KS", it["itemname"], it["itemcode"], typ, "KOSPI", "한국", "kr")
+    # ---- 미국: NASDAQ Trader 심볼 목록
+    bad = _re.compile(r"\b(warrants?|rights?|units?|subunits?)\b|test (stock|issue)", _re.I)
+
+    def us(sym, name, etf, ex):
+        if not sym or any(c in sym for c in "$^~") or bad.search(name or ""):
+            return
+        if "." in sym and not _re.fullmatch(r"[A-Z]+\.[A-Z]", sym):   # BRK.B 같은 2종 주식만
+            return
+        y = sym.replace(".", "-")
+        nm = _re.sub(r"\s*-?\s*(New )?(Class [A-Z] )?(Common Stock|Ordinary Shares|American Depositary Shares|Common Shares).*$", "", name or y).strip() or y
+        typ = "ETF" if etf == "Y" else "ADR" if "Depositary" in (name or "") else "주식"
+        add(y, nm, _US_KO.get(y, ""), typ, ex, "미국", "us")
+    for ln in get("https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt").text.splitlines()[1:]:
+        f = ln.split("|")
+        if len(f) >= 7 and f[3] == "N":
+            us(f[0], f[1], f[6], "NASDAQ")
+    for ln in get("https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt").text.splitlines()[1:]:
+        f = ln.split("|")
+        if len(f) >= 7 and f[6] == "N":
+            us(f[0], f[1], f[4], _US_EX.get(f[2], f[2]))
+    # ---- 코인: 업비트 · 빗썸 원화 마켓 + 업비트 USDT 마켓 (시세는 야후 XXX-USD)
+    coins = {}
+    for url, exn in (("https://api.upbit.com/v1/market/all", "UPBIT"), ("https://api.bithumb.com/v1/market/all", "BITHUMB")):
+        try:
+            for x in get(url).json():
+                q, b = x["market"].split("-", 1)
+                if q in ("KRW", "USDT") and b not in coins:
+                    coins[b] = (x.get("english_name") or b, x.get("korean_name") or "", exn)
+        except Exception:
+            pass
+    for b, (en, ko, exn) in coins.items():
+        add(f"{b}-USD", en, ko, "코인", exn, "코인", "coin")
+    EXT_FILE.write_text(json.dumps({"v": 1, "n": cnt, "rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    return {"rows": len(rows), **cnt}
+
+
 if __name__ == "__main__":
-    print("색인", build_index(), "개 →", INDEX_FILE)
+    import sys
+    if sys.argv[1:] == ["ext"]:
+        print("전체 색인", build_ext_index(), "→", EXT_FILE)
+    else:
+        print("색인", build_index(), "개 →", INDEX_FILE)
 
 
 # ---------------------------------------------------------------------------
@@ -350,7 +462,8 @@ function tvMap(q0) {
   const FX = new Set(TVT.fx);
   if (s.length === 6 && FX.has(s.slice(0, 3)) && FX.has(s.slice(3))) { const a = s.slice(0, 3), b = s.slice(3);
     return R(a === 'USD' ? b + '=X' : s + '=X', a + '/' + b + ' 환율'); }
-  let t = s.replace(/[-\/_]/g, ''); if (t.startsWith('KRW') && t.length > 3) t = t.slice(3);
+  let t = s.replace(/[-\/_]/g, ''), krw = false; if (t.startsWith('KRW') && t.length > 3) { t = t.slice(3); krw = /^[A-Z0-9]{2,12}$/.test(t); }
+  if (krw && !(t.length === 3 && FX.has(t))) return R(t + '-USD', (TVT.coins[t] || t) + ' · 코인');   // 업비트 · 빗썸 표기 KRW-BTC → BTC-USD
   const cx = ['BINANCE', 'UPBIT', 'BYBIT', 'COINBASE', 'BITHUMB', 'OKX', 'KRAKEN', 'BITGET', 'CRYPTO', 'MEXC', 'GATEIO', 'KUCOIN'].includes(ex);
   for (const q of ['USDT', 'USDC', 'BUSD', 'FDUSD', 'PERP', 'USD', 'KRW']) {
     if (t.endsWith(q) && t.length > q.length) { const b = t.slice(0, -q.length);
