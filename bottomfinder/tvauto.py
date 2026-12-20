@@ -233,11 +233,28 @@ let BUB = [], BUB_LAST = [], BUB_PEND = false, BUB_HL = null, BUB_T0 = 0;
 function bubBegin() { if (BUB_PEND) return; BUB_PEND = true; setTimeout(() => { BUB_LAST = BUB; BUB = []; BUB_PEND = false; }, 0); }
 const bubHit = (r, x, y, pad) => x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
 // list: {txt, c, fg, i, p, dir(-1 위 · 1 아래), mode('c' 가운데 · 'r' 오른쪽 끝 가격표 · 'l' 오른쪽으로), tg: {box:[a,b,lo,hi]} | {seg:[a,pa,b,pb]} | {pts:[[i,v],...]} | {hl:p}}
+const bubMode = () => PREF.bubMode || 'dim';   // dim 흐리게(기본) · full 진하게 · hide 숨기기
+function bubTidy(list, Y) {   // 겹침 줄이기: 다 채워졌거나 뚫린 오래된 것 빼기 → 가까운 같은 이름 합치기 → 현재가에서 먼 것 줄이기
+  const cur = C[N - 1];
+  let L = list.filter(b => b && b.txt && !/뚫린|100% 채움|무효/.test(b.txt));
+  const out = [];
+  L.forEach(b => { const ay = Y(b.p); const m = out.find(o => o.txt0 === b.txt && o.mode === b.mode && Math.abs((o.i ?? 0) - (b.i ?? 0)) <= 25 && ay != null && o.ay0 != null && Math.abs(o.ay0 - ay) <= 40);
+    if (m) { m.n++; return; } out.push({...b, txt0: b.txt, ay0: ay, n: 1}); });
+  out.forEach(o => { if (o.n > 1) o.txt = `${o.txt0} ×${o.n}`; });
+  // 중요: 현재가 바로 위 · 아래의 지지/저항 하나씩, 진행 중인 패턴
+  const sr = out.filter(o => /지지|저항|매물대|OB/.test(o.txt0));
+  const up = sr.filter(o => o.p >= cur).sort((a, b) => a.p - b.p)[0], dn = sr.filter(o => o.p < cur).sort((a, b) => b.p - a.p)[0];
+  out.forEach(o => { if (o === up || o === dn || /형성 중|진행/.test(o.txt0) || o.imp) o.imp = 1; });
+  const MAX = MOBILE ? 6 : 9; if (out.length <= MAX) return out;
+  const keep = out.filter(o => o.imp), rest = out.filter(o => !o.imp).sort((a, b) => Math.abs(a.p - cur) - Math.abs(b.p - cur));
+  return keep.concat(rest.slice(0, Math.max(0, MAX - keep.length)));
+}
 function bubDraw(ctx, sz, X, Y, list) {
-  bubBegin(); const fs = MOBILE ? 10 : 10.5, h = MOBILE ? 16 : 17, pad = 5;
+  bubBegin(); if (bubMode() === 'hide') return;
+  const fs = MOBILE ? 10 : 11, h = MOBILE ? 16 : 17, pad = 5;
   ctx.font = `700 ${fs}px Pretendard, sans-serif`;
   const items = [];
-  list.forEach(b => { const ay = Y(b.p); if (ay == null || ay < -2 || ay > sz.height + 2) return;
+  bubTidy(list, Y).forEach(b => { const ay = Y(b.p); if (ay == null || ay < -2 || ay > sz.height + 2) return;
     const w = Math.ceil(ctx.measureText(b.txt).width) + pad * 2; let ax, x, y;
     if (b.mode === 'r') { x = sz.width - w - 4; ax = b.i != null && X(b.i) != null ? Math.min(X(b.i), x - 10) : x - 10; if (ax < 0) ax = x - 10; y = ay - h / 2; }
     else { ax = X(b.i); if (ax == null || ax < -2 || ax > sz.width + 2) return;
@@ -254,20 +271,26 @@ function bubDraw(ctx, sz, X, Y, list) {
     BUB.push({x: it.x, y: it.y, w: it.w, h, id, b: it.b, ax: it.ax, ay: it.ay}); it.id = id; });
   items.forEach(it => bubOne(ctx, it.b, it.x, it.y, it.w, h, it.ax, it.ay, fs, pad, BUB_HL && BUB_HL !== it.id ? .75 : 1));
 }
-function bubOne(ctx, b, x, y, w, h, ax, ay, fs, pad, alpha) {
-  const col = b.c || '#9AA0B4'; ctx.save(); ctx.globalAlpha = alpha;
+function bubOne(ctx, b, x, y, w, h, ax, ay, fs, pad, alpha, lit) {
+  const col = b.c || '#9AA0B4', dim = !lit && bubMode() === 'dim', tv = b.imp ? .72 : .58;   // 글자 진하기 (중요한 것은 조금 덜 흐림)
+  ctx.save(); ctx.globalAlpha = alpha;
   // 꼬리: 상자 가장자리 → 대상 점
   let bx, by, side;
   if (ax >= x + 3 && ax <= x + w - 3) { bx = ax; side = ay < y ? 't' : 'b'; by = side === 't' ? y : y + h; }
   else { side = ax < x ? 'l' : 'r'; bx = side === 'l' ? x : x + w; by = Math.max(y + 4, Math.min(ay, y + h - 4)); }
   const inside = ay >= y && ay <= y + h && ax >= x && ax <= x + w;
-  if (!inside) { const half = 4; ctx.fillStyle = aAlpha(col, .95); ctx.beginPath();
-    if (side === 't' || side === 'b') { const bx2 = Math.max(x + half + 2, Math.min(bx, x + w - half - 2)); ctx.moveTo(bx2 - half, by); ctx.lineTo(ax, ay); ctx.lineTo(bx2 + half, by); }
-    else { const by2 = Math.max(y + half, Math.min(by, y + h - half)); ctx.moveTo(bx, by2 - half); ctx.lineTo(ax, ay); ctx.lineTo(bx, by2 + half); }
-    ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.arc(ax, ay, 2.6, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(14,17,23,.9)'; ctx.lineWidth = 1; ctx.stroke(); }
-  ctx.fillStyle = aAlpha(col, .95); aRR(ctx, x, y, w, h, 5); ctx.fill();
-  ctx.fillStyle = b.fg || '#0E1117'; ctx.font = `700 ${fs}px Pretendard, sans-serif`; ctx.textBaseline = 'middle'; ctx.fillText(b.txt, x + pad, y + h / 2 + .5); ctx.textBaseline = 'alphabetic';
+  if (!inside) {
+    if (dim) { ctx.strokeStyle = aAlpha(col, tv * .55); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(Math.max(x, Math.min(bx, x + w)), by); ctx.lineTo(ax, ay); ctx.stroke();
+      ctx.fillStyle = aAlpha(col, tv * .8); ctx.beginPath(); ctx.arc(ax, ay, 1.8, 0, 7); ctx.fill(); }
+    else { const half = 4; ctx.fillStyle = aAlpha(col, .95); ctx.beginPath();
+      if (side === 't' || side === 'b') { const bx2 = Math.max(x + half + 2, Math.min(bx, x + w - half - 2)); ctx.moveTo(bx2 - half, by); ctx.lineTo(ax, ay); ctx.lineTo(bx2 + half, by); }
+      else { const by2 = Math.max(y + half, Math.min(by, y + h - half)); ctx.moveTo(bx, by2 - half); ctx.lineTo(ax, ay); ctx.lineTo(bx, by2 + half); }
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.arc(ax, ay, 2.6, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(14,17,23,.9)'; ctx.lineWidth = 1; ctx.stroke(); } }
+  if (dim) { ctx.fillStyle = `rgba(14,17,23,${b.imp ? .5 : .38})`; aRR(ctx, x, y, w, h, 5); ctx.fill(); ctx.fillStyle = aAlpha(col, .17); ctx.fill();
+    ctx.strokeStyle = aAlpha(col, tv * .8); ctx.lineWidth = 1; aRR(ctx, x + .5, y + .5, w - 1, h - 1, 5); ctx.stroke(); ctx.fillStyle = aAlpha(col, Math.min(1, tv + .1)); }
+  else { ctx.fillStyle = aAlpha(col, lit ? .9 : .95); aRR(ctx, x, y, w, h, 5); ctx.fill(); ctx.fillStyle = b.fg || '#0E1117'; }
+  ctx.font = `700 ${fs}px Pretendard, sans-serif`; ctx.textBaseline = 'middle'; ctx.fillText(b.txt, x + pad, y + h / 2 + .5); ctx.textBaseline = 'alphabetic';
   ctx.restore(); }
 // 강조 층: 말풍선에 마우스를 올리거나(PC) 누르면(휴대폰) 가리키는 존·선만 밝게
 class BubHL {
@@ -284,11 +307,20 @@ class BubHL {
       else if (t.pts) { ctx.beginPath(); let st = false; t.pts.forEach(([i, v]) => { const x = X(i), y = Y(v); if (x == null || y == null) return; st ? ctx.lineTo(x, y) : ctx.moveTo(x, y); st = true; }); ctx.stroke(); }
       else if (t.hl != null || b.mode === 'r') { const y = Y(t.hl ?? b.p); if (y != null) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(sz.width, y); ctx.stroke(); } }
       ctx.setLineDash([]); ctx.restore();
-      bubOne(ctx, b, it.x, it.y, it.w, it.h, it.ax, it.ay, MOBILE ? 10 : 10.5, 5, 1); }); }
+      bubOne(ctx, b, it.x, it.y, it.w, it.h, it.ax, it.ay, MOBILE ? 10 : 11, 5, Math.max(.35, k), true); }); }
 }
 const bubHL = new BubHL();
 function bubSet(id) { if (id === BUB_HL) return; BUB_HL = id; BUB_T0 = performance.now(); try { autoLayer.update(); } catch (e) {} try { proLayer.update(); } catch (e) {} bubHL.update(); }
-const bubAt = pt => { if (!pt) return null; const all = BUB.length ? BUB : BUB_LAST; for (let k = all.length - 1; k >= 0; k--) if (bubHit(all[k], pt.x, pt.y, MOBILE ? 6 : 2)) return all[k].id; return null; };
+const bubAt = pt => { if (!pt) return null; const all = BUB.length ? BUB : BUB_LAST; for (let k = all.length - 1; k >= 0; k--) if (bubHit(all[k], pt.x, pt.y, MOBILE ? 6 : 2)) return all[k].id;
+  // 말풍선이 아니면: 가리키는 존 안 · 선 가까이 (가장 작은 존 · 가장 가까운 선)
+  const ts = main.timeScale(), X = i => ts.logicalToCoordinate(i), Y = p => candle.priceToCoordinate(p), tol = MOBILE ? 8 : 5; let best = null, bs = 1e12;
+  const dSeg = (x1, y1, x2, y2) => { const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((pt.x - x1) * dx + (pt.y - y1) * dy) / l)) : 0; return Math.hypot(pt.x - x1 - t * dx, pt.y - y1 - t * dy); };
+  all.forEach(r => { const t = r.b.tg || {}; let sc = null;
+    if (t.box) { const [a, e, lo, hi] = t.box, x0 = X(a), x1 = X(e), y0 = Y(hi), y1 = Y(lo); if ([x0, x1, y0, y1].every(v => v != null) && pt.x >= Math.min(x0, x1) && pt.x <= Math.max(x0, x1) && pt.y >= y0 && pt.y <= y1) sc = Math.abs(x1 - x0) * Math.abs(y1 - y0); }
+    else if (t.seg) { const [a, pa, e, pb] = t.seg, x0 = X(a), y0 = Y(pa), x1 = X(e), y1 = Y(pb); if ([x0, y0, x1, y1].every(v => v != null)) { const d = dSeg(x0, y0, x1, y1); if (d <= tol) sc = d; } }
+    else if (t.hl != null || r.b.mode === 'r') { const y = Y(t.hl ?? r.b.p); if (y != null && Math.abs(pt.y - y) <= tol) sc = Math.abs(pt.y - y); }
+    if (sc != null && sc < bs) { bs = sc; best = r.id; } });
+  return best; };
 main.subscribeCrosshairMove(prm => { if (MOBILE) return; bubSet(bubAt(prm && prm.point)); });
 main.subscribeClick(prm => { if (!MOBILE) return; const id = bubAt(prm && prm.point); bubSet(id && id !== BUB_HL ? id : null); });
 class AutoLayer {
@@ -357,11 +389,13 @@ const autom = document.getElementById('autom'), autoF = document.getElementById(
 function renderAutoSet() {
   autoF.innerHTML = `<div class="aswitch"><div><b>실시간 자동</b><small>차트가 새 시세로 다시 그려질 때마다 새로 계산해요</small></div><button class="apill${PREF.auto.on ? ' on' : ''}" data-am="on">${PREF.auto.on ? '켜짐' : '꺼짐'}</button></div>
     <div><div class="hint" style="padding:0 0 6px">그릴 것 고르기 (여러 개)</div><div class="apills">${AUTO_ITEMS.map(([k, n]) => `<button class="apill${PREF.auto[k] ? ' on' : ''}" data-am="${k}">${n}</button>`).join('')}<button class="apill${PREF.auto.fibBand !== false ? ' on' : ''}" data-am="fibBand">피보나치 색 띠</button></div></div>
+    <div><div class="hint" style="padding:6px 0">이름표(말풍선) 보이기 · 가리키면 밝아져요</div><div class="apills">${[['dim', '흐리게 (기본)'], ['full', '진하게'], ['hide', '숨기기']].map(([v, n]) => `<button class="apill${bubMode() === v ? ' on' : ''}" data-am="lbl:${v}">${n}</button>`).join('')}</div></div>
     <div class="aswitch"><div><b>AI 차트패턴</b><small>쌍바닥·쌍봉 · 헤드앤숄더 · 삼각수렴 · 쐐기 · 깃발을 계산으로 찾아요 (유료 AI 없음)</small></div><button class="apill${PREF.auto.pat ? ' on' : ''}" data-am="pat">${PREF.auto.pat ? '켜짐' : '꺼짐'}</button></div>
     <div class="hint" style="padding:0">이름표 뜻: <b>지지 N회</b> = 그 가격에서 N번 받쳐 줌 · <b>이탈</b> = 지지선 아래로 내려감 · <b>돌파</b> = 저항선 위로 올라감 · <b>OB</b> = 큰 움직임이 시작된 봉(오더블록) · <b>FVG N% 채움</b> = 급하게 움직여 생긴 빈틈을 얼마나 메웠는지 · 공부·참고용이에요.</div>`; }
 function openAutoSet() { renderAutoSet(); autom.classList.add('show'); }
 autoF.addEventListener('click', e => { const b = e.target.closest('[data-am]'); if (!b) return; const k = b.dataset.am;
-  if (k === 'on') setAuto(!PREF.auto.on); else if (k === 'pat') setPat(!PREF.auto.pat);
+  if (k.startsWith('lbl:')) { PREF.bubMode = k.slice(4); savePref(); BUB_HL = null; try { autoLayer.update(); } catch (x) {} try { proLayer.update(); } catch (x) {} try { redraw(); } catch (x) {} bubHL.update(); }
+  else if (k === 'on') setAuto(!PREF.auto.on); else if (k === 'pat') setPat(!PREF.auto.pat);
   else { PREF.auto[k] = !PREF.auto[k]; if (PREF.auto[k] && !PREF.auto.on) PREF.auto.on = true; savePref(); autoRefresh(); }
   renderAutoSet(); try { if (dlg.classList.contains('show')) { renderItems(); renderCats(); } } catch (err) {} });
 autom.addEventListener('click', e => { if (e.target === autom) autom.classList.remove('show'); });
