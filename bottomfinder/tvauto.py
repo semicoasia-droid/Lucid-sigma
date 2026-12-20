@@ -228,6 +228,68 @@ function aPat(ctx, col) { if (aHatch[col]) return aHatch[col];
   g.beginPath(); g.moveTo(-1, 8); g.lineTo(8, -1); g.moveTo(-1, 1); g.lineTo(1, -1); g.moveTo(6, 8); g.lineTo(8, 6); g.stroke();
   return (aHatch[col] = ctx.createPattern(c, 'repeat')); }
 const aAlpha = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+// ---------- 말풍선 이름표: 꼬리 끝(●)이 가리키는 봉·가격에 정확히 닿음 · 겹치면 비켜 놓음 · 누르면 강조 ----------
+let BUB = [], BUB_LAST = [], BUB_PEND = false, BUB_HL = null;
+function bubBegin() { if (BUB_PEND) return; BUB_PEND = true; setTimeout(() => { BUB_LAST = BUB; BUB = []; BUB_PEND = false; }, 0); }
+const bubHit = (r, x, y, pad) => x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
+// list: {txt, c, fg, i, p, dir(-1 위 · 1 아래), mode('c' 가운데 · 'r' 오른쪽 끝 가격표 · 'l' 오른쪽으로), tg: {box:[a,b,lo,hi]} | {seg:[a,pa,b,pb]} | {pts:[[i,v],...]} | {hl:p}}
+function bubDraw(ctx, sz, X, Y, list) {
+  bubBegin(); const fs = MOBILE ? 10 : 10.5, h = MOBILE ? 16 : 17, pad = 5;
+  ctx.font = `700 ${fs}px Pretendard, sans-serif`;
+  const items = [];
+  list.forEach(b => { const ay = Y(b.p); if (ay == null || ay < -2 || ay > sz.height + 2) return;
+    const w = Math.ceil(ctx.measureText(b.txt).width) + pad * 2; let ax, x, y;
+    if (b.mode === 'r') { x = sz.width - w - 4; ax = b.i != null && X(b.i) != null ? Math.min(X(b.i), x - 10) : x - 10; if (ax < 0) ax = x - 10; y = ay - h / 2; }
+    else { ax = X(b.i); if (ax == null || ax < -2 || ax > sz.width + 2) return;
+      x = b.mode === 'l' ? ax + 6 : ax - w / 2; y = b.dir > 0 ? ay + 9 : ay - 9 - h; }
+    x = Math.max(2, Math.min(x, sz.width - w - 2));
+    items.push({b, ax, ay, w, x, y}); });
+  // 겹치면 위아래로 비켜 놓기 (먼저 놓인 다른 층 말풍선도 피함)
+  items.forEach(it => { const ov = y => BUB.some(r => it.x < r.x + r.w + 2 && it.x + it.w + 2 > r.x && y < r.y + r.h + 2 && y + h + 2 > r.y);
+    const d0 = it.b.mode === 'r' ? 1 : it.b.dir > 0 ? 1 : -1; let best = it.y;
+    if (ov(it.y)) { for (let k = 1; k <= 10; k++) { const a = it.y + d0 * k * (h + 3), c = it.y - d0 * k * (h + 3);
+        if (a > 0 && a < sz.height - h && !ov(a)) { best = a; break; } if (c > 0 && c < sz.height - h && !ov(c)) { best = c; break; } } }
+    it.y = Math.max(1, Math.min(best, sz.height - h - 1));
+    const id = `${it.b.txt}@${it.b.i ?? ''}:${it.b.p}`;
+    BUB.push({x: it.x, y: it.y, w: it.w, h, id, b: it.b, ax: it.ax, ay: it.ay}); it.id = id; });
+  items.forEach(it => bubOne(ctx, it.b, it.x, it.y, it.w, h, it.ax, it.ay, fs, pad, BUB_HL && BUB_HL !== it.id ? .35 : 1));
+}
+function bubOne(ctx, b, x, y, w, h, ax, ay, fs, pad, alpha) {
+  const col = b.c || '#9AA0B4'; ctx.save(); ctx.globalAlpha = alpha;
+  // 꼬리: 상자 가장자리 → 대상 점
+  let bx, by, side;
+  if (ax >= x + 3 && ax <= x + w - 3) { bx = ax; side = ay < y ? 't' : 'b'; by = side === 't' ? y : y + h; }
+  else { side = ax < x ? 'l' : 'r'; bx = side === 'l' ? x : x + w; by = Math.max(y + 4, Math.min(ay, y + h - 4)); }
+  const inside = ay >= y && ay <= y + h && ax >= x && ax <= x + w;
+  if (!inside) { const half = 4; ctx.fillStyle = aAlpha(col, .95); ctx.beginPath();
+    if (side === 't' || side === 'b') { const bx2 = Math.max(x + half + 2, Math.min(bx, x + w - half - 2)); ctx.moveTo(bx2 - half, by); ctx.lineTo(ax, ay); ctx.lineTo(bx2 + half, by); }
+    else { const by2 = Math.max(y + half, Math.min(by, y + h - half)); ctx.moveTo(bx, by2 - half); ctx.lineTo(ax, ay); ctx.lineTo(bx, by2 + half); }
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.arc(ax, ay, 2.6, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(14,17,23,.9)'; ctx.lineWidth = 1; ctx.stroke(); }
+  ctx.fillStyle = aAlpha(col, .95); aRR(ctx, x, y, w, h, 5); ctx.fill();
+  ctx.fillStyle = b.fg || '#0E1117'; ctx.font = `700 ${fs}px Pretendard, sans-serif`; ctx.textBaseline = 'middle'; ctx.fillText(b.txt, x + pad, y + h / 2 + .5); ctx.textBaseline = 'alphabetic';
+  ctx.restore(); }
+// 강조 층: 말풍선에 마우스를 올리거나(PC) 누르면(휴대폰) 가리키는 존·선만 밝게
+class BubHL {
+  constructor() { this._req = null; const self = this; this._view = {zOrder: () => 'top', renderer: () => ({draw: t => self._draw(t)})}; }
+  attached({requestUpdate}) { this._req = requestUpdate; } detached() {} updateAllViews() {} paneViews() { return [this._view]; }
+  update() { if (this._req) this._req(); }
+  _draw(tg) { if (!BUB_HL) return; const all = BUB.length ? BUB : BUB_LAST, it = all.find(r => r.id === BUB_HL); if (!it) return;
+    tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => { const ts = main.timeScale(), X = i => ts.logicalToCoordinate(i), Y = p => candle.priceToCoordinate(p), b = it.b, col = b.c || '#9AA0B4', t = b.tg || {};
+      ctx.save(); ctx.fillStyle = 'rgba(11,14,20,.5)'; ctx.fillRect(0, 0, sz.width, sz.height);
+      ctx.strokeStyle = col; ctx.fillStyle = aAlpha(col, .22); ctx.lineWidth = 2.5; ctx.shadowColor = col; ctx.shadowBlur = 8;
+      if (t.box) { const [a, e, lo, hi] = t.box, x0 = X(a), x1 = X(e), y0 = Y(hi), y1 = Y(lo); if ([x0, x1, y0, y1].every(v => v != null)) { const xa = Math.max(0, Math.min(x0, x1)), xb = Math.min(sz.width, Math.max(x0, x1)); ctx.fillRect(xa, y0, xb - xa, y1 - y0); ctx.strokeRect(xa, y0, xb - xa, y1 - y0); } }
+      else if (t.seg) { const [a, pa, e, pb] = t.seg, p1 = [X(a), Y(pa)], p2 = [X(e), Y(pb)]; if (p1.concat(p2).every(v => v != null)) { ctx.beginPath(); ctx.moveTo(...p1); ctx.lineTo(...p2); ctx.stroke(); } }
+      else if (t.pts) { ctx.beginPath(); let st = false; t.pts.forEach(([i, v]) => { const x = X(i), y = Y(v); if (x == null || y == null) return; st ? ctx.lineTo(x, y) : ctx.moveTo(x, y); st = true; }); ctx.stroke(); }
+      else if (t.hl != null || b.mode === 'r') { const y = Y(t.hl ?? b.p); if (y != null) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(sz.width, y); ctx.stroke(); } }
+      ctx.shadowBlur = 0; ctx.restore();
+      bubOne(ctx, b, it.x, it.y, it.w, it.h, it.ax, it.ay, MOBILE ? 10 : 10.5, 5, 1); }); }
+}
+const bubHL = new BubHL();
+function bubSet(id) { if (id === BUB_HL) return; BUB_HL = id; try { autoLayer.update(); } catch (e) {} try { proLayer.update(); } catch (e) {} bubHL.update(); }
+const bubAt = pt => { if (!pt) return null; const all = BUB.length ? BUB : BUB_LAST; for (let k = all.length - 1; k >= 0; k--) if (bubHit(all[k], pt.x, pt.y, MOBILE ? 6 : 2)) return all[k].id; return null; };
+main.subscribeCrosshairMove(prm => { if (MOBILE) return; bubSet(bubAt(prm && prm.point)); });
+main.subscribeClick(prm => { if (!MOBILE) return; const id = bubAt(prm && prm.point); bubSet(id && id !== BUB_HL ? id : null); });
 class AutoLayer {
   constructor() { this._req = null; const self = this;
     this._view = {zOrder: () => 'top', renderer: () => ({draw: t => self._fg(t), drawBackground: t => self._bg(t)})}; }
@@ -247,34 +309,28 @@ class AutoLayer {
     tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => { const ts = main.timeScale(), X = i => ts.logicalToCoordinate(i), Y = p => candle.priceToCoordinate(p);
       const seg = (a, pa, b, pb, col, w, dash) => { const x1 = X(a), x2 = X(b), y1 = Y(pa), y2 = Y(pb); if ([x1, x2, y1, y2].some(v => v == null)) return;
         ctx.strokeStyle = col; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]); };
-      ctx.save();
+      ctx.save(); const BL = [], vr = ts.getVisibleLogicalRange() || {from: 0}, vis = i => Math.min(N - 1, Math.max(i, Math.ceil(vr.from) + 2));
       if (R.chan) { const c = R.chan; seg(c.a, c.reg(c.a) + c.up, c.b, c.reg(c.b) + c.up, aAlpha(c.c, 0.8), 1.3, [5, 4]); seg(c.a, c.reg(c.a) + c.dn, c.b, c.reg(c.b) + c.dn, aAlpha(c.c, 0.8), 1.3, [5, 4]);
         seg(c.a, c.reg(c.a), c.b, c.reg(c.b), aAlpha(c.c, 0.35), 1, [2, 4]);
-        const x = X(c.a), y = Y(c.reg(c.a) + c.up); if (x != null && y != null) aPill(ctx, c.txt, Math.max(4, x), y - 12, aAlpha(c.c, 0.9), '#0E1117', 'l', true); }
+        const ia = vis(c.a); BL.push({txt: c.txt, c: c.c, i: ia, p: c.reg(ia) + c.up, dir: -1, tg: {seg: [c.a, c.reg(c.a) + c.up, c.b, c.reg(c.b) + c.up]}}); }
       R.fib.forEach(q => { const xa = X(q.a), xb = X(q.b), y = Y(q.p); if (xa == null || xb == null || y == null || y < -20 || y > sz.height + 20) return;
         const key = q.r === 0.5 || q.r === 0.618, col = q.ext ? 'rgba(77,208,225,.75)' : key ? 'rgba(255,213,79,.8)' : 'rgba(154,160,180,.55)';
         ctx.strokeStyle = col; ctx.lineWidth = key || q.ext ? 1.2 : 1; ctx.setLineDash(q.ext ? [6, 4] : [2, 3]); ctx.beginPath(); ctx.moveTo(Math.max(0, xa), y); ctx.lineTo(Math.min(sz.width, xb), y); ctx.stroke(); ctx.setLineDash([]);
-        ctx.font = '600 10.5px Pretendard, sans-serif'; ctx.fillStyle = col.replace(/[\d.]+\)$/, '1)'); ctx.fillText(`${q.r} · ${f(q.p)}`, Math.min(Math.max(4, xa + 3), sz.width - (MOBILE ? 170 : 210)), y - 3); });
+        BL.push({txt: `${q.r} · ${f(q.p)}`, c: q.ext ? '#4DD0E1' : key ? '#FFD54F' : '#9AA0B4', i: vis(q.a), p: q.p, dir: -1, mode: 'l', tg: {seg: [q.a, q.p, q.b, q.p]}}); });
       R.lines.forEach(l => { ctx.globalAlpha = l.al || 1; seg(l.a, l.pa, l.b, l.pb, l.c, l.w, l.dash); ctx.globalAlpha = 1; });
-      R.boxes.forEach(b => { const xa = X(b.a), y1 = Y(b.hi), y2 = Y(b.lo); if (xa == null || y1 == null || y2 == null) return;
-        const x = Math.max(2, Math.min(xa + 3, sz.width - 90)), h = y2 - y1; aPill(ctx, b.txt, x, h > 20 ? y1 + 10 : y1 - 9, aAlpha(b.c, b.kind === 'fvg' ? 0.85 : 0.9), '#0E1117', 'l', true); });
+      R.boxes.forEach(b => { const below = b.hi < C[N - 1]; BL.push({txt: b.txt, c: b.c, i: vis(b.a), p: below ? b.lo : b.hi, dir: below ? 1 : -1, tg: {box: [b.a, b.b, b.lo, b.hi]}}); });
       (R.pats || []).forEach(p => { const col = p.dir > 0 ? '#00E676' : p.dir < 0 ? '#FF5252' : '#FFD54F';
         if (p.pts.length > 1) { ctx.strokeStyle = aAlpha(col, 0.9); ctx.lineWidth = 2; ctx.beginPath(); let st = false;
           p.pts.forEach(([i, v]) => { const x = X(i), y = Y(v); if (x == null || y == null) return; st ? ctx.lineTo(x, y) : ctx.moveTo(x, y); st = true; }); ctx.stroke();
           p.pts.forEach(([i, v]) => { const x = X(i), y = Y(v); if (x == null || y == null) return; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); }); }
         p.lines.forEach(([a, pa, b, pb]) => seg(a, pa, b, pb, aAlpha(col, 0.75), 1.4, [6, 4]));
-        const x = X(p.at[0]), y = Y(p.at[1]); if (x == null || y == null) return;
+        const lp = p.pts.length ? p.pts[p.pts.length - 1] : p.at;
         const txt = `AI ${p.nm} · ${p.conf}%${p.done ? ' · 완성' : ' · 형성 중'}${p.tgt != null ? ' · 목표 ' + f(p.tgt) : ''}`;
-        ctx.font = '800 11px Pretendard, sans-serif'; const w = ctx.measureText(txt).width + 12;
-        aPill(ctx, txt, Math.max(4, Math.min(x - w / 2, sz.width - w - 4)), y + (p.dir < 0 || p.at[1] >= C[N - 1] ? -18 : 18), aAlpha(col, 0.92), '#0E1117', 'l'); });
+        BL.push({txt, c: col, i: lp[0], p: lp[1], dir: p.dir < 0 || lp[1] >= C[N - 1] ? -1 : 1, tg: {pts: p.pts.length ? p.pts : [p.at]}}); });
       // 오른쪽 이름표 (겹치지 않게 위아래로 밀어 줌)
-      const tags = R.tags.map(t => ({...t, y: Y(t.p)})).filter(t => t.y != null && t.y > -10 && t.y < sz.height + 10).sort((a, b) => a.y - b.y);
-      for (let k = 1; k < tags.length; k++) if (tags[k].y - tags[k - 1].y < 20) tags[k].y = tags[k - 1].y + 20;
-      for (let k = tags.length - 2; k >= 0; k--) if (tags[k].y > tags[k + 1].y - 20) tags[k].y = tags[k + 1].y - 20;
-      tags.forEach(t => aPill(ctx, t.txt, sz.width - 4, Math.max(10, Math.min(sz.height - 10, t.y)), aAlpha(t.bg, 0.95), t.fg || '#0E1117', 'r'));
-      if (R.brk) { const x = X(N - 1), y = Y(R.brk.dir < 0 ? L[N - 1] : H[N - 1]); if (x != null && y != null) {
-        ctx.font = '800 11px Pretendard, sans-serif'; const w = ctx.measureText(R.brk.txt).width + 12;
-        aPill(ctx, R.brk.txt, Math.max(4, Math.min(x - w / 2, sz.width - w - 4)), y + (R.brk.dir < 0 ? 20 : -20), R.brk.dir < 0 ? '#FF5252' : '#00C853', '#fff', 'l'); } }
+      R.tags.forEach(t => BL.push({txt: t.txt, c: t.bg, fg: t.fg || '#0E1117', p: t.p, mode: 'r', tg: {hl: t.p}}));
+      if (R.brk) BL.push({txt: R.brk.txt, c: R.brk.dir < 0 ? '#FF5252' : '#00C853', fg: '#fff', i: N - 1, p: R.brk.dir < 0 ? L[N - 1] : H[N - 1], dir: R.brk.dir < 0 ? 1 : -1});
+      bubDraw(ctx, sz, X, Y, BL);
       ctx.restore(); }); }
 }
 const autoLayer = new AutoLayer(); candle.attachPrimitive(autoLayer);

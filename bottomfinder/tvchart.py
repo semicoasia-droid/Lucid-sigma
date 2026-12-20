@@ -475,13 +475,15 @@ class Overlay {
       }
       if (this.zones) {
         const z = this.zones;
-        ctx.font = '600 10.5px Pretendard, sans-serif';
+        ctx.font = '600 10.5px Pretendard, sans-serif'; const ZB = [], useB = typeof bubDraw === 'function', vr0 = ts.getVisibleLogicalRange() || {from: 0};
         z.list.forEach(r => { const y1 = s.priceToCoordinate(r.hi), y2 = s.priceToCoordinate(r.lo); if (y1 == null || y2 == null) return;
           ctx.fillStyle = r.kind === 'S' ? 'rgba(118,255,122,.10)' : r.kind === 'R' ? 'rgba(255,235,59,.13)' : 'rgba(255,171,64,.13)';
           ctx.fillRect(0, y1, sz.width, Math.max(2, y2 - y1));
           ctx.fillStyle = r.kind === 'S' ? 'rgba(118,255,122,.6)' : r.kind === 'R' ? 'rgba(255,235,59,.65)' : 'rgba(255,171,64,.65)';
           ctx.fillRect(0, y1, 3, Math.max(2, y2 - y1));
-          ctx.fillText(`${r.kind === 'S' ? '지지 매물대' : r.kind === 'R' ? '저항 매물대' : '현재가 매물대'} ${(r.share * 100).toFixed(0)}%`, 8, Math.min(y2 - 3, y1 + 12)); });
+          const zt = `${r.kind === 'S' ? '지지 매물대' : r.kind === 'R' ? '저항 매물대' : '현재가 매물대'} ${(r.share * 100).toFixed(0)}%`;
+          if (useB) ZB.push({txt: zt, c: r.kind === 'S' ? '#76FF7A' : r.kind === 'R' ? '#FFEB3B' : '#FFAB40', i: Math.min(N - 1, Math.ceil(vr0.from) + 1), p: r.hi, dir: -1, mode: 'l', tg: {box: [vr0.from - 5, N + 50, r.lo, r.hi]}});
+          else ctx.fillText(zt, 8, Math.min(y2 - 3, y1 + 12)); });
         // 오른쪽 매물 분포 막대 (가격대별 거래량)
         const maxv = Math.max(...z.bins) || 1, W = sz.width * 0.16;
         z.bins.forEach((v, k) => { const y1 = s.priceToCoordinate(z.lo + (k + 1) * z.w), y2 = s.priceToCoordinate(z.lo + k * z.w); if (y1 == null || y2 == null) return;
@@ -489,7 +491,9 @@ class Overlay {
           ctx.fillRect(sz.width - w - 2, y1 + 0.5, w, Math.max(1, y2 - y1 - 1)); });
         const yp = s.priceToCoordinate(z.lo + (z.poc + 0.5) * z.w);
         if (yp != null) { ctx.strokeStyle = 'rgba(255,171,64,.55)'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(0, yp); ctx.lineTo(sz.width, yp); ctx.stroke(); ctx.setLineDash([]);
-          ctx.fillStyle = 'rgba(255,171,64,.9)'; ctx.fillText('POC (가장 많이 거래된 가격)', Math.max(8, sz.width * 0.84 - 150), yp - 4); }
+          if (useB) ZB.push({txt: 'POC 가장 많이 거래된 가격', c: '#FFAB40', p: z.lo + (z.poc + 0.5) * z.w, mode: 'r', tg: {hl: z.lo + (z.poc + 0.5) * z.w}});
+          else { ctx.fillStyle = 'rgba(255,171,64,.9)'; ctx.fillText('POC (가장 많이 거래된 가격)', Math.max(8, sz.width * 0.84 - 150), yp - 4); } }
+        if (ZB.length) bubDraw(ctx, sz, i => ts.logicalToCoordinate(i), p => s.priceToCoordinate(p), ZB);
       }
       if (this.cloud) {
         const {A, B} = this.cloud, r = ts.getVisibleLogicalRange(); if (!r) return;

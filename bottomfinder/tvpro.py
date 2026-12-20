@@ -138,7 +138,7 @@ Object.assign(IND, {
         if (curH != null && C[i] > H[curH]) { ev.push({a: curH, i, p: H[curH], up: 1, t: sdir === -1 ? 'CHoCH' : 'BOS'}); sdir = 1; curH = null; }
         if (curL != null && C[i] < L[curL]) { ev.push({a: curL, i, p: L[curL], up: 0, t: sdir === 1 ? 'CHoCH' : 'BOS'}); sdir = -1; curL = null; } }
       ev.slice(-(MOBILE ? 4 : 7)).forEach(e => { const c = e.up ? up : dn; fg.push({seg: [e.a, e.p, e.i, e.p], c, w: 1.2, dash: e.t === 'CHoCH' ? [] : [5, 3]});
-        fg.push({pill: {i: (e.a + e.i) / 2, p: e.p, dy: e.up ? -10 : 10, txt: e.t === 'CHoCH' ? '전환 CHoCH' : '돌파 BOS', c, fg: '#0E1117', al: 'c', small: 1}}); });
+        fg.push({pill: {i: (e.a + e.i) / 2, p: e.p, dy: e.up ? -10 : 10, txt: e.t === 'CHoCH' ? '전환 CHoCH' : '돌파 BOS', c, fg: '#0E1117', al: 'c', small: 1, tg: {seg: [e.a, e.p, e.i, e.p]}}}); });
       return {fg}; }},
   liq: {nm: '유동성 사냥 지도', pro: 1, al: 'liquidity sweep equal highs lows stop hunt 유동성 스톱 사냥 쓸고 감 eqh eql', cat: 'trend', ov: 1, ps: [['k', '꼭짓점 강도', 4], ['tol', '같은 높이로 볼 거리 (ATR 배수)', 0.25]], cs: ['#FFD54F', '#E040FB'],
     desc: '비슷한 높이의 고점·저점이 겹친 곳(손절 주문이 몰린 자리)과, 꼬리로 그 자리를 찌르고 돌아온 곳(쓸고 감)을 표시', sd: '손절 몰린 자리 · 쓸고 감',
@@ -188,7 +188,7 @@ Object.assign(IND, {
       const top = ev.sort((x, y) => y.r - x.r).slice(0, MOBILE ? 6 : 12), fg = [], bg = [];
       top.forEach(e => { const upc = C[e.i] >= O[e.i], c = upc ? prCol(inst, 0, '#00E676') : prCol(inst, 1, '#FF5252');
         bg.push({box: [e.i - .45, e.i + .45, L[e.i], H[e.i]], c, al: .22});
-        fg.push({pill: {i: e.i, p: upc ? H[e.i] : L[e.i], dy: upc ? -12 : 12, txt: `×${e.r.toFixed(1)}`, c, fg: '#0E1117', al: 'c', small: 1}}); });
+        fg.push({pill: {i: e.i, p: upc ? H[e.i] : L[e.i], dy: upc ? -12 : 12, txt: `×${e.r.toFixed(1)}`, c, fg: '#0E1117', al: 'c', small: 1, tg: {box: [e.i - .45, e.i + .45, L[e.i], H[e.i]]}}}); });
       return {fg, bg}; }},
   div: {nm: '다이버전스 자동 (RSI · MACD)', pro: 1, al: 'divergence rsi macd bullish bearish 다이버전스 괴리 강세 약세', cat: 'osc', ov: 1, ps: [['k', '꼭짓점 강도', 5], ['src', '기준 (1=RSI · 2=MACD · 3=둘 다)', 3]], cs: ['#00E676', '#FF5252'],
     desc: '가격은 더 내려갔는데 RSI·MACD 는 덜 내려가면 강세(반등 힘) · 반대면 약세 — 가격 위에 선으로', sd: '가격과 지표가 어긋난 곳',
@@ -204,7 +204,7 @@ Object.assign(IND, {
       scan(sw.ls, 0); scan(sw.hs, 1);
       found.sort((x, y) => x.b - y.b).slice(-(MOBILE ? 3 : 6)).forEach(d => { const c = d.hi ? dn : up;
         fg.push({seg: [d.a, d.pa, d.b, d.pb], c, w: 2});
-        fg.push({pill: {i: d.b, p: d.pb, dy: d.hi ? -14 : 14, txt: `${d.hi ? '약세' : '강세'} 다이버전스 · ${d.names.join('·')}`, c, fg: '#0E1117', al: 'c', small: 1}}); });
+        fg.push({pill: {i: d.b, p: d.pb, dy: d.hi ? -14 : 14, txt: `${d.hi ? '약세' : '강세'} 다이버전스 · ${d.names.join('·')}`, c, fg: '#0E1117', al: 'c', small: 1, tg: {seg: [d.a, d.pa, d.b, d.pb]}}}); });
       return {fg}; }},
   tcloud: {nm: '추세 구름 (리본)', pro: 1, al: 'trend cloud ribbon 추세 구름 리본 세기', cat: 'trend', ov: 1, ps: [['a', '빠른 EMA', 20], ['b', '느린 EMA', 50]], cs: ['#00E676', '#FF5252'],
     desc: '빠른·느린 평균 사이를 색으로 채움 — 초록 = 오름 · 빨강 = 내림, 진할수록 추세가 센 것', sd: '추세 방향과 세기를 색으로',
@@ -221,7 +221,7 @@ Object.assign(IND, {
     calc: () => [], lab: () => D.coin ? '세션 고·저' : '개장 범위',
     draw: (p, inst) => { if (!D.intraday) return {fg: [{note: '세션 표시는 분봉 차트에서 보여요'}]};
       const bg = [], fg = [], days = Math.max(1, Math.round(p.d)), d0 = prDay(D.t[N - 1]) - days + 1;
-      const box = (a, b, lo, hi, c, txt) => { bg.push({box: [a - .4, b + .4, lo, hi], c, al: .1, line: 1}); fg.push({pill: {i: a, p: hi, dy: -9, txt, c, fg: '#0E1117', al: 'l', small: 1}}); };
+      const box = (a, b, lo, hi, c, txt) => { bg.push({box: [a - .4, b + .4, lo, hi], c, al: .1, line: 1}); fg.push({pill: {i: a, p: hi, dy: -9, txt, c, fg: '#0E1117', al: 'l', small: 1, tg: {box: [a - .4, b + .4, lo, hi]}}}); };
       if (D.coin) { const S = [['아시아', 0, 8, prCol(inst, 0, '#FFB74D')], ['런던', 7, 16, prCol(inst, 1, '#4FC3F7')], ['뉴욕', 13, 22, prCol(inst, 2, '#BA68C8')]];
         for (let d = d0; d <= d0 + days - 1; d++) S.forEach(([nm, h0, h1, c]) => { let a = -1, b = -1, hi = -Infinity, lo = Infinity;
           for (let i = 0; i < N; i++) { const t = D.t[i]; if (prDay(t) !== d) continue; const hr = (t % 86400) / 3600; if (hr < h0 || hr >= h1) continue; if (a < 0) a = i; b = i; hi = Math.max(hi, H[i]); lo = Math.min(lo, L[i]); }
@@ -247,7 +247,7 @@ Object.assign(IND, {
       lv.forEach(l => { const z = zs[zs.length - 1]; if (z && l.v - z.hi <= a * .35) { z.hi = l.v; z.s += l.w; z.nm.add(l.nm); } else zs.push({lo: l.v, hi: l.v, s: l.w, nm: new Set([l.nm])}); });
       const best = zs.filter(z => z.s >= p.min).sort((x, y) => y.s - x.s).slice(0, MOBILE ? 3 : 5), c = prCol(inst, 0, '#FFD54F'), E = N - 1 + (MOBILE ? 6 : 12), bg = [], fg = [];
       best.forEach(z => { const h = Math.max(z.hi - z.lo, a * .15), mid = (z.lo + z.hi) / 2; bg.push({box: [N - 60, E, mid - h / 2, mid + h / 2], c, al: Math.min(.3, .07 + z.s * .025), line: 1});
-        fg.push({tag: {p: mid, txt: `겹침 ${z.s % 1 ? z.s.toFixed(1) : z.s}점 · ${[...z.nm].slice(0, 3).join('·')}`, c}}); });
+        fg.push({tag: {p: mid, txt: `겹침 ${z.s % 1 ? z.s.toFixed(1) : z.s}점 · ${[...z.nm].slice(0, 3).join('·')}`, c, tg: {box: [N - 60, E, mid - h / 2, mid + h / 2]}}}); });
       if (!best.length) fg.push({note: '기준 점수 이상 겹친 가격대가 없어요'});
       return {bg, fg}; }},
   srz: {nm: '지지·저항 존 강도', pro: 1, al: 'support resistance zone strength 지지 저항 존 강도 매물', cat: 'trend', ov: 1, ps: [['k', '꼭짓점 강도', 4]], cs: ['#00E676', '#FF5252'],
@@ -260,7 +260,7 @@ Object.assign(IND, {
       const E = N - 1 + (MOBILE ? 6 : 12), bg = [], fg = [];
       sup.concat(res).forEach(z => { const isS = z.hi < px, c = isS ? prCol(inst, 0, '#00E676') : prCol(inst, 1, '#FF5252'), st = Math.max(1, Math.min(5, Math.round(z.n + z.w / 2 - 1)));
         const h = Math.max(z.hi - z.lo, a * .25), mid = (z.lo + z.hi) / 2; bg.push({box: [Math.max(0, N - 300), E, mid - h / 2, mid + h / 2], c, al: .05 + st * .035});
-        fg.push({tag: {p: mid, txt: `${isS ? '지지' : '저항'} 존 ${'★'.repeat(st)} (${z.n}번)`, c}}); });
+        fg.push({tag: {p: mid, txt: `${isS ? '지지' : '저항'} 존 ${'★'.repeat(st)} (${z.n}번)`, c, tg: {box: [Math.max(0, N - 300), E, mid - h / 2, mid + h / 2]}}}); });
       return {bg, fg}; }},
   bt: {nm: '신호 성적표 (과거 검증)', pro: 1, al: 'backtest win rate 백테스트 승률 성적 과거 검증', cat: 'trend', ov: 1, ps: [['h', '몇 봉 뒤 결과', 10], ['th', '신호 합의 기준', 4]], cs: ['#00E676', '#FF5252'],
     desc: "이 종목에서 '신호 합의'가 과거에 나온 뒤 h봉 뒤 결과 — 횟수 · 맞은 비율 · 평균 (과거일 뿐 미래를 보장하지 않아요)", sd: '이 종목에서 신호가 맞았나',
@@ -340,20 +340,16 @@ class ProLayer {
           else if (o.poly) { const pts = o.poly.map(([i, v]) => [X(i), Y(v)]); if (pts.some(q => q[0] == null || q[1] == null)) return;
             ctx.fillStyle = aAlpha(o.c, o.al || .1); ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill(); } }));
         ctx.restore(); return; }
-      const tags = [], tables = [], notes = [];
+      const tags = [], tables = [], notes = [], BL = [];
       its.forEach(R => { (R.fg || []).forEach(o => {
         if (o.seg) { const [a, pa, b, pb] = o.seg, x1 = X(a), x2 = X(b), y1 = Y(pa), y2 = Y(pb); if ([x1, x2, y1, y2].some(v => v == null)) return;
           ctx.strokeStyle = o.c; ctx.lineWidth = o.w || 1; ctx.setLineDash(o.dash || []); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]); }
-        else if (o.pill) { const q = o.pill, x = X(q.i), y = Y(q.p); if (x == null || y == null || x < -2 || x > sz.width + 2) return;
-          ctx.font = `700 ${q.small ? 10.5 : 11}px Pretendard, sans-serif`; const pw = ctx.measureText(q.txt).width + 12;
-          const px = q.al === 'l' ? Math.max(2, Math.min(x, sz.width - pw - 2)) : Math.max(pw / 2 + 2, Math.min(x, sz.width - pw / 2 - 2));
-          aPill(ctx, q.txt, px, y + (q.dy || 0), aAlpha(q.c, .92), q.fg || '#0E1117', q.al || 'c', !!q.small); }
+        else if (o.pill) { const q = o.pill; BL.push({txt: q.txt, c: q.c, fg: q.fg, i: q.i, p: q.p, dir: (q.dy || -1) > 0 ? 1 : -1, mode: q.al === 'l' ? 'l' : 'c', tg: q.tg}); }
         else if (o.tag) tags.push(o.tag); else if (o.note) notes.push(o.note); });
         if (R.table) tables.push(R.table); });
-      // 오른쪽 이름표: 겹치지 않게 위아래로 밀어 줌
-      const tg2 = tags.map(t => ({...t, y: Y(t.p)})).filter(t => t.y != null && t.y > -10 && t.y < sz.height + 10).sort((a, b) => a.y - b.y);
-      for (let k = 1; k < tg2.length; k++) if (tg2[k].y - tg2[k - 1].y < 19) tg2[k].y = tg2[k - 1].y + 19;
-      tg2.forEach(t => aPill(ctx, t.txt, sz.width - 4, Math.max(10, Math.min(sz.height - 10, t.y)), aAlpha(t.c, .92), '#0E1117', 'r', true));
+      // 말풍선 이름표 (꼬리 끝이 가리키는 봉·가격 · 겹치면 비켜 놓음)
+      tags.forEach(t => BL.push({txt: t.txt, c: t.c, p: t.p, i: t.i, mode: 'r', tg: t.tg || {hl: t.p}}));
+      bubDraw(ctx, sz, X, Y, BL);
       // 표 (아래 왼쪽 · 아래 오른쪽에 차례로 쌓음 — 오른쪽 가격 이름표를 가리지 않게)
       let yTop = 30; const yB = {bl: sz.height - 8, br: sz.height - 8}; const fs = MOBILE ? 10.5 : 11.5, rh = MOBILE ? 17 : 19;
       tables.forEach(T => { ctx.font = `700 ${fs}px Pretendard, sans-serif`;
@@ -369,6 +365,7 @@ class ProLayer {
       ctx.restore(); }); }
 }
 const proLayer = new ProLayer(); candle.attachPrimitive(proLayer);
+candle.attachPrimitive(bubHL);   // 말풍선 강조는 맨 위에
 try { if (dlg.classList.contains('show')) renderItems(); } catch (e) {}
 """
 
