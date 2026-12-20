@@ -733,13 +733,13 @@ function legends(i) {
   const prev = i > 0 ? C[i - 1] : O[i], ch = (C[i] / prev - 1) * 100, cls = ch >= 0 ? 'up' : 'dn';
   let cm = '';
   if (cmpSeries.length) cm = '<br>' + D.cmp.map((c, j) => `<span style="color:${CMPCOL[j % 4]}">${escH(c.name)}</span>`).join(' · ') + ' <span style="color:#5D6378">(% 비교)</span>';
-  document.getElementById('lg').innerHTML = `<b style="color:#9AA0B4">${D.tf}${CT !== 'c' ? ' · ' + CT_NAME[CT] : ''}</b> 시 <b>${f(O[i])}</b> 고 <b>${f(H[i])}</b> 저 <b>${f(L[i])}</b> 종 <b class="${cls}">${f(C[i])}</b> <span class="${cls}">${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%</span>${cm}`;
+  document.getElementById('lg').innerHTML = `<b style="color:#9AA0B4">${D.tf}${CT !== 'c' ? ' · ' + CT_NAME[CT] : ''}</b> 시 <b>${f(O[i])}</b> 고 <b>${f(H[i])}</b> 저 <b>${f(L[i])}</b> 종 <b class="${cls}">${f(C[i])}</b> <span class="${cls}">${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%</span>${D.bot && D.bot[i] != null && !panes.score && !(MOBILE && innerWidth < 420) ? ` <span style="color:#00C853;font-size:.92em">바닥 ${D.bot[i].toFixed(0)}</span>` : ''}${D.top && D.top[i] != null && !panes.score && !(MOBILE && innerWidth < 420) ? ` <span style="color:#FF5252;font-size:.92em">고점 ${D.top[i].toFixed(0)}</span>` : ''}${cm}`;
   Object.values(panes).forEach(p => p.lg.innerHTML = p.leg(i));
   legCustom(i);
 }
 const tip = document.getElementById('tip');
 function showTip(p) {
-  if (!p.time || !p.point || p.point.x < 0 || p.point.y < 0) { tip.style.display = 'none'; return; }
+  if (!PREF.tipBox || !p.time || !p.point || p.point.x < 0 || p.point.y < 0) { tip.style.display = 'none'; return; }   // 따라다니는 봉 정보 상자: 기본 끔 (표시 메뉴에서 켬)
   const i = IDX.get(p.time); if (i == null) { tip.style.display = 'none'; return; }
   const prev = i > 0 ? C[i - 1] : O[i], ch = (C[i] / prev - 1) * 100, cls = ch >= 0 ? 'up' : 'dn', sg = ch >= 0 ? '+' : '';
   const col = x => x >= 0 ? '#ef5350' : '#5B9CFF', amt = V[i] != null ? V[i] * (O[i] + H[i] + L[i] + C[i]) / 4 : null;

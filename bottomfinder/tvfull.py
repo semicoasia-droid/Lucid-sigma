@@ -1691,7 +1691,8 @@ if (!D.easy) {   // 🙂 쉬운 화면: 지표 추가 · 템플릿 · 그리기 
 } else { try { document.getElementById('tools').style.display = 'none'; } catch (e) {} }
 // 차트 위에 보이는 것 (이평선 · 매물대 · 매수/매도 선 · 신호 …) — 원래 아래 줄 버튼을 대신 누름
 const showBtns = () => [...bar1.querySelectorAll('button')].filter(b => b.dataset.o || b.dataset.f || b.textContent === '로그');
-tb('eye', '표시', '차트에 보일 것 고르기', b => { const pick = () => dropMenu(b, [['차트에 보일 것', showBtns().map((x, i) => [i, x.textContent === '로그' ? '로그 눈금' : x.textContent, x.classList.contains('on')])]], v => { showBtns()[+v].click(); setTimeout(pick, 0); }); pick(); });
+tb('eye', '표시', '차트에 보일 것 고르기', b => { const pick = () => dropMenu(b, [['차트에 보일 것', showBtns().map((x, i) => [i, x.textContent === '로그' ? '로그 눈금' : x.textContent, x.classList.contains('on')])],
+  ['커서 정보', [['tip', '봉 정보 상자', !!PREF.tipBox]]]], v => { if (v === 'tip') { PREF.tipBox = !PREF.tipBox; savePref(); if (!PREF.tipBox) tip.style.display = 'none'; } else showBtns()[+v].click(); setTimeout(pick, 0); }); pick(); });
 const rngBtns = () => [...bar1.querySelectorAll('button[data-r]')];
 tb('', '기간 ▾', '보이는 기간', b => dropMenu(b, [['보이는 기간', rngBtns().map((x, i) => [i, x.textContent, x.classList.contains('on')])]], v => rngBtns()[+v].click()));
 sep(bar0);
