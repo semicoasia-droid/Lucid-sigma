@@ -887,7 +887,8 @@ legends();
     const v = JSON.parse(SS.getItem(VK) || 'null');
     if (v && Date.now() - v.at < 180000) {
       let i = D.t.findIndex(t => t >= v.t0); if (i < 0) i = 0;
-      main.timeScale().setVisibleLogicalRange({from: i + (v.f0 || 0), to: (N - 1) + v.tr});
+      const tr = Math.min(+v.tr || 0, RPAD() + 1), fr = i + (v.f0 || 0);   // 미래 쪽으로 너무 밀린 화면은 되살리지 않음
+      if ((N - 1) - fr >= 15) main.timeScale().setVisibleLogicalRange({from: fr, to: (N - 1) + tr});   // 실제 캔들이 15개 이상 보일 때만
     }
   } catch (e) {}
   let tm = null;
@@ -897,7 +898,23 @@ legends();
       SS.setItem(VK, JSON.stringify({t0: D.t[i], f0: r.from - i, tr: r.to - (N - 1), at: Date.now()})); } catch (e) {} }, 250);
   });
 })();
-mainEl.addEventListener('dblclick', e => { if (!FULL && !e.bfLab) main.timeScale().fitContent(); });   // 이름표 위 두 번 클릭은 색칠 강조가 먼저
+// 화면 범위는 늘 '실제 마지막 캔들 + 오른쪽 여백(PC 12봉 · 휴대폰 7봉)' 기준.
+// 빈 미래 쪽은 화면의 1/4 (최소 여백+2봉) 까지만 — 더 밀리면 되돌림 (캔들이 왼쪽 끝에 몰리고 빈 칸만 보이는 일 방지)
+let RCLAMP = 0;
+function clampRight() { RCLAMP = 0; const r = main.timeScale().getVisibleLogicalRange(); if (!r) return;
+  const w = r.to - r.from, lim = (N - 1) + Math.max(RPAD() + 2, w * 0.25);
+  if (r.to > lim + 0.5) try { main.timeScale().setVisibleLogicalRange({from: r.from - (r.to - lim), to: lim}); } catch (e) {} }
+main.timeScale().subscribeVisibleLogicalRangeChange(r => { if (r && !RCLAMP) RCLAMP = requestAnimationFrame(clampRight); });   // 바뀐 직후 한 번 (콜백 안에서 바로 바꾸면 무시됨)
+// 두 번 톡톡 / 두 번 클릭 (빈 곳) = 처음 화면으로 — 이름표(색칠 강조) · 그림(설정) 위에서는 그쪽이 먼저
+let HOME_T = 0;
+function homeView() { if (Date.now() - HOME_T < 400) return; HOME_T = Date.now();
+  try { VZ = 1; VOFF = 0; applyVZ(); } catch (e) {}
+  range(dd > span ? 0 : dd); }
+main.subscribeDblClick(prm => { const pt = prm && prm.point; if (!pt) return;
+  try { if (typeof labAt === 'function' && labAt(pt)) return; } catch (e) {}
+  if (FULL) { if (typeof TOOL !== 'undefined' && TOOL !== 'cursor') return;
+    try { const q = {x: pt.x + (main.priceScale('left').width() || 0), y: pt.y}; if (typeof DRAWS === 'function' && DRAWS().some(d => hitOne(d, q, 7))) return; } catch (e) {} }
+  homeView(); });
 // 버튼 줄도 마우스로 끌어서 가로 이동
 [bar1, bar2].forEach(el => { let d = false, x0 = 0, s0 = 0;   // 위 줄(bar0)은 tvfull 에서 (종목 고정 · 휠 · 클릭 구분)
   el.addEventListener('mousedown', e => { d = true; x0 = e.pageX; s0 = el.scrollLeft; });
