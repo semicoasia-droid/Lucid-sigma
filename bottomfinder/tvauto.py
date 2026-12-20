@@ -132,7 +132,7 @@ function autoCalc(force) {   // force: 설정과 관계없이 모두 계산 (AI 
     if (rg > 0 && hi !== lo) { const upMove = lo < hi, st = Math.min(hi, lo);
       [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1].forEach(r => R.fib.push({r, p: upMove ? Hh - r * rg : Ll + r * rg, a: st, b: E}));
       [1.272, 1.618].forEach(r => R.fib.push({r, p: upMove ? Ll + r * rg : Hh - r * rg, a: Math.max(hi, lo), b: E, ext: 1}));
-      R.fibUp = upMove; R.cnt.fib = 1; } }
+      R.fibUp = upMove; R.fibD = [lo, Ll, hi, Hh]; R.cnt.fib = 1; } }
   if (on('ob')) {
     const sw = aSwings(3, Math.max(0, N - (D.intraday ? 400 : 300))), seen = new Set(), obs = [];
     const mk = (j, b, bull) => { if (j < 0 || seen.has(j)) return; seen.add(j);
@@ -318,10 +318,13 @@ class AutoLayer {
       if (PREF.auto.fibBand !== false) { const core = R.fib.filter(q => !q.ext).slice().sort((a, b) => a.r - b.r);   // 레벨 사이 옅은 색 띠
         core.forEach((q, k) => { if (!k) return; const o = core[k - 1], xa = X(q.a), xb = X(q.b), y1 = Y(q.p), y2 = Y(o.p); if ([xa, xb, y1, y2].some(v => v == null)) return;
           ctx.fillStyle = aAlpha(fcol(q.r), 0.1); ctx.fillRect(Math.max(0, xa), Math.min(y1, y2), Math.min(sz.width, xb) - Math.max(0, xa), Math.abs(y2 - y1)); }); }
+      if (R.fibD) { const [ia, pa, ib, pb] = R.fibD, xa = X(ia), ya = Y(pa), xb = X(ib), yb = Y(pb);   // 저점~고점 얇은 점선
+        if ([xa, ya, xb, yb].every(v => v != null)) { ctx.strokeStyle = 'rgba(154,160,180,.45)'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(xa, ya); ctx.lineTo(xb, yb); ctx.stroke(); ctx.setLineDash([]); } }
       R.fib.forEach(q => { const xa = X(q.a), xb = X(q.b), y = Y(q.p); if (xa == null || xb == null || y == null || y < -20 || y > sz.height + 20) return;
         const col = fcol(q.r);
-        ctx.strokeStyle = aAlpha(col, .85); ctx.lineWidth = 1.1; ctx.setLineDash(q.ext ? [6, 4] : []); ctx.beginPath(); ctx.moveTo(Math.max(0, xa), y); ctx.lineTo(Math.min(sz.width, xb), y); ctx.stroke(); ctx.setLineDash([]);
-        BL.push({txt: `${q.r} (${f(q.p)})`, c: col, fg: '#fff', p: q.p, i: q.b, mode: 'r', tg: {seg: [q.a, q.p, q.b, q.p]}}); });
+        ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.setLineDash(q.ext ? [5, 4] : []); ctx.beginPath(); ctx.moveTo(Math.max(0, xa), Math.round(y) + .5); ctx.lineTo(Math.min(sz.width, xb), Math.round(y) + .5); ctx.stroke(); ctx.setLineDash([]);
+        // 말풍선 대신 선 왼쪽 끝 위에 작은 글자만 (상자 · 점 없음)
+        ctx.font = '600 11px Pretendard, sans-serif'; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left'; ctx.fillStyle = col; const lt = `${q.r} (${f(q.p)})`; ctx.fillText(lt, Math.max(2, Math.min(xa + 2, sz.width - ctx.measureText(lt).width - 4)), y - 2); });
       R.lines.forEach(l => { ctx.globalAlpha = l.al || 1; seg(l.a, l.pa, l.b, l.pb, l.c, l.w, l.dash); ctx.globalAlpha = 1; });
       R.boxes.forEach(b => { const below = b.hi < C[N - 1]; BL.push({txt: b.txt, c: b.c, i: vis(b.a), p: below ? b.lo : b.hi, dir: below ? 1 : -1, tg: {box: [b.a, b.b, b.lo, b.hi]}}); });
       (R.pats || []).forEach(p => { const col = p.dir > 0 ? '#00E676' : p.dir < 0 ? '#FF5252' : '#FFD54F';
