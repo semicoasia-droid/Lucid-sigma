@@ -246,6 +246,8 @@ const base = {
   rightPriceScale: {borderColor: '#2A2E39', minimumWidth: 64},
   timeScale: {borderColor: '#2A2E39', timeVisible: D.intraday, secondsVisible: false, rightOffset: MOBILE ? 7 : 12, barSpacing: 7},
   handleScroll: {mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false},
+  // 휴대폰: 꾹 누르면 십자선(가격 보기) · 손을 떼면 바로 끝 → 다음에 끌면 언제나 차트 이동 (십자선 모드가 남아 끌기가 섞이지 않게)
+  trackingMode: {exitMode: LC.TrackingModeExitMode ? LC.TrackingModeExitMode.OnTouchEnd : 0},
   handleScale: {mouseWheel: true, pinch: true, axisPressedMouseMove: {time: true, price: true}, axisDoubleClickReset: true},
   autoSize: true, localization: {locale: 'ko-KR', ...(KOFF.length ? {timeFormatter: t => dstr(t)} : {})},
 };
@@ -456,7 +458,9 @@ function setHA(on) { setCT(on ? 'ha' : (CT === 'ha' ? 'c' : CT)); }
 candle.priceScale().applyOptions({scaleMargins: {top: 0.06, bottom: 0.2}});
 let VZ = 1, VOFF = 0;   // 세로 배율(1보다 작으면 확대) · 위아래 이동(가격 범위 대비 비율)
 const vzOn = () => VZ !== 1 || VOFF !== 0;
-candle.applyOptions({autoscaleInfoProvider: orig => { const r = orig(); if (!r || !r.priceRange || !vzOn()) return r;
+// 세로 자동 맞춤은 캔들 기준 — 신호 화살표 · 글자(마커)가 여러 개 쌓여도 위아래 여유는 조금만 (캔들이 작게 눌리지 않게)
+const capM = r => { if (r && r.margins) r.margins = {above: Math.min(r.margins.above || 0, 22), below: Math.min(r.margins.below || 0, 22)}; return r; };
+candle.applyOptions({autoscaleInfoProvider: orig => { const r = capM(orig()); if (!r || !r.priceRange || !vzOn()) return r;
   const lo = r.priceRange.minValue, hi = r.priceRange.maxValue, mid = (lo + hi) / 2 + VOFF * (hi - lo), half = (hi - lo) / 2 * VZ;
   return {priceRange: {minValue: mid - half, maxValue: mid + half}, margins: r.margins}; }});
 function applyVZ() { main.priceScale('right').applyOptions({autoScale: true}); const b = document.getElementById('bVZ'); if (b) b.textContent = vzOn() ? `↕ 원래대로 (${(1 / VZ).toFixed(1)}배)` : '↕ 자동'; }
@@ -479,7 +483,7 @@ applyVolTop();
 try { new ResizeObserver(() => { try { applyVolTop(); } catch (e) {} }).observe(mainEl); } catch (e) {}
 vol.setData(D.t.map((t, i) => ({time: t, value: V[i] || 0, color: C[i] >= O[i] ? 'rgba(239,83,80,.4)' : 'rgba(41,98,255,.4)'})));
 const lopt = (c, w, dash) => ({color: c, lineWidth: w, lineStyle: dash ? LC.LineStyle.Dotted : LC.LineStyle.Solid, priceLineVisible: false,
-  lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf, autoscaleInfoProvider: orig => (vzOn() ? null : orig())});
+  lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf, autoscaleInfoProvider: orig => (vzOn() ? null : capM(orig()))});
 
 // 미래 봉 시각 (일목 선행스팬을 26봉 앞으로 그리기 위해)
 const STEP = (() => { const d = []; for (let i = Math.max(1, N - 40); i < N; i++) d.push(D.t[i] - D.t[i - 1]); d.sort((a, b) => a - b); return d[d.length >> 1] || 86400; })();
@@ -764,7 +768,17 @@ function togglePane(k, on) {
 }
 // 시간축 · 십자선 동기화
 let lock = false;
-function syncFrom(src, r) { if (lock || !r) return; lock = true; charts.forEach(c => { if (c !== src) c.timeScale().setVisibleLogicalRange(r); }); lock = false; }
+// 손가락 · 마우스가 지금 어느 차트를 움직이는지 (누르는 중 + 뗀 뒤 1.5초 관성) — 그 차트만 다른 칸을 따라오게 한다.
+// (예전엔 아래 칸이 한 프레임 늦은 범위를 다시 위로 보내 끄는 중 화면이 앞뒤로 떨렸다)
+let PDOWN = 0, ACT = null, ACT_T = 0; const PIDS = new Set();
+const chartOf = el => { if (mainEl.contains(el)) return main; const p = Object.values(panes).find(x => x.el.contains(el)); return p ? p.ch : null; };
+col.addEventListener('pointerdown', e => { if (e.isPrimary) PIDS.clear(); PIDS.add(e.pointerId); PDOWN = PIDS.size; ACT = chartOf(e.target); ACT_T = performance.now(); }, true);
+col.addEventListener('wheel', e => { ACT = chartOf(e.target); ACT_T = performance.now(); }, {capture: true, passive: true});
+['pointerup', 'pointercancel'].forEach(ev => window.addEventListener(ev, e => { PIDS.delete(e.pointerId); PDOWN = PIDS.size; ACT_T = performance.now(); }, true));
+window.addEventListener('blur', () => { PIDS.clear(); PDOWN = 0; });   // 손가락 · 마우스를 창 밖에서 뗐을 때 '누르는 중'이 남지 않게
+const driver = () => (ACT && (PDOWN || performance.now() - ACT_T < 1500)) ? ACT : main;
+const okR = (ch, r) => { try { return r && r.to - r.from >= 2 && ch.timeScale().width() > 40; } catch (e) { return false; } };
+function syncFrom(src, r) { if (lock || !r || src !== driver() || !okR(src, r)) return; lock = true; charts.forEach(c => { if (c !== src) c.timeScale().setVisibleLogicalRange(r); }); lock = false; }
 main.timeScale().subscribeVisibleLogicalRangeChange(r => syncFrom(main, r));
 function crossFrom(src, p) {
   const i = p && p.time != null ? IDX.get(p.time) : null;
@@ -841,9 +855,20 @@ const sep = p => { const s = document.createElement('span'); s.className = 'sep'
 const span = (D.t[N - 1] - D.t[0]) / 86400;
 const RANGES = [['1일', 1], ['5일', 5], ['1개월', 31], ['3개월', 92], ['6개월', 183], ['1년', 366], ['3년', 1096], ['5년', 1827], ['전체', 0]];
 const RPAD = () => PREF.ov.ichi ? 28 : MOBILE ? 7 : 12;   // 오른쪽 빈 봉 (존 이름표 자리)
-function range(days) { if (!days) { main.timeScale().setVisibleLogicalRange({from: 0, to: N + RPAD()}); return; }
+// 화면 가로 범위는 여기 하나로만 정한다 (처음 그리기 · 기간 버튼 · 저장 화면 · 더블탭 · 끝 제한 · 크기 변경)
+let LASTV = null, RZ_T = 0;
+function setView(r) { if (!r) return; LASTV = {from: r.from, to: r.to}; charts.forEach(c => { try { c.timeScale().setVisibleLogicalRange(LASTV); } catch (e) {} }); }
+function range(days) { if (!days) { setView({from: 0, to: N + RPAD()}); return; }
   const from = D.t[N - 1] - days * 86400; let i = D.t.findIndex(t => t >= from); if (i < 0) i = 0;
-  main.timeScale().setVisibleLogicalRange({from: Math.max(0, i - 0.5), to: N + RPAD()}); }
+  setView({from: Math.max(0, i - 0.5), to: N + RPAD()}); }
+// 크기 변경(주소창 숨김 · 전체화면 · 칸 높이)은 범위를 바꾸지 않고 폭만 — 직전 범위를 그대로 다시 적용
+main.timeScale().subscribeVisibleLogicalRangeChange(r => { if (okR(main, r) && performance.now() - RZ_T > 400) LASTV = {from: r.from, to: r.to}; });
+{ let w0 = 0, h0 = 0, raf = 0;
+  try { new ResizeObserver(() => { const w = mainEl.clientWidth, h = mainEl.clientHeight; if (w === w0 && h === h0) return;
+    const wch = w !== w0; w0 = w; h0 = h; if (!wch) return;   // 높이만 바뀜 → 가로 범위는 그대로라 할 일 없음
+    RZ_T = performance.now(); if (w < 60 || !LASTV) return;
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const v = LASTV; setView(v); setTimeout(() => setView(v), 120); });
+  }).observe(mainEl); } catch (e) {} }
 const minDays = D.intraday ? 0 : D.tf === '일' ? 20 : D.tf === '주' ? 150 : 700;
 mkBtn(bar1, '⛶ 전체보기', {}, false, () => setFull(true), 'fullbtn').title = '크게 보기 — 드로잉 도구 · 지표 추가';
 sep(bar1);
@@ -865,7 +890,7 @@ mkBtn(bar1, '로그', {}, PREF.ov.log, b => { b.classList.toggle('on'); PREF.ov.
 // 아래 패널
 lbl(bar2, '패널');
 Object.entries(PANES).forEach(([k, p]) => { if (k === 'score' && !D.bot.length) return; mkBtn(bar2, p.lbl, {p: k}, false, () => togglePane(k, !panes[k])); });
-sep(bar2); mkBtn(bar2, '⤢ 맞춤', {}, false, () => { VZ = 1; VOFF = 0; applyVZ(); main.timeScale().fitContent(); });
+sep(bar2); mkBtn(bar2, '⤢ 맞춤', {}, false, () => { VZ = 1; VOFF = 0; applyVZ(); setView({from: 0, to: N + RPAD()}); });
 mkBtn(bar2, '↺ 초기화', {}, false, () => resetChart()).title = '차트 설정을 처음 상태로';
 
 /*__FULL_JS__*/
@@ -882,29 +907,40 @@ legends();
 (function () {
   let SS = null; try { SS = window.sessionStorage; } catch (e) {}
   if (!SS) return;
-  const VK = 'bf_vr:' + D.key + ':' + D.tf;
+  const VK = 'bf_vr2:' + D.key + ':' + D.tf;   // v2: 예전 키에 남은 잘못된 화면은 버림
   try {
     const v = JSON.parse(SS.getItem(VK) || 'null');
     if (v && Date.now() - v.at < 180000) {
       let i = D.t.findIndex(t => t >= v.t0); if (i < 0) i = 0;
       const tr = Math.min(+v.tr || 0, RPAD() + 1), fr = i + (v.f0 || 0);   // 미래 쪽으로 너무 밀린 화면은 되살리지 않음
-      if ((N - 1) - fr >= 15) main.timeScale().setVisibleLogicalRange({from: fr, to: (N - 1) + tr});   // 실제 캔들이 15개 이상 보일 때만
+      if ((N - 1) - fr >= 15 && tr <= ((N - 1) - fr + tr) * 0.5 + RPAD()) setView({from: fr, to: (N - 1) + tr});   // 실제 캔들 15개 이상 · 빈 미래 1/4 이하일 때만
     }
   } catch (e) {}
   let tm = null;
   main.timeScale().subscribeVisibleLogicalRangeChange(r => {
-    if (!r) return; clearTimeout(tm);
+    if (!okR(main, r) || performance.now() - RZ_T < 400) return; clearTimeout(tm);
     tm = setTimeout(() => { try { const i = Math.max(0, Math.min(N - 1, Math.round(r.from)));
       SS.setItem(VK, JSON.stringify({t0: D.t[i], f0: r.from - i, tr: r.to - (N - 1), at: Date.now()})); } catch (e) {} }, 250);
   });
 })();
 // 화면 범위는 늘 '실제 마지막 캔들 + 오른쪽 여백(PC 12봉 · 휴대폰 7봉)' 기준.
-// 빈 미래 쪽은 화면의 1/4 (최소 여백+2봉) 까지만 — 더 밀리면 되돌림 (캔들이 왼쪽 끝에 몰리고 빈 칸만 보이는 일 방지)
-let RCLAMP = 0;
-function clampRight() { RCLAMP = 0; const r = main.timeScale().getVisibleLogicalRange(); if (!r) return;
-  const w = r.to - r.from, lim = (N - 1) + Math.max(RPAD() + 2, w * 0.25);
-  if (r.to > lim + 0.5) try { main.timeScale().setVisibleLogicalRange({from: r.from - (r.to - lim), to: lim}); } catch (e) {} }
-main.timeScale().subscribeVisibleLogicalRangeChange(r => { if (r && !RCLAMP) RCLAMP = requestAnimationFrame(clampRight); });   // 바뀐 직후 한 번 (콜백 안에서 바로 바꾸면 무시됨)
+// 빈 미래 쪽은 화면의 절반 (최소 여백+2봉) 까지 자유롭게 — 더 밀면 손을 뗀 뒤 되돌림 (캔들이 왼쪽 끝에 몰리고 빈 칸만 보이는 일 방지)
+// 끄는 중 · 관성으로 미끄러지는 중에는 건드리지 않고, 손을 떼고 멈춘 뒤 한 번만 부드럽게 (0.2초) 제자리로
+let RCLAMP = 0, RANIM = 0;
+function clampRight() { RCLAMP = 0; if (PDOWN) return; const r = main.timeScale().getVisibleLogicalRange(); if (!r) return;
+  if (!okR(main, r)) return;
+  const w = r.to - r.from, lim = (N - 1) + Math.max(RPAD() + 2, w * 0.5), d = r.to - lim;   // 마지막 캔들이 화면 가운데까지는 자유롭게
+  if (w < 10) { const nf = Math.min((r.from + r.to) / 2 - 5, N - 6); setView({from: nf, to: nf + 10}); return; }   // 너무 확대 (캔들 몇 개뿐) → 최소 10봉 · 빈 미래 5봉 이하
+  if (d <= 0.5) return;
+  const t0 = performance.now(); let done = false;
+  const put = e => { RANIM = 1; const nr = {from: r.from - d * e, to: r.to - d * e}; charts.forEach(c => { try { c.timeScale().setVisibleLogicalRange(nr); } catch (x) {} }); };
+  const end = () => { done = true; LASTV = main.timeScale().getVisibleLogicalRange() || LASTV; setTimeout(() => { RANIM = 0; }, 50); };
+  const step = () => { if (done) return; if (PDOWN) return end(); const k = Math.min(1, (performance.now() - t0) / 200); put(1 - Math.pow(1 - k, 3));
+    if (k < 1) requestAnimationFrame(step); else end(); };
+  requestAnimationFrame(step);
+  setTimeout(() => { if (!done && !PDOWN) { put(1); end(); } }, 320); }   // 화면 갱신이 느린 때(백그라운드 등)에도 끝에는 꼭 제자리
+main.timeScale().subscribeVisibleLogicalRangeChange(r => { if (!r || RANIM) return; clearTimeout(RCLAMP); RCLAMP = setTimeout(clampRight, 220); });   // 마지막 움직임 0.22초 뒤
+window.addEventListener('pointerup', () => { if (!RANIM) { clearTimeout(RCLAMP); RCLAMP = setTimeout(clampRight, 220); } }, true);
 // 두 번 톡톡 / 두 번 클릭 (빈 곳) = 처음 화면으로 — 이름표(색칠 강조) · 그림(설정) 위에서는 그쪽이 먼저
 let HOME_T = 0;
 function homeView() { if (Date.now() - HOME_T < 400) return; HOME_T = Date.now();

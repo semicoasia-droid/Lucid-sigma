@@ -544,6 +544,8 @@ mainEl.addEventListener('pointerdown', e => {
   if (cur) { const hh = handles(cur).find(p => p.i >= 0 && Math.hypot(p.x - q.x, p.y - q.y) <= tol + 3); if (hh) h = {d: cur, i: hh.i}; }
   if (!h && !PREF.drawHide) { const d = [...DRAWS()].reverse().find(d => hitOne(d, q, tol)); if (d) h = {d, i: -1}; }
   if (!h) { if (SEL) { SEL = null; redraw(); } return; }
+  // 손가락: 아직 선택 안 된 그림 위에서 끌면 차트가 움직이고 (그림이 딸려 오지 않게), 톡 누르면 선택만
+  if (e.pointerType === 'touch' && h.d.id !== SEL) { TSEL = {id: h.d.id, x: e.clientX, y: e.clientY}; return; }
   BLOCK = true; e.preventDefault(); e.stopPropagation(); SEL = h.d.id; redraw();
   if (PREF.drawLock || h.d.lock) { say2(h.d.lock ? '🔒 이 그림은 잠겨 있어요 (메뉴의 🔒 를 누르면 풀려요)' : '🔒 그림이 잠겨 있어요 (왼쪽 자물쇠를 누르면 풀려요)'); return; }
   freeze(true);
@@ -571,7 +573,9 @@ mainEl.addEventListener('pointermove', e => {
     redraw(); }
 });
 function toPtRaw(x, y) { const l = x2l(x), p = candle.coordinateToPrice(y); return l == null || p == null ? null : {t: l2t(l), p: +p.toFixed(D.nd + 3)}; }
+let TSEL = null;
 window.addEventListener('pointerup', e => {
+  if (TSEL) { const t = TSEL; TSEL = null; if (FULL && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 10) { SEL = t.id; redraw(); } }
   const was = DRAG; DRAG = null; setTimeout(() => BLOCK = false, 0);
   if (!FULL || !was) return;
   if (was.touch) { const td = TDOWN; TDOWN = null;
