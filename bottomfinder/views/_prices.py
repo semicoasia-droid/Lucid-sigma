@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import pickle
 import threading
+import time
 
 import pandas as pd
 
@@ -69,3 +70,35 @@ def closes(tickers: list[str], min_len: int = 30) -> pd.DataFrame:
     if not cols:
         return pd.DataFrame()
     return pd.DataFrame(cols).sort_index()
+
+
+def ensure_or_wait(what: str = "시장 데이터") -> bool:
+    """가격 캐시가 있으면 True. 없으면 뒤에서 준비를 시작(이미 하는 중이면 그대로)하고,
+    '준비 중' 안내를 보여 주며 몇 초마다 확인하다가 준비되면 화면을 저절로 다시 그린다 → False (사용자는 아무것도 누르지 않아도 됨)."""
+    import streamlit as st
+    try:
+        DS.prepare_prices_async()
+    except Exception:  # noqa: BLE001
+        pass
+    if prices():
+        return True
+    t0 = st.session_state.setdefault("_px_wait_t0", time.time())
+
+    @st.fragment(run_every=5)
+    def _wait():
+        if cache_mtime() and prices():
+            st.session_state.pop("_px_wait_t0", None)
+            st.rerun(scope="app")
+        try:
+            DS.prepare_prices_async()   # 서버가 중간에 다시 켜졌어도 이어서
+        except Exception:  # noqa: BLE001
+            pass
+        sec = int(time.time() - t0)
+        pct = min(95, 5 + sec * 90 // 120)   # 보통 1~2분 — 대략적인 진행 막대
+        st.markdown(f"<div style='background:#131722;border:1px solid #23283A;border-radius:12px;padding:14px 16px;margin:6px 0 12px'>"
+                    f"<div style='font-weight:800;color:#F2F4F8;font-size:15px'>⏳ {what}를 준비하고 있어요</div>"
+                    f"<div style='color:#9AA0B4;font-size:13px;line-height:1.6;margin-top:4px'>약 1,200종목의 2년 가격을 받는 중이에요. "
+                    f"처음 한 번만 1~2분 걸리고, 끝나면 이 화면이 저절로 채워져요. ({sec}초)</div></div>", unsafe_allow_html=True)
+        st.progress(pct / 100)
+    _wait()
+    return False

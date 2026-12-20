@@ -25,7 +25,7 @@ UP, DN, MUTED = TH.UP, TH.DOWN, TH.MUTED      # 빨강 = 벌었음 · 파랑 = �
 CSS = """<style>
 .sm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:6px 0 10px}
 .sm-c{background:#131722;border:1px solid #23283A;border-radius:12px;padding:10px 12px}
-.sm-c .k{color:#7C8296;font-size:12px}.sm-c .v{color:#fff;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:2px}
+.sm-c{min-width:0}.sm-c .k{color:#7C8296;font-size:12px}.sm-c .v{color:#fff;font-size:clamp(15px,4.2vw,20px);font-weight:800;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap;letter-spacing:-.01em}
 .sm-c .s{color:#7C8296;font-size:12px;margin-top:2px}
 .sl{background:#131722;border:1px solid #23283A;border-radius:12px;padding:2px 12px;max-height:520px;overflow:auto}
 .sr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px dashed #1E2433}

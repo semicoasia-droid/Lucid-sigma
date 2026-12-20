@@ -14,8 +14,15 @@ _CSS = f"""<style>
 .md-h{{font-weight:800;font-size:16px;color:#fff;margin-bottom:4px}}
 .md-big{{font-size:22px;font-weight:800;margin:4px 0}}
 .md-s{{font-size:13px;color:{MUTED};line-height:1.6}}
-.md-row{{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid {BORDER};font-size:14px}}
-.md-row .n{{font-weight:700;color:#fff}} .md-row .r{{text-align:right;font-variant-numeric:tabular-nums}}
+.md-row{{display:flex;justify-content:space-between;gap:4px 12px;padding:8px 0;border-top:1px solid {BORDER};font-size:14px;line-height:1.5}}
+.md-row .n{{font-weight:700;color:#fff;min-width:0}} .md-row .n .md-s{{font-weight:500;color:{MUTED}}} .md-row .r{{text-align:right;font-variant-numeric:tabular-nums;flex-shrink:0;max-width:60%}}
+/* 신호 한 줄 = 글 | 작은 '분석 ›' (휴대폰에서도 옆에 붙임 — 버튼이 한 줄을 다 차지하지 않게) */
+[data-testid="stHorizontalBlock"]:has(.md-row){{flex-wrap:nowrap !important;gap:8px !important;align-items:center}}
+[data-testid="stHorizontalBlock"]:has(.md-row)>[data-testid="stColumn"]:first-child{{flex:1 1 auto !important;min-width:0 !important;width:auto !important}}
+[data-testid="stHorizontalBlock"]:has(.md-row)>[data-testid="stColumn"]:last-child{{flex:0 0 auto !important;min-width:0 !important;width:auto !important}}
+[class*="st-key-md_"] button{{min-height:30px !important;padding:2px 10px !important;border-radius:8px !important}}
+[class*="st-key-md_"] button p{{font-size:12.5px !important;white-space:nowrap}}
+@media (max-width:640px){{.md-row{{flex-direction:column}} .md-row .r{{text-align:left;max-width:none}}}}
 .md-stat{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px}}
 .md-stat div{{background:#0E1117;border-radius:8px;padding:6px 8px;font-size:12px;color:{MUTED}}}
 .md-stat b{{display:block;font-size:16px;color:#fff}}
@@ -76,7 +83,7 @@ def _rows(items, kind):
         else:
             how = "🎯 목표가" if s["status"] == "win" else "⏱ 5일째 종가"
             right = f"{how} · {_pc(s['pnl'])}<br><span class='md-s'>{s['date']:%m/%d} 신호 → {s['exit_date']:%m/%d} 매도</span>"
-        c1, c2 = st.columns([5, 1.3], vertical_alignment="center")
+        c1, c2 = st.columns([5, 1], vertical_alignment="center")
         c1.markdown(f"<div class='md-row'><span class='n'>{esc(s['name'])}<br><span class='md-s'>{s['date']:%m/%d} · 20일 평균보다 변동폭 {abs(s['d20']):.1f}배 아래</span></span>"
                     f"<span class='r'>{right}</span></div>", unsafe_allow_html=True)
         c2.button("분석 ›", key=f"md_{kind}_{s['ticker']}_{s['date']:%m%d}", on_click=_go, args=(s["ticker"],), use_container_width=True)

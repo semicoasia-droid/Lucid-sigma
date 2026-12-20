@@ -56,6 +56,8 @@ CSS = """<style>
 .td-lv b{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .td-note{font-size:12px;color:#8B90A0;margin:2px 0 8px;line-height:1.5}
 .td-tab{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px}
+.td-risk{font-size:13.5px;line-height:1.65;color:#C6CAD6}.td-risk p{margin:0}.td-risk p+p{margin-top:8px;padding-top:8px;border-top:1px dashed #1E2433}
+.st-key-td_btns{margin-top:18px}
 .td-chk{display:contents}.td-chk>span{padding:7px 0;border-bottom:1px dashed #1E2433;font-size:14px;white-space:nowrap}
 .td-chk:last-child>span{border-bottom:none}.td-chk .n{color:#E6E8EE;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:640px){.td-lights{grid-template-columns:1fr}.td-lv{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -274,7 +276,7 @@ def _risk_box(lights: dict, wl: list):
                          "이런 짝은 둘 다 사면 위험이 두 배예요. 하나만 고르거나 절반씩 나눠서.")
         elif cr:
             lines.append(f"🔗 관심종목 {cr['n']}개는 서로 적당히 다르게 움직여요 (평균 상관 {cr['avg']:.2f}). 분산이 잘 돼 있어요.")
-    st.markdown("<div class='hm-card td-tab' style='font-size:13px;line-height:1.6'>" + "<br>".join(lines) + "</div>", unsafe_allow_html=True)
+    st.markdown("<div class='hm-card td-risk'>" + "".join(f"<p>{x}</p>" for x in lines) + "</div>", unsafe_allow_html=True)
 
 
 def _today(lights: dict):
@@ -465,7 +467,7 @@ def _today(lights: dict):
     except Exception:  # noqa: BLE001
         pass
     _ipo_today()
-    c1, c2 = st.columns(2)
+    c1, c2 = st.container(key="td_btns").columns(2)
     if c1.button(":material/bar_chart: 이 신호들이 실제로 맞았는지 보기", key="td_score", width="stretch", on_click=_go_score):
         st.rerun(scope="app")
     if c2.button(":material/bolt: 실시간 시그널 보기", key="td_dt", width="stretch", on_click=_go, args=("⚡ 단타",)):

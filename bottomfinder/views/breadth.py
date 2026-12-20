@@ -305,10 +305,9 @@ def _rrg_fig(df: pd.DataFrame):
 
 def render():
     st.markdown("## :material/waves: 시장 체력")
-    st.caption("가격 캐시(바닥권 스캔이 받아 둔 2년 일봉)로 시장 내부의 '몇 개 종목이 오르고 있는지'를 봅니다. "
+    st.caption("약 1,200종목의 2년 일봉으로 시장 내부의 '몇 개 종목이 오르고 있는지'를 봅니다. "
                "지수가 올라도 오르는 종목이 줄면 약한 상승일 수 있습니다.")
-    if not P.prices():
-        st.warning("가격 캐시가 없습니다. '🔥 바닥권 종목'에서 스캔을 한 번 실행하면 만들어집니다.")
+    if not P.ensure_or_wait("시장 체력 데이터"):   # 없으면 뒤에서 자동 준비 → 끝나면 저절로 다시 그림
         C.disclaimer()
         return
 

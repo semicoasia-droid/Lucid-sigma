@@ -45,6 +45,26 @@ div[data-testid="stMetric"] {background:#131722; border:1px solid #23283A; borde
 [data-testid="stButtonGroup"] [role="radiogroup"] > button {flex: 0 0 auto; white-space: nowrap;}
 .dragging, .dragging * {cursor: grabbing !important; user-select: none !important;}
 .stTabs [data-baseweb="tab"] {background:#131722; border-radius:8px 8px 0 0; padding: 6px 14px;}
+/* ---- 전체 공통 다듬기 (2026-12-21) ---- */
+/* 한글은 단어 중간에서 끊지 않음 · 너무 긴 숫자/영문만 넘칠 때 끊음 (anywhere 는 좁은 칸을 한 글자 폭까지 줄여 버려서 쓰지 않음) */
+[data-testid="stMarkdownContainer"], [data-testid="stCaption"], [data-testid="stCaptionContainer"], [data-testid="stExpander"] summary,
+.stButton button p, [data-testid="stAlert"], [data-testid="stMetricLabel"] {word-break: keep-all; overflow-wrap: break-word;}
+:is([data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"], [data-testid="stAlert"], [data-testid="stExpander"] summary, .stButton button)
+  :is(p, li, span, div, b, strong, em, a, td, th, label, small) {word-break: keep-all !important; overflow-wrap: break-word;}
+/* 카드 · 접는 칸 · 알림 · 숫자 칸: 같은 모서리 · 테두리 · 간격 */
+.card {margin-bottom: 12px;}
+[data-testid="stExpander"] details {border: 1px solid #23283A !important; border-radius: 12px !important; background: #121620;}
+[data-testid="stExpander"] summary {padding-top: .55rem; padding-bottom: .55rem;}
+[data-testid="stExpander"] summary:hover {color: #F2F4F8;}
+[data-testid="stAlert"] > div {border-radius: 12px;}
+div[data-testid="stMetric"] {border-radius: 12px; padding: 10px 14px;}
+[data-testid="stMetricValue"] {font-variant-numeric: tabular-nums; letter-spacing: -0.01em;}
+[data-testid="stDataFrame"], [data-testid="stTable"] {border-radius: 12px; overflow: hidden;}
+.stButton button, [data-testid="stDownloadButton"] button, [data-testid="stLinkButton"] a {border-radius: 10px;}
+.stButton button p {line-height: 1.35;}
+/* 표(st.table · 마크다운 표)가 화면보다 넓으면 표 안에서만 옆으로 밀기 */
+[data-testid="stMarkdownContainer"] table {display: block; max-width: 100%; overflow-x: auto;}
+[data-testid="stTable"] {overflow-x: auto;}
 </style>
 """
 

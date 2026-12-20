@@ -152,13 +152,14 @@ DL_THREADS = 32            # yfinance 내부 동시 다운로드 수
 STAGE2_WORKERS = 8         # 2단계 동시 분석 수
 
 
-def _download(tickers: list[str], period: str, chunk: int) -> dict[str, pd.DataFrame]:
+def _download(tickers: list[str], period: str, chunk: int, quiet: bool = False) -> dict[str, pd.DataFrame]:
     """{티커: OHLCV}. yf.download 는 전역 상태를 공유해 외부 스레드 동시 호출이 안전하지 않으므로
     묶음은 순차로, 묶음 안에서 yfinance 자체 스레드(DL_THREADS개)로 병렬 다운로드한다."""
     parts = [tickers[i:i + chunk] for i in range(0, len(tickers), chunk)]
     out: dict[str, pd.DataFrame] = {}
     for k, part in enumerate(parts):
-        _progress(f"1단계 가격 다운로드 ({period})", k, len(parts), part[0])
+        if not quiet:
+            _progress(f"1단계 가격 다운로드 ({period})", k, len(parts), part[0])
         try:
             data = yf.download(part, period=period, interval="1d", group_by="ticker", progress=False, threads=DL_THREADS,
                                auto_adjust=False)
@@ -178,7 +179,7 @@ def _download(tickers: list[str], period: str, chunk: int) -> dict[str, pd.DataF
     return out
 
 
-def load_prices(tickers: list[str], chunk: int = 120) -> dict[str, pd.DataFrame]:
+def load_prices(tickers: list[str], chunk: int = 120, quiet: bool = False) -> dict[str, pd.DataFrame]:
     """증분 가격 캐시: 평소엔 최근 7일만 받아 이어 붙이고, 일주일마다(또는 분할·배당 조정이 감지되면) 2년치 전체를 새로 받는다.
     결과 데이터는 매번 2년치 전체를 새로 받는 것과 같다."""
     import pickle
@@ -190,10 +191,10 @@ def load_prices(tickers: list[str], chunk: int = 120) -> dict[str, pd.DataFrame]
     except Exception:
         pass
     if not cache or time.time() - full_time > FULL_REFRESH_DAYS * 86400:
-        prices = _download(tickers, "2y", chunk)
+        prices = _download(tickers, "2y", chunk, quiet)
         full_time = time.time()
     else:
-        recent = _download(tickers, "7d", chunk * 2)
+        recent = _download(tickers, "7d", chunk * 2, quiet)
         prices, refetch = {}, []
         for t in tickers:
             old, new = cache.get(t), recent.get(t)
@@ -208,13 +209,58 @@ def load_prices(tickers: list[str], chunk: int = 120) -> dict[str, pd.DataFrame]
             merged = pd.concat([old[~old.index.isin(new.index)], new]).sort_index()
             prices[t] = merged.iloc[-520:]
         if refetch:
-            prices.update(_download(refetch, "2y", chunk))
+            prices.update(_download(refetch, "2y", chunk, quiet))
     try:
         with PRICE_CACHE.open("wb") as fp:
             pickle.dump({"prices": {**cache, **prices}, "full_time": full_time}, fp)
     except Exception:
         pass
     return prices
+
+
+# ---------- 가격 캐시 자동 준비 (스캔 버튼을 누르지 않아도) ----------
+# 시장 체력 · RS 순위 · 모멘텀 화면이 쓰는 .price_cache.pkl 은 원래 스캔할 때만 만들어져서, 서버가 다시 켜지면 비어 있었다.
+# 서버 미리 데우기(5분마다)와 그 화면들이 아래를 부르면, 없거나 하루 넘게 묵은 경우에만 뒤에서 가격만 받아 둔다 (점수 계산 없음).
+PREP_THREAD = "bf-price-prep"   # 같은 이름의 스레드가 살아 있으면 새로 시작하지 않음 (모듈을 다시 읽어도 중복 없음)
+PREP_MAX_AGE = 86400
+
+
+def prices_age() -> float | None:
+    """가격 캐시 나이(초) — 없으면 None."""
+    try:
+        return time.time() - PRICE_CACHE.stat().st_mtime
+    except OSError:
+        return None
+
+
+def preparing() -> bool:
+    import threading
+    return any(t.name == PREP_THREAD and t.is_alive() for t in threading.enumerate())
+
+
+def prepare_prices_async(max_age: float = PREP_MAX_AGE) -> str:
+    """'ready'(쓸 만한 캐시 있음) · 'preparing'(뒤에서 받는 중) — 화면을 막지 않는다."""
+    import threading
+    age = prices_age()
+    if age is not None and age < max_age:
+        return "ready"
+    if preparing():
+        return "preparing"
+
+    def job():
+        import gc
+        try:
+            load_prices(list(universe()), chunk=100, quiet=True)   # 결과는 파일에만 — 돌려받은 큰 dict 는 바로 버림
+        except Exception as e:  # noqa: BLE001
+            try:
+                from . import errlog as EL
+                EL.note("가격 캐시 자동 준비", e)
+            except Exception:
+                pass
+        finally:
+            gc.collect()
+    threading.Thread(target=job, daemon=True, name=PREP_THREAD).start()
+    return "ready" if age is not None else "preparing"   # 묵은 캐시라도 있으면 그걸로 먼저 보여 줌
 
 
 def run(stage2_n: int = 40, chunk: int = 300, refresh_universe: bool = False) -> dict:

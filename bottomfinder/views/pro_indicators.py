@@ -488,9 +488,12 @@ def rs_tab(data: dict):
     except Exception:  # noqa: BLE001
         pick = st.radio("시장", opts, horizontal=True, key="pi_rs_mk2", label_visibility="collapsed")
     mk = _RS_MARKETS.get(pick or opts[0], "us")
+    from . import _prices as PX
+    if not PX.ensure_or_wait("RS 순위 데이터"):   # 가격 캐시가 없으면 뒤에서 자동 준비 → 끝나면 저절로 다시 그림
+        return
     df = P.rs_table(mk)
     if df is None or df.empty:
-        nodata("가격 캐시(.price_cache.pkl)가 없거나 비어 있습니다.", "'바닥권 종목' 전수 스캔을 한 번 돌리면 만들어집니다.")
+        nodata("이 시장의 RS 순위를 아직 계산하지 못했어요.", "잠시 뒤(1분 안) 다시 열면 보여요.")
         return
     top = df.head(30)
     n_strong = int((df["rating"] >= 80).sum())

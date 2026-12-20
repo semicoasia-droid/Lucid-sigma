@@ -1986,6 +1986,11 @@ def _start_warmer() -> bool:
     def loop():
         time.sleep(30)                        # 서버가 막 켜졌을 땐 첫 화면부터
         while True:
+            try:   # 시장 체력 · RS 순위용 가격 캐시: 없거나 하루 넘게 묵었으면 뒤에서 가격만 받아 둠 (스캔 버튼 없이)
+                from bottomfinder import deepscan as _DS
+                _DS.prepare_prices_async()
+            except Exception as e:  # noqa: BLE001
+                EL.note("미리 데우기 · 가격 캐시", e)
             for name, fn in _jobs():
                 try:
                     fn()
