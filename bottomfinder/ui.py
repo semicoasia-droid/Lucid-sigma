@@ -95,6 +95,11 @@ export default function (component) {
   };
   const local = q0 => {
     const rows = window.__bfRows || []; if (!rows.length) return [];
+    const tm = tvMap(q0); let top = null;   // 트레이딩뷰 표기(GOLD · BTCUSDT · SPX · USDKRW …) → 맨 위에
+    if (tm) { const r0 = tm.code ? rows.find(r => r.B === tm.s && /\.(KS|KQ)$/.test(r.s)) : rows.find(r => r.S === tm.s.toUpperCase());
+      const sym = r0 ? r0.s : tm.code ? tm.s + '.KS' : tm.s;
+      top = {symbol: sym, name: tm.tv + ' · ' + (tm.n || (r0 ? (r0.a && /[가-힣]/.test(r0.a) ? r0.a : r0.n) : sym)), type: r0 ? r0.t : '트레이딩뷰',
+             exchange: r0 ? r0.e : '-', region: r0 ? r0.g : '', tv: tm.tv}; }
     const q = tvNorm(q0);
     const Q = q.toUpperCase(), ql = q.toLowerCase().replace(/\s+/g, ' '), qn = ql.replace(/\s/g, '');
     const out = [];
@@ -107,8 +112,9 @@ export default function (component) {
       if (sc >= 0) out.push([sc, r.i, r]);
     }
     out.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
-    return out.slice(0, 12).map(x => ({symbol: x[2].s, name: x[2].a && /[가-힣]/.test(x[2].a) ? x[2].a + ' · ' + x[2].n : x[2].n,
+    const res = out.slice(0, 12).map(x => ({symbol: x[2].s, name: x[2].a && /[가-힣]/.test(x[2].a) ? x[2].a + ' · ' + x[2].n : x[2].n,
                                        type: x[2].t, exchange: x[2].e, region: x[2].g}));
+    return top ? [top].concat(res.filter(r => r.symbol !== top.symbol)).slice(0, 12) : res;
   };
   if (!root) {
     root = document.createElement('div');
@@ -125,6 +131,8 @@ export default function (component) {
     let timer = null;
     const send = (k, v) => root.__set(k, v);
     const pick = sym => {
+      try { const tm = tvMap(inp.value), r0 = local(inp.value)[0];   // 트레이딩뷰 표기로 골랐으면 차트 왼쪽 위에 그 표기를 보여 주도록 기억
+        tvRemember(sym, tm && r0 && r0.tv && r0.symbol === sym ? tm.tv : ''); } catch (e) {}
       // 화면 전체가 계산 중이어도 바로 열리도록, 페이지에 있는 '열기' 통로(bf_nav)가 있으면 그쪽으로 보낸다
       inp.value = ''; clr.style.display = 'none'; list.style.display = 'none'; inp.blur(); root.__picked = true;
       if (root.__mode === 'open' && typeof window.__bfNav === 'function') window.__bfNav(sym);
@@ -196,11 +204,15 @@ export default function (component) {
   if (data.query !== q) return;                      // 서버 결과가 지금 입력과 다르면(아직 타이핑 중) 그대로 둔다
   if (root.__srvq === q && root.__srvn === (data.results || []).length && list.style.display === 'block') return;
   root.__srvq = q; root.__srvn = (data.results || []).length;
-  const res = data.results || [];
+  let res = data.results || [];
+  const lt = local(q)[0];
+  if (lt && lt.tv) res = [lt].concat(res.filter(r => r.symbol !== lt.symbol));
   if (res.length || !local(q).length) root.__draw(res, false);
 }
 """
 
+from .search import tv_js as _tv_js  # noqa: E402
+_SEARCH_JS = _tv_js() + _SEARCH_JS   # 트레이딩뷰 표기 표 (tvMap · tvRemember)
 _search = st.components.v2.component("bf_search", css=_SEARCH_CSS, js=_SEARCH_JS)
 
 

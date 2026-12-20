@@ -1438,6 +1438,9 @@ async function csFind(q) {
     if (!sType && !sCty) { const rec = PREF.recent.filter(s => s !== SYM).map(by).filter(Boolean).slice(0, 8), pop = POPSYM.map(by).filter(r => r && !rec.includes(r));
       return {groups: [['관심종목', WATCH().slice(0, 12)], ['최근 본 종목', rec], ['많이 찾는 종목', pop]]}; }
     return {groups: [['', rows.filter(okF).slice(0, 60)]]}; }
+  let top = null; const tm = tvMap(q);   // 트레이딩뷰 표기(GOLD · BTCUSDT · SPX · USDKRW · BINANCE:ETHUSDT …) → 맨 위에
+  if (tm) { const r0 = tm.code ? rows.find(r => r.B === tm.s && /\.(KS|KQ)$/.test(r.s)) : rows.find(r => r.S === tm.s.toUpperCase());
+    top = Object.assign({}, r0 || {s: tm.code ? tm.s + '.KS' : tm.s, n: tm.n || tm.s, a: '', t: /코인/.test(tm.n) ? '코인' : /지수/.test(tm.n) ? '지수' : '', e: '', g: '', i: -1}, {tv: tm.tv}); }
   const Q = q.toUpperCase().replace(/\s/g, ''), ql = q.toLowerCase().replace(/\s+/g, ' '), qn = ql.replace(/\s/g, ''), out = [];
   const wl = sType === '★' ? new Set((D.watch || []).map(w => w.t)) : null;
   for (const r of rows) { if (wl ? !wl.has(r.s) : !okF(r)) continue; let sc = -1;
@@ -1445,16 +1448,18 @@ async function csFind(q) {
     else if (r.N.startsWith(ql) || r.N.replace(/\s/g, '').startsWith(qn)) sc = 2;
     else if (r.N.split(' ').some(w => w.startsWith(ql))) sc = 3; else if (qn.length >= 2 && r.N.replace(/\s/g, '').includes(qn)) sc = 4;
     if (sc >= 0) out.push([sc, r.i, r]); }
-  out.sort((x, y) => x[0] - y[0] || x[1] - y[1]); return {groups: [['', out.slice(0, 60).map(x => x[2])]]}; }
+  out.sort((x, y) => x[0] - y[0] || x[1] - y[1]); let res = out.slice(0, 60).map(x => x[2]);
+  if (top) res = [top].concat(res.filter(r => r.s !== top.s));
+  return {groups: [['', res]]}; }
 const HUE = s => { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h},55%,42%)`; };
 const mark = (txt, q) => { const t = String(txt || ''); if (!q) return esc(t); const i = t.toLowerCase().indexOf(q.toLowerCase());
   return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length)); };
 const showSym = s => s.replace(/\.(KS|KQ)$/, '').replace(/^\^/, '');
 const WSET = new Set((D.watch || []).map(w => w.t));
 const CTY = {'한국': 'KR', '미국': 'US', '일본': 'JP', '중국': 'CN', '홍콩': 'HK', '코인': '₿', '지수': ''};
-function rowHtml(r, i, q) { const nm = korName(r), sub = nm !== r.n ? r.n : '';
+function rowHtml(r, i, q) { const nm = korName(r), sub = r.tv ? showSym(r.s) + ' 시세로 보여 줘요' : nm !== r.n ? r.n : '';
   return `<div class="sr${r.s === SYM ? ' now' : ''}" data-i="${i}"><span class="lg" style="background:${HUE(r.s)}">${esc((nm || r.s).replace(/^[^0-9A-Za-z가-힣]+/, '').slice(0, 1).toUpperCase())}</span>`
-    + `<span class="sy">${WSET.has(r.s) ? '<i class="ws">★</i>' : ''}${mark(showSym(r.s), q)}</span><span class="nm">${mark(nm, q)}${sub ? `<small>${mark(sub, q)}</small>` : ''}</span>`
+    + `<span class="sy">${WSET.has(r.s) ? '<i class="ws">★</i>' : ''}${mark(r.tv || showSym(r.s), q)}</span><span class="nm">${mark(nm, q)}${sub ? `<small>${mark(sub, q)}</small>` : ''}</span>`
     + `<span class="ty">${r.s === SYM ? '보는 중' : esc(r.t)}</span><span class="ex">${esc(r.e === '-' ? '' : r.e)}</span><span class="fl">${esc(CTY[r.g] ?? '')}</span></div>`; }
 let csT = null, csQ = '';
 async function csRun() { const q = csI.value.trim(); csQ = q; const res = await csFind(q); if (csI.value.trim() !== q) return;
@@ -1475,7 +1480,8 @@ function openSearch(on, pre) { if (on == null) on = !symm.classList.contains('sh
   const b = document.querySelector('.tkb'); if (b) b.classList.toggle('on', on);
   if (on) { csI.value = pre || ''; csRun(); setTimeout(() => { csI.focus(); const n = csI.value.length; csI.setSelectionRange(n, n); }, 30); } else csI.blur(); }
 function csPick(r) { if (!r) return; openSearch(false);
-  if (r.s === SYM) return;
+  tvRemember(r.s, r.tv || '');   // 트레이딩뷰 표기로 골랐으면 차트 왼쪽 위에 그 표기(GOLD · BTCUSDT)
+  if (r.s === SYM) { const l = document.querySelector('.tkb .lf'); if (l) l.textContent = tvShow(SYM); return; }
   PREF.recent = [r.s].concat(PREF.recent.filter(s => s !== r.s)).slice(0, 12); savePref();
   say2(`${korName(r)} 불러오는 중…`);
   try { if (!D.page && OVL) setOvl(false);
@@ -1521,7 +1527,7 @@ const bar0 = document.getElementById('bar0');
 if (!D.page) { mkBtn(bar0, '✕ 닫기', {}, false, () => setFull(false)); sep(bar0); }
 const barB = document.getElementById('barB');
 { const b = mkBtn(bar0, '', {}, false, () => openSearch(), 'tkb');   // 왼쪽 위: 티커만 (NVDA · 005930 · BTC) — 회사 이름은 검색 창에서
-  const tk = showSym(SYM).replace(/-(USD|USDT|KRW)$/, '');
+  const tk = tvShow(SYM);
   b.innerHTML = svg('search', 16) + `<span class="lf">${esc(tk)}</span> ▾`;
   b.title = '눌러서 다른 종목으로 바꾸기'; }
 if (D.rating && D.rating.short) {   // 📊 기술 등급 (트레이딩뷰 방식) — 눌러서 지표별 판정
@@ -1683,6 +1689,8 @@ if (!D.page) setTimeout(() => applyInds(), 0);   // 분석 차트도 ƒx 지표�
 
 from .tvtools import XT_ICONS as _XI, XT_JS as _XJ  # noqa: E402
 FULL_JS = FULL_JS.replace("// ---------- 그리기 ----------\n", "ICON.keep = ICON.pin;\n" + _XI + _XJ + "// ---------- 그리기 ----------\n", 1)
+from .search import tv_js as _tv_js
+FULL_JS = _tv_js() + FULL_JS
 from .tvauto import AUTO_CSS as _AC, AUTO_HTML as _AH, AUTO_JS as _AJ  # noqa: E402
 FULL_CSS += _AC
 FULL_HTML += _AH

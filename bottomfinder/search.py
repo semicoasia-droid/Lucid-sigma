@@ -307,3 +307,62 @@ def build_index(us_ko: int = 300) -> int:
 
 if __name__ == "__main__":
     print("색인", build_index(), "개 →", INDEX_FILE)
+
+
+# ---------------------------------------------------------------------------
+# 트레이딩뷰 표기 → 이 앱 티커 (브라우저용) — 검색창(종목 분석 · 차트 검색)이 같은 표를 쓴다
+#   GOLD → GC=F · BTCUSDT → BTC-USD · SPX → ^GSPC · USDKRW → KRW=X · BINANCE:ETHUSDT → ETH-USD ...
+#   고른 표기는 브라우저에 기억(bf_tvname)해 차트 왼쪽 위에 그대로(GOLD · BTCUSDT) 보여 준다. 무료 야후 시세만 쓴다.
+# ---------------------------------------------------------------------------
+_TV_NAME = {"GC=F": "금 선물 (Gold)", "SI=F": "은 선물 (Silver)", "CL=F": "WTI 원유 선물", "BZ=F": "브렌트유 선물", "HG=F": "구리 선물",
+            "NG=F": "천연가스 선물", "^GSPC": "S&P 500 지수", "^NDX": "나스닥100 지수", "^IXIC": "나스닥 종합 지수", "^DJI": "다우존스 지수",
+            "^RUT": "러셀2000 지수", "^VIX": "VIX 변동성 지수", "DX-Y.NYB": "달러인덱스", "^TNX": "미국 10년물 금리", "^TYX": "미국 30년물 금리",
+            "^FVX": "미국 5년물 금리", "^IRX": "미국 3개월 금리", "2YY=F": "미국 2년물 금리", "^N225": "닛케이225 지수", "^KS11": "코스피 지수",
+            "^KQ11": "코스닥 지수", "^KS200": "코스피200 지수", "^HSI": "항셍 지수", "000001.SS": "상해종합 지수", "^GDAXI": "독일 DAX 지수",
+            "^FTSE": "영국 FTSE100 지수", "^FCHI": "프랑스 CAC40 지수", "ES=F": "S&P500 선물", "NQ=F": "나스닥100 선물", "YM=F": "다우 선물",
+            "RTY=F": "러셀2000 선물", "ZB=F": "미국 30년 국채 선물", "ZN=F": "미국 10년 국채 선물", "BTC=F": "비트코인 선물 (CME)", "ETH=F": "이더리움 선물 (CME)",
+            "6E=F": "유로 선물", "6J=F": "엔 선물", "KRW=X": "USD/KRW 원달러 환율"}
+# 차트 왼쪽 위 기본 표기 (직접 친 표기가 없을 때) — 야후 티커 → 트레이딩뷰식
+_TV_SHOW = {"GC=F": "GOLD", "SI=F": "SILVER", "CL=F": "USOIL", "BZ=F": "UKOIL", "HG=F": "COPPER", "NG=F": "NATGAS", "^GSPC": "SPX", "^NDX": "NDX",
+            "^IXIC": "IXIC", "^DJI": "DJI", "^RUT": "RUT", "^VIX": "VIX", "DX-Y.NYB": "DXY", "^TNX": "US10Y", "^TYX": "US30Y", "^FVX": "US05Y",
+            "^IRX": "US03M", "2YY=F": "US02Y", "^N225": "NI225", "^KS11": "KOSPI", "^KQ11": "KOSDAQ", "^KS200": "KOSPI200", "^HSI": "HSI",
+            "000001.SS": "SHCOMP", "^GDAXI": "DAX", "^FTSE": "UK100", "^FCHI": "CAC40", "KRW=X": "USDKRW", "JPY=X": "USDJPY", "CNY=X": "USDCNY",
+            "ES=F": "ES1!", "NQ=F": "NQ1!", "YM=F": "YM1!", "RTY=F": "RTY1!"}
+
+
+def tv_js() -> str:
+    """브라우저 검색창용 tvMap(q) → {s: 야후 티커, tv: 보여 줄 표기, n: 이름} | null · tvShow(sym) → 차트 왼쪽 위 표기."""
+    import json
+    al = {k: v for k, v in TV_ALIAS.items() if k != "TOTAL"}
+    tbl = {"al": al, "fut": _TV_FUT, "ex": _TV_EX, "fx": sorted(_FX), "coins": {c: n for c, n in COINS.items()}, "nm": _TV_NAME, "show": _TV_SHOW}
+    return ("const TVT = " + json.dumps(tbl, ensure_ascii=False, separators=(",", ":")) + ";\n" + r"""
+function tvMap(q0) {
+  let raw = String(q0 || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (!raw || /[가-힣ㄱ-ㅎ]/.test(raw) || raw.length < 2) return null;
+  let ex = '', s = raw; if (raw.includes(':')) { [ex, s] = [raw.slice(0, raw.indexOf(':')), raw.slice(raw.indexOf(':') + 1)]; }
+  if (!s) return null;
+  s = s.replace(/\.P$/, ''); const tv = s;
+  const R = (sym, n) => ({s: sym, tv, n: n || TVT.nm[sym] || ''});
+  if (TVT.al[s]) return R(TVT.al[s]);
+  let m = s.match(/^([A-Z0-9]{1,4})[12]!$/); if (m && TVT.fut[m[1]]) return R(TVT.fut[m[1]]);
+  if (ex && TVT.ex[ex]) { let c = s; if (ex === 'KRX' || ex === 'KOSDAQ') return /^\d{6}$/.test(c) ? {s: c, tv: c, n: '', code: true} : null;   // 코드 → 색인에서 .KS/.KQ 찾기
+    if (ex === 'HKEX' && /^\d+$/.test(c)) c = c.padStart(4, '0'); return R(c + TVT.ex[ex]); }
+  const FX = new Set(TVT.fx);
+  if (s.length === 6 && FX.has(s.slice(0, 3)) && FX.has(s.slice(3))) { const a = s.slice(0, 3), b = s.slice(3);
+    return R(a === 'USD' ? b + '=X' : s + '=X', a + '/' + b + ' 환율'); }
+  let t = s.replace(/[-\/_]/g, ''); if (t.startsWith('KRW') && t.length > 3) t = t.slice(3);
+  const cx = ['BINANCE', 'UPBIT', 'BYBIT', 'COINBASE', 'BITHUMB', 'OKX', 'KRAKEN', 'BITGET', 'CRYPTO', 'MEXC', 'GATEIO', 'KUCOIN'].includes(ex);
+  for (const q of ['USDT', 'USDC', 'BUSD', 'FDUSD', 'PERP', 'USD', 'KRW']) {
+    if (t.endsWith(q) && t.length > q.length) { const b = t.slice(0, -q.length);
+      if (TVT.coins[b] || cx || ['USDT', 'USDC', 'BUSD', 'FDUSD', 'PERP'].includes(q)) return R(b + '-USD', (TVT.coins[b] || b) + ' · 코인'); } }
+  if (cx && TVT.coins[t]) return R(t + '-USD', TVT.coins[t] + ' · 코인');
+  if (ex && ['NASDAQ', 'NYSE', 'AMEX', 'NYSEARCA', 'BATS', 'CBOE', 'OTC', 'ARCA'].includes(ex)) return {s: s.replace('.', '-'), tv: s, n: ''};
+  return null;
+}
+function tvRemember(sym, tv) { try { if (!sym) return; const k = 'bf_tvname', o = JSON.parse(localStorage.getItem(k) || '{}');   // tv 없음 = 기본 표기로
+  if (!tv || tv.toUpperCase() === String(sym).toUpperCase()) delete o[sym]; else o[sym] = tv.toUpperCase(); localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} }
+function tvShow(sym) { try { const o = JSON.parse(localStorage.getItem('bf_tvname') || '{}'); if (o[sym]) return o[sym]; } catch (e) {}
+  if (TVT.show[sym]) return TVT.show[sym];
+  let m = String(sym).match(/^([A-Z]{6})=X$/); if (m) return m[1];
+  return String(sym).replace(/\.(KS|KQ)$/, '').replace(/^\^/, '').replace(/-(USD|USDT|KRW)$/, ''); }
+""")
