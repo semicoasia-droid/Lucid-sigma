@@ -141,6 +141,9 @@ MOBILE_CSS = """<style>
 #bf-all:active {transform: scale(.97);}
 #bf-all .ic {font-size: 16px; line-height: 1;}
 body:has([data-testid="stSidebar"][data-collapsed="true"]) #bf-all {display: inline-flex;}
+/* 차트가 화면 가득일 때(넓은 화면): 떠 있는 ☰ 대신 차트 아래 막대 맨 앞 칸의 ☰ 를 씀 · 전체메뉴는 차트 위로 열림 */
+@media (min-width: 769px) {body:has(iframe[style*="999989"]) #bf-all {display: none !important;}
+  body:has(iframe[style*="999989"]) section[data-testid="stSidebar"] {z-index: 999995 !important;}}
 /* 휴대폰 (폭 768px 이하) */
 .st-key-mnav {display: none !important;}
 .st-key-subnav {margin: -4px 0 6px;}
@@ -154,7 +157,11 @@ body:has([data-testid="stSidebar"][data-collapsed="true"]) #bf-all {display: inl
   .block-container {padding: .9rem .7rem 5.5rem .7rem !important;}
   #bf-all {display: inline-flex !important; bottom: calc(6px + env(safe-area-inset-bottom)); left: 6px; padding: 8px 11px; font-size: 14px; border-radius: 10px;
       background: #2962FF; border-color: #2962FF; color: #fff;}
-  .st-key-mnav {padding-left: 98px !important;}
+  /* 아래 막대: 맨 앞 칸 = ☰ 전체메뉴(고정) | 얇은 구분선 | 옆으로 밀리는 메뉴 — 차트 화면 아래 막대와 같은 모양 */
+  .st-key-mnav {left: 110px !important; right: 0 !important; width: auto !important; max-width: calc(100vw - 110px) !important; padding-left: 4px !important; border-left: 1px solid #23283A !important;}
+  body:has(.st-key-mnav)::after {content: ''; position: fixed; left: 0; bottom: 0; width: 110px; height: calc(49px + env(safe-area-inset-bottom));
+      background: rgba(11,14,22,.97); border-top: 1px solid rgba(255,255,255,.06); z-index: 999990; pointer-events: none;}
+  body:has([data-testid="stSidebar"][data-collapsed="false"])::after {display: none;}
   body:has([data-testid="stSidebar"][data-collapsed="false"]) #bf-all {display: none !important;}
   .big-score {font-size: 44px;} .sym {font-size: 22px;} .hero {padding: 12px 14px; border-radius: 12px;}
   .hero span[style*="float:right"] {float: none !important; display: block; text-align: left !important; margin-top: 6px;}

@@ -122,7 +122,14 @@ FULL_CSS = r"""
  #bar0 .sp1{flex:1 1 auto;min-width:6px}
  .wrap.full #bar0{order:1} .wrap.full #bar2{order:2} .wrap.full #body{order:3}
  .wrap.full #bar1{order:4;border-top:1px solid #1E2230;border-bottom:0} .wrap.full #barB{order:5}
- #barB .nav{color:#8E94A6;font-weight:500;font-size:14px!important;background:transparent!important;border-color:transparent!important;padding:6px 10px!important} #barB .nav.cur{color:#fff;font-weight:800}
+ #barB .nav{color:#8E94A6;font-weight:500;font-size:14px!important;background:transparent!important;border-color:transparent!important;padding:6px 11px!important;border-radius:8px!important;transition:color .15s,background .15s}
+ #barB .nav.cur{color:#fff;font-weight:800}
+ @media (hover:hover){ #barB .nav:not(.cur):hover{color:#D6DAE4;background:rgba(255,255,255,.05)!important} }
+ #barB{align-items:center;background:rgba(11,14,22,.97)!important;border-top:1px solid rgba(255,255,255,.06)!important}
+ #barB .allm{flex:none;display:inline-flex;align-items:center;gap:6px;background:#2962FF!important;border-color:#2962FF!important;color:#fff!important;font-weight:700;font-size:13px!important;padding:6px 11px!important;border-radius:9px!important;margin-right:6px}
+ #barB .allm svg{flex:none}
+ @media (hover:hover){ #barB .allm:hover{background:#3D72FF!important} }
+ #barB .allm + .navs{border-left:1px solid #23283A;padding-left:4px}
  #bar0 .tk{font-size:13px;font-weight:800;color:#fff;white-space:nowrap;padding:0 4px}
  .modal{position:absolute;inset:0;z-index:40;display:none;background:rgba(0,0,0,.55);align-items:center;justify-content:center}
  .modal.show{display:flex}
@@ -292,6 +299,7 @@ function toPt(x, y) { let l = x2l(x), p = candle.coordinateToPrice(y); if (l == 
 
 // ---------- 선 아이콘 (직접 그린 얇은 선 아이콘) ----------
 const ICON = {
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   cursor: '<path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
   trend: '<path d="M5 19L19 5"/><circle cx="5" cy="19" r="1.9"/><circle cx="19" cy="5" r="1.9"/>',
@@ -1530,6 +1538,12 @@ function goPage(lbl) {   // 앱 메뉴로 이동 (사이드바 메뉴를 대신 
     const nb = [...pd.querySelectorAll('.st-key-sbnav button, .st-key-subnav button')];   // 메뉴 버튼(사이드바 묶음 · 묶음 안 탭)부터
     const b = nb.find(x => nz(x.innerText) === L) || [...pd.querySelectorAll('button')].find(x => nz(x.innerText) === L); if (b) b.click();
   } catch (e) { say2('메뉴로 이동하지 못했어요'); } }
+function openAppMenu() {   // 앱의 전체메뉴(사이드바) 열기
+  try { const pd = parent.document, ex = pd.querySelector('[data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapsedControl"] button, button[aria-label="Expand sidebar"]');
+    const sb = pd.querySelector('[data-testid="stSidebar"]');
+    if (ex && (!sb || sb.getAttribute('data-collapsed') !== 'false')) ex.click();
+    else { const c = pd.querySelector('[data-testid="stSidebarCollapseButton"] button, button[aria-label="Collapse sidebar"]'); if (c) c.click(); } } catch (e) { say2('메뉴를 열지 못했어요'); } }
+if (fe) { const mb = mkBtn(barB, '', {}, false, openAppMenu, 'allm'); mb.innerHTML = svg('menu', 16) + '<span>전체메뉴</span>'; mb.title = '전체 메뉴 열기'; }
 const navs = document.createElement('div'); navs.className = 'navs'; barB.appendChild(navs);
 const MENUS = Array.isArray(D.menus) && D.menus.length ? D.menus : [['홈', '홈'], ['분석', '종목 분석'], ['차트', '차트'], ['단타', '단타']];
 MENUS.forEach(([t, full]) => { const cur = D.page ? t === '차트' : t === '분석';
