@@ -1200,6 +1200,7 @@ function applyInds() {
     }, () => removeInd(inst.u), () => openSet(inst.u));
   });
   try { setHeats(); } catch (e) {}
+  try { proLayer.update(); } catch (e) {}
   renderLg2(); legends(); try { btnSync(); } catch (e) {}
 }
 function addInd(id, p) { PREF.ind.push({u: uid(), id, p: p || {}}); savePref(); applyInds(); }
@@ -1211,7 +1212,7 @@ function renderLg2() {
   lg2.classList.toggle('fold', !!PREF.lgFold);
   lg2.innerHTML = (ovs.length ? `<div class="lgc"><button data-a="fold" title="지표 이름표 접기/펴기">지표 ${ovs.length} ${PREF.lgFold ? '▸' : '▾'}</button></div>` : '') + ovs.map(inst => { const def = IND[inst.id], p = pOf(inst);
     return `<div class="li${inst.hide ? ' off' : ''}" data-u="${inst.u}"><span style="color:${colOf(inst, 0)}">●</span> <span>${def.lab(p)}</span> <span class="lv"></span>
-      <button data-a="eye" title="숨기기/보이기">${inst.hide ? '🙈' : '👁'}</button><button data-a="set" title="설정">⚙</button><button data-a="del" title="지우기">✕</button></div>`; }).join('');
+      <button data-a="eye" title="숨기기/보이기" style="opacity:${inst.hide ? .45 : 1}">${svg('eye', 13)}</button><button data-a="set" title="설정">${svg('gear', 13)}</button><button data-a="del" title="지우기">✕</button></div>`; }).join('');
   legCustom();
 }
 function legCustom(i) {
@@ -1256,10 +1257,11 @@ const onPrem = () => (PREF.auto && PREF.auto.on ? 1 : 0) + (PREF.auto && PREF.au
   + APPI.filter(a => a[3] !== 'ov' || a[0] === 'trend').filter(a => !(a[3] === 'plan' && !D.lines.some(l => l.g === a[0])) && !(a[0] === 'ev' && !D.ev.length) && appOn(a)).length;
 // 용도별 추천 세팅 (지표 + 실시간 자동에서 그릴 것)
 const RECS = [
-  ['단타', '#F57C00', '분봉에서 빠르게 — VWAP · 스토캐스틱 RSI · 거래량 + 자동(지지·저항 · 오더블록 · FVG)', [['vwap', {}], ['srsi', {}], ['vol2', {}]], ['sr', 'ob', 'fvg', 'brk'], false],
-  ['스윙', '#2962FF', '며칠~몇 주 — EMA 20·60 · RSI · MACD + 자동(추세선 · 지지·저항 · 피보나치)', [['ema', {n: 20}], ['ema', {n: 60}], ['rsi', {}], ['macd', {}]], ['trend', 'sr', 'fib', 'brk'], false],
-  ['추세', '#00A86B', '오르는 종목 올라타기 — 이동평균선 5개 · 슈퍼트렌드 · ADX + 자동(추세선 · 평행 채널)', [['ma5', {}], ['st', {}], ['adx', {}]], ['trend', 'chan', 'brk'], false],
-  ['바닥 찾기', '#8E24AA', '많이 빠진 자리 — 볼린저 · RSI · 스토캐스틱 + 자동(지지·저항 · 피보나치 · FVG) + AI 차트패턴', [['bb', {}], ['rsi', {}], ['stoch', {}]], ['sr', 'fib', 'fvg', 'brk'], true],
+  ['단타', '#F57C00', '분봉에서 빠르게 — VWAP · 전일 고·저 · 스토캐스틱 RSI · 거래량 + 거래량 급증 · 세션 범위 + 자동(지지·저항 · 오더블록 · FVG)', [['vwap', {}], ['pdhl', {}], ['srsi', {}], ['vol2', {}], ['vspike', {}], ['sess', {}]], ['sr', 'ob', 'fvg', 'brk'], false],
+  ['스윙', '#2962FF', '며칠~몇 주 — EMA 20·60 · RSI · MACD + 시장 구조(BOS·CHoCH) · 다이버전스 + 자동(추세선 · 지지·저항 · 피보나치)', [['ema', {n: 20}], ['ema', {n: 60}], ['rsi', {}], ['macd', {}], ['smc', {}], ['div', {}]], ['trend', 'sr', 'fib', 'brk'], false],
+  ['추세', '#00A86B', '오르는 종목 올라타기 — 추세 구름 · 슈퍼트렌드 · 샹들리에 손절선 · ADX · 다중 시간대 표 + 자동(추세선 · 평행 채널)', [['tcloud', {}], ['st', {}], ['chex', {}], ['adx', {}], ['mtf', {}]], ['trend', 'chan', 'brk'], false],
+  ['바닥 찾기', '#8E24AA', '많이 빠진 자리 — 볼린저 · RSI · 다이버전스 · 지지·저항 존 · 반전 점수 + 자동(지지·저항 · 피보나치 · FVG) + AI 차트패턴', [['bb', {}], ['rsi', {}], ['div', {}], ['srz', {}], ['rev', {}]], ['sr', 'fib', 'fvg', 'brk'], true],
+  ['신호 + 목표가', '#C62828', '여러 지표가 한쪽으로 모인 자리에 화살표 · 그 자리 기준 목표가 · 손절가 · 과거 성적표 (참고용)', [['sig', {}], ['tgt', {}], ['bt', {}], ['sigp', {}]], ['sr'], false],
 ];
 function applyRec(k) { const r = RECS[k]; if (!r) return;
   PREF.ind = r[3].map(([id, pp]) => ({u: uid(), id, p: pp})).filter(x => IND[x.id]);
@@ -1268,15 +1270,23 @@ function applyRec(k) { const r = RECS[k]; if (!r) return;
   savePref(); applyInds(); autoRefresh(); say2(`'${r[0]}' 세팅을 켰어요`); }
 // 빠른 지표 (알약 버튼으로 여러 개 이어서 켜고 끔)
 const QUICK = () => [
-  ['자동 분석', [['auto', '실시간 자동'], ['pat', 'AI 차트패턴'], ['app:sr', '매물대'], ['app:trend', '자동 추세선'], ['app:score', '바닥/고점 점수']]],
-  ['차트 위', [['ind:ma5', '이동평균선 5개'], ['ind:bb', '볼린저 밴드'], ['ind:vwap', 'VWAP'], ['ind:st', '슈퍼트렌드'], ['ind:ichi2', '일목균형표'], ['ind:psar', '파라볼릭 SAR']]],
-  ['하단 보조', [['ind:rsi', 'RSI'], ['ind:macd', 'MACD'], ['ind:stoch', '스토캐스틱'], ['ind:vol2', '거래량'], ['ind:adx', 'ADX'], ['ind:obv', 'OBV']]],
-  [D.coin ? '고래 · 코인 선물' : '수급 흐름', D.coin ? [['ind:oi', '미결제약정'], ['ind:fr', '펀딩비'], ['ind:ls', '롱숏 비율'], ['ind:cvdx', 'CVD'], ['ind:lqh', '청산 히트맵']]
-    : [['ind:vdel', '매수·매도 거래량'], ['ind:cvd', '누적 거래량 델타'], ['ind:mfi', 'MFI'], ['ind:cmf', 'CMF']]]];
+  ['자동 분석', [['auto', '실시간 자동', '추세선·지지/저항 한 번에'], ['pat', 'AI 차트패턴', '쌍바닥·삼각수렴 등'], ['app:sr', '매물대', '거래 많이 된 가격'], ['app:trend', '자동 추세선', '꼭짓점 이어 긋기'], ['app:score', '바닥/고점 점수', '이 앱의 점수']]],
+  ['★ 프리미엄 분석', [['ind:sig', '신호 합의 화살표'], ['ind:tgt', '목표가·손절가'], ['ind:smc', '시장 구조 BOS'], ['ind:div', '다이버전스'], ['ind:liq', '유동성 지도'], ['ind:mtf', '다중 시간대 표'],
+    ['ind:srz', '지지·저항 존'], ['ind:conf', '겹침 점수'], ['ind:vspike', '거래량 급증'], ['ind:tcloud', '추세 구름'], ['ind:chex', '샹들리에 손절'], ['ind:pdz', '비싼·싼 구간'],
+    ['ind:sess', '세션 고·저'], ['ind:sqz', '스퀴즈 모멘텀'], ['ind:rev', '반전 점수'], ['ind:bt', '신호 성적표'], ['ind:whale', '고래 누적'], ['ind:sigp', '합의 점수 막대']]],
+  ['이동평균', [['ind:ema', 'EMA'], ['ind:sma', 'SMA'], ['ind:ma5', '이평선 5개'], ['ind:hma', '헐 이평 (HMA)'], ['ind:vwma', 'VWMA'], ['ind:kama', 'KAMA'], ['ind:alma', 'ALMA'], ['ind:ribbon', '이평 리본']]],
+  ['밴드 · 채널', [['ind:bb', '볼린저 밴드'], ['ind:kc', '켈트너 채널'], ['ind:dc', '돈치안 채널'], ['ind:lrc', '회귀 채널'], ['ind:env', '엔벨로프'], ['ind:atrb', 'ATR 밴드']]],
+  ['추세 · 가격 레벨', [['ind:vwap', 'VWAP'], ['ind:avwap', '앵커드 VWAP'], ['ind:st', '슈퍼트렌드'], ['ind:ichi2', '일목균형표'], ['ind:psar', '파라볼릭 SAR'], ['ind:pivot', '피봇 포인트'], ['ind:pdhl', '전일·전주 고저'], ['ind:zz', '지그재그']]],
+  ['모멘텀 · 과열/침체', [['ind:rsi', 'RSI'], ['ind:macd', 'MACD'], ['ind:stoch', '스토캐스틱'], ['ind:srsi', '스토캐스틱 RSI'], ['ind:cci', 'CCI'], ['ind:willr', '윌리엄스 %R'], ['ind:adx', 'ADX · DMI'], ['ind:ao', '어썸 오실레이터']]],
+  ['거래량', [['ind:vol2', '거래량 + 평균'], ['ind:obv', 'OBV'], ['ind:mfi', 'MFI'], ['ind:cmf', 'CMF'], ['ind:rvol', '상대 거래량'], ['ind:vdel', '매수·매도 거래량'], ['ind:ad', 'A/D 라인'], ['ind:pvo', 'PVO']]],
+  ['변동성', [['ind:atr2', 'ATR'], ['ind:hv', '역사적 변동성'], ['ind:chop', '횡보 지수'], ['ind:adr', '하루 범위 ADR'], ['ind:sd', '표준편차'], ['ind:ulcer', '얼서 지수']]],
+  ...(D.coin ? [['고래 · 코인 선물', [['ind:oi', '미결제약정'], ['ind:fr', '펀딩비'], ['ind:ls', '롱숏 비율'], ['ind:cvdx', 'CVD'], ['ind:lqh', '청산 히트맵']]]] : [])];
 const pillOn = k => k === 'auto' ? !!PREF.auto.on : k === 'pat' ? !!PREF.auto.pat : k.startsWith('ind:') ? cnt(k.slice(4)) > 0
   : (() => { const a = APPI.find(x => x[0] === k.slice(4)); return !!a && appOn(a); })();
 const pillOk = k => !k.startsWith('ind:') ? !(k === 'app:score' && !D.bot.length) : !!IND[k.slice(4)] && !(k === 'ind:vwap' && !D.intraday);
-const pill = ([k, nm]) => `<button class="apill${pillOn(k) ? ' on' : ''}" data-pill="${k}">${nm}${k === 'auto' ? `<i class="gear" data-aset="1" title="설정">${svg('gear', 14)}</i>` : ''}</button>`;
+const pill = ([k, nm, sd]) => { const on = pillOn(k), id = k.startsWith('ind:') ? k.slice(4) : null, d = id ? IND[id] : null;
+  const gear = k === 'auto' ? `<i class="gear" data-aset="1" title="설정">${svg('gear', 14)}</i>` : on && d && (d.ps || []).length ? `<i class="gear" data-pset="${id}" title="설정">${svg('gear', 14)}</i>` : '';
+  return `<button class="ipill${on ? ' on' : ''}${d && (d.pro || PRO_IDS.includes(id)) ? ' pro' : ''}" data-pill="${k}" title="${esc(d ? d.desc : sd || '')}"><b>${nm}</b><small>${esc(sd || (d && d.sd) || (d ? d.nm : ''))}</small>${gear}</button>`; };
 function homeHtml() {
   const tot = onOv() + onSub() + onPrem();
   return `<div class="hmc"><button class="hcard" data-go="rec"><b>추천 세팅</b><span>용도별 ${RECS.length}가지</span></button>
@@ -1284,8 +1294,9 @@ function homeHtml() {
     <button class="hcard" data-go="sub"><b>하단 보조지표</b><span>RSI처럼 차트 아래 칸 · 켜짐 <i class="n">${onSub()}</i></span></button>
     <button class="hcard prem" data-go="prem"><b>★ 프리미엄 지표</b><span>실시간 자동 · AI 차트패턴 · 전문가 · 켜짐 <i class="n">${onPrem()}</i></span></button></div>
     <button class="hall" data-go="all">지표 전체보기 <span>켜짐 ${tot} ›</span></button>
-    <div class="hsec">빠른 지표<small>여러 개를 이어서 켤 수 있어요</small></div>` +
-    QUICK().map(([t, l]) => { const ps = l.filter(([k]) => pillOk(k)); return ps.length ? `<div class="hgrp">${t}</div><div class="ipills">${ps.map(pill).join('')}</div>` : ''; }).join(''); }
+    <div class="hsec">자주 쓰는 지표<small>눌러서 켜고 끄기 · 여러 개 함께 돼요</small></div>` +
+    QUICK().map(([t, l]) => { const ps = l.filter(([k]) => pillOk(k)); return ps.length ? `<div class="ghd${t.startsWith('★') ? ' pro' : ''}">${t}</div><div class="ipills">${ps.map(pill).join('')}</div>` : ''; }).join('') +
+    `<button class="hall" data-go="all" style="margin-top:12px">더 많은 지표 (${Object.keys(IND).length}개) 전체보기 <span>›</span></button>`; }
 const autoRow = (k, nm, ds) => { const on = k === 'auto' ? PREF.auto.on : PREF.auto.pat;
   return `<div class="it" data-pill="${k}"><div><div class="nm">${nm}</div><div class="ds">★ 프리미엄 · ${ds}</div></div><span class="bt" style="margin-left:auto">${k === 'auto' ? '<button data-aset="1">설정</button>' : ''}</span><span class="ok" style="margin-left:6px;color:${on ? '#00E676' : '#5D6378'}">${on ? '✓ 켜짐' : '꺼짐'}</span></div>`; };
 const AUTO_SEARCH = [['auto', '실시간 자동', '추세선 · 지지/저항 · 평행 채널 · 피보나치 · 오더블록 · FVG 를 한 번에', 'auto 자동 실시간 추세선 지지 저항 채널 피보나치 fib fibonacci 오더블록 order block ob fvg 갭 빈틈'],
@@ -1299,7 +1310,9 @@ function builtOn() { const out = [], seen = new Set();
   return out; }
 const onCount = () => PREF.ind.filter(x => IND[x.id]).length + builtOn().length;
 function renderCats() { catsEl.innerHTML = CATS.map(([k, t]) => `<button data-k="${k}" class="${CAT === k ? 'on' : ''}">${t}${k === 'on' ? ` (${onCount()})` : ''}</button>`).join(''); }
-const indGroups = test => Object.keys(CATN).map(c => { const ids = Object.keys(IND).filter(id => IND[id].cat === c && test(IND[id], id)); return ids.length ? `<div class="hint" style="font-weight:800;color:#B2B5BE">${CATN[c]}</div>` + ids.map(indRow).join('') : ''; }).join('');
+const indGroups = test => GRPS.map(([g, t]) => { const ids = Object.keys(IND).filter(id => grpOf(id) === g && test(IND[id], id)).sort((a, b) => popRank(a) - popRank(b));
+  return ids.length ? `<div class="ghd">${t}<small>${ids.length}개</small></div>` + ids.map(indRow).join('') : ''; }).join('');
+const premRows = () => `<div class="ghd pro">전문가 분석 도구<small>이 앱 방식 · 참고용</small></div>` + PRO_NEW.map(indRow).join('');
 catsEl.onclick = e => { const b = e.target.closest('button'); if (!b) return; CAT = b.dataset.k; qEl.value = ''; renderCats(); renderItems(); };
 qEl.oninput = () => renderItems();
 qEl.onkeydown = e => e.stopPropagation();
@@ -1307,7 +1320,7 @@ const cnt = id => PREF.ind.filter(x => x.id === id).length;
 const appOn = ([k, , , kind]) => kind === 'pane' ? !!panes[k] : kind === 'flag' || kind === 'plan' || kind === 'mk' || kind === 'ov' ? !!PREF.ov[k] : false;
 function indRow(id) { const d = IND[id], n = cnt(id);
   return `<div class="it" data-add="${id}"><button class="st${PREF.fav.includes(id) ? ' on' : ''}" data-fav="${id}" title="즐겨찾기">${PREF.fav.includes(id) ? '★' : '☆'}</button>
-    <div><div class="nm">${d.nm}</div><div class="ds">${CATN[d.cat]} · ${d.desc}${d.ov ? ' · 가격 위' : ' · 아래 패널'}</div></div>${n ? `<span class="ok">✓ ${n > 1 ? n + '개 ' : ''}켜짐</span><span class="bt" style="margin-left:6px"><button data-more="${id}" title="기간을 다르게 해서 하나 더 켜기">＋ 하나 더</button></span>` : ''}</div>`; }
+    <div><div class="nm">${d.nm}</div><div class="ds">${d.pro || PRO_IDS.includes(id) ? '★ 프리미엄' : GN[grpOf(id)] || ''} · ${d.desc}${d.ov ? ' · 가격 위' : ' · 아래 패널'}</div></div>${n ? `<span class="ok">✓ ${n > 1 ? n + '개 ' : ''}켜짐</span><span class="bt" style="margin-left:6px"><button data-more="${id}" title="기간을 다르게 해서 하나 더 켜기">＋ 하나 더</button></span>` : ''}</div>`; }
 function renderItems() {
   const q = qEl.value.trim().toLowerCase(); let h = '';
   if (q) { const ids = Object.keys(IND).filter(id => qHit(IND[id].nm + ' ' + IND[id].al + ' ' + IND[id].desc, q));
@@ -1320,7 +1333,7 @@ function renderItems() {
   else if (CAT === 'ovl') h = `<div class="hint">가격 캔들 위에 함께 그려지는 지표예요. 눌러서 켜고, 한 번 더 누르면 꺼져요.</div>` + indGroups((d, id) => d.ov && !PRO_IDS.includes(id));
   else if (CAT === 'sub') h = `<div class="hint">RSI · MACD 처럼 차트 아래 칸에 따로 그려지는 지표예요.</div>` + indGroups((d, id) => !d.ov && !PRO_IDS.includes(id));
   else if (CAT === 'prem') h = `<div class="hint" style="font-weight:800;color:#FFD54F">자동 분석</div>` + autoRow('auto', '실시간 자동', '추세선 · 지지/저항 · 평행 채널 · 피보나치 · 오더블록 · FVG 를 한 번에') +
-    autoRow('pat', 'AI 차트패턴', '쌍바닥·쌍봉 · 헤드앤숄더 · 삼각수렴 · 쐐기 · 깃발을 계산으로 찾아요') +
+    autoRow('pat', 'AI 차트패턴', '쌍바닥·쌍봉 · 헤드앤숄더 · 삼각수렴 · 쐐기 · 깃발을 계산으로 찾아요') + premRows() +
     `<div class="hint" style="font-weight:800;color:#FFD54F">이 앱 전용</div>` + APPI.filter(a => !(a[0] === 'score' && !D.bot.length) && !(a[3] === 'plan' && !D.lines.some(l => l.g === a[0])) && !(a[0] === 'ev' && !D.ev.length)).map(appRow).join('') +
     `<div class="hint" style="font-weight:800;color:#FFD54F">전문가 지표</div><div class="hint">코인 선물 · 주문 흐름 · 히트맵 — 표시가 있는 것은 코인 차트 전용이에요.</div>` +
     [['heat', ['lqh', 'obh']], ['deriv', ['oi', 'oid', 'fr', 'ls', 'topls', 'cbp', 'kp', 'fng']], ['flow', ['tkd', 'cvdx', 'tkr', 'vdel', 'cvd']],
@@ -1332,7 +1345,7 @@ function renderItems() {
     [['heat', ['lqh', 'obh']], ['deriv', ['oi', 'oid', 'fr', 'ls', 'topls', 'cbp', 'kp', 'fng']], ['flow', ['tkd', 'cvdx', 'tkr', 'vdel', 'cvd']],
      ['osc', ['kdj', 'sqz', 'wt', 'psy', 'cr', 'brar']], ['vol', ['vr', 'sd']], ['trend', ['bbi']]]
       .map(([c, ids]) => `<div class="hint" style="font-weight:800;color:#B2B5BE">${CATN[c]}</div>` + ids.map(indRow).join('')).join('');
-  else if (CAT === 'all') h = Object.keys(CATN).map(c => `<div class="hint" style="font-weight:800;color:#B2B5BE">${CATN[c]}</div>` + Object.keys(IND).filter(id => IND[id].cat === c).map(indRow).join('')).join('');
+  else if (CAT === 'all') h = indGroups((d, id) => !PRO_IDS.includes(id)) + premRows() + `<div class="ghd pro">코인 선물 · 주문 흐름 · 기타 전문가</div>` + PRO_IDS.filter(id => IND[id] && !IND[id].pro).map(indRow).join('');
   else if (CAT === 'app') h = APPI.filter(a => !(a[0] === 'score' && !D.bot.length) && !(a[3] === 'plan' && !D.lines.some(l => l.g === a[0])) && !(a[0] === 'ev' && !D.ev.length)).map(appRow).join('');
   else if (CAT === 'pick') h = `<div class="hint">누르면 지금 켠 '추가 지표'가 이 조합으로 바뀌어요.</div>` + PICKS.map((p, i) => `<div class="it" data-pick="${i}"><div><div class="nm">${p[0]}</div><div class="ds">${p[1]}</div></div><span class="bt"><button>적용</button></span></div>`).join('');
   else if (CAT === 'mine') h = `<div class="it" style="cursor:default"><div style="flex:1"><div class="nm">지금 켠 지표를 세트로 저장</div><div class="ds">기간·색까지 그대로 저장돼요 (${PREF.ind.length}개)</div></div><span class="bt"><button data-save="1" class="btn p">💾 저장</button></span></div>` +
@@ -1343,8 +1356,14 @@ function renderItems() {
     + builtOn().map(([kind, k, nm, where]) => `<div class="it" style="cursor:default"><span style="color:#5B9CFF;font-size:16px">●</span><div><div class="nm">${nm}</div><div class="ds">${where} · 위쪽 버튼으로 켠 지표</div></div>
       <span class="bt"><button data-off="${kind}:${k}" title="끄기">✕</button></span></div>`).join('')
     || `<div class="hint">켠 지표가 없어요. 왼쪽 분류에서 골라 보세요.</div>`;
-  itemsEl.innerHTML = h;
+  itemsEl.innerHTML = (!q && ['home', 'ovl', 'sub', 'prem', 'all', 'fav'].includes(CAT) ? onRow() : '') + h;
 }
+function onRow() { const ch = [];
+  if (PREF.auto.on) ch.push(`<span class="onc"><i style="background:#FFD54F"></i><em>실시간 자동</em><button data-aset="1" title="설정">${svg('gear', 13)}</button><button data-pill="auto" title="끄기">✕</button></span>`);
+  if (PREF.auto.pat) ch.push(`<span class="onc"><i style="background:#FFD54F"></i><em>AI 차트패턴</em><button data-pill="pat" title="끄기">✕</button></span>`);
+  PREF.ind.filter(x => IND[x.id]).forEach(inst => ch.push(`<span class="onc"><i style="background:${colOf(inst, 0)}"></i><em>${esc(IND[inst.id].lab(pOf(inst)))}</em><button data-oset="${inst.u}" title="설정">${svg('gear', 13)}</button><button data-rm="${inst.u}" title="끄기">✕</button></span>`));
+  builtOn().forEach(([kind, k, nm]) => ch.push(`<span class="onc"><i style="background:#5B9CFF"></i><em>${esc(nm)}</em><button data-off="${kind}:${k}" title="끄기">✕</button></span>`));
+  return ch.length ? `<div class="onrow"><span class="onl">켜진 지표 ${ch.length}</span>${ch.join('')}</div>` : ''; }
 function appRow(a) { const on = appOn(a); return `<div class="it" data-app="${a[0]}"><div><div class="nm">${a[1]}</div><div class="ds">이 앱 전용 · ${a[2]}</div></div><span class="ok" style="color:${on ? '#00E676' : '#5D6378'}">${on ? '✓ 켜짐' : '꺼짐'}</span></div>`; }
 function toggleApp(k) { const a = APPI.find(x => x[0] === k); if (!a) return; const kind = a[3];
   if (kind === 'pane') togglePane(k, !panes[k]);
@@ -1363,6 +1382,8 @@ function pillTog(k) {
 itemsEl.onclick = e => {
   const t = e.target, fav = t.closest('[data-fav]');
   if (t.closest('[data-aset]')) { e.stopPropagation(); openAutoSet(); return; }
+  const ps = t.closest('[data-pset]'); if (ps) { e.stopPropagation(); const inst = PREF.ind.find(x => x.id === ps.dataset.pset); if (inst) openSet(inst.u); return; }
+  const os = t.closest('[data-oset]'); if (os) { openSet(os.dataset.oset); return; }
   const go = t.closest('[data-go]'); if (go) { CAT = go.dataset.go; renderCats(); renderItems(); itemsEl.scrollTop = 0; return; }
   const pl = t.closest('[data-pill]'); if (pl) { pillTog(pl.dataset.pill); return; }
   const rc = t.closest('[data-rec]'); if (rc) { applyRec(+rc.dataset.rec); renderItems(); renderCats(); return; }
@@ -1695,5 +1716,8 @@ from .tvauto import AUTO_CSS as _AC, AUTO_HTML as _AH, AUTO_JS as _AJ  # noqa: E
 FULL_CSS += _AC
 FULL_HTML += _AH
 FULL_JS = FULL_JS.replace("// 차트 메뉴: 처음부터 그리기 도구 · 지표가 보이는 큰 차트\n", _AJ + "// 차트 메뉴: 처음부터 그리기 도구 · 지표가 보이는 큰 차트\n", 1)
+from .tvpro import PRO_CSS as _PC, PRO_JS as _PJ  # noqa: E402
+FULL_CSS += _PC
+FULL_JS = FULL_JS.replace("// 차트 메뉴: 처음부터 그리기 도구 · 지표가 보이는 큰 차트\n", _PJ + "// 차트 메뉴: 처음부터 그리기 도구 · 지표가 보이는 큰 차트\n", 1)
 from .noemo import BOOT as _NB  # noqa: E402
 FULL_JS += "\ntry { (() => {\n" + _NB + "\n})(); } catch (e) {}\n"   # 차트 안 글자도 이모지 없이
