@@ -130,6 +130,9 @@ def _empty(v) -> bool:
     return False
 
 
+_MEMO_MAX = 160
+
+
 def _keep(seconds: int):
     """긴 TTL 캐시 — 실패(빈 값)는 저장하지 않고, 새로 받기 실패 시 지난 값을 돌려준다."""
     def deco(fn):
@@ -149,6 +152,9 @@ def _keep(seconds: int):
             if not _empty(val):
                 with lock:
                     store[key] = (time.time(), val)
+                    if len(store) > _MEMO_MAX:   # 종목마다 쌓여 메모리가 끝없이 늘지 않게 — 가장 오래된 것부터
+                        for k, _ in sorted(store.items(), key=lambda kv: kv[1][0])[:len(store) - _MEMO_MAX * 3 // 4]:
+                            store.pop(k, None)
                 return val
             return hit[1] if hit else val
 
@@ -176,6 +182,9 @@ def gather(jobs: dict, timeout: float = 4.0) -> tuple[dict, dict]:
             v = fn(*args)
             if not _empty(v):
                 _LAST[key] = (time.time(), v)
+                if len(_LAST) > 300:
+                    for k, _ in sorted(list(_LAST.items()), key=lambda kv: kv[1][0])[:100]:
+                        _LAST.pop(k, None)
             return v
         futs[name] = (_POOL.submit(run), key)
     wait([f for f, _ in futs.values()], timeout=timeout)

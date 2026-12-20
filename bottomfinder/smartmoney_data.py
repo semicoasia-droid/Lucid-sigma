@@ -69,6 +69,9 @@ def cache(seconds: int):
             if not _empty(val):
                 with lock:
                     store[key] = (time.time(), val)
+                    if len(store) > 160:   # 종목마다 쌓여 메모리가 끝없이 늘지 않게 — 가장 오래된 것부터
+                        for k, _ in sorted(store.items(), key=lambda kv: kv[1][0])[:40]:
+                            store.pop(k, None)
             elif hit:                      # 새로 받기 실패 → 지난 값이라도
                 return hit[1]
             return val

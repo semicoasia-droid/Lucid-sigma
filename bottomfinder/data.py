@@ -43,6 +43,26 @@ def _is_empty(v) -> bool:
     return False
 
 
+MEMO_MAX = 160   # 함수 하나가 기억하는 결과 수 (종목 · 봉마다 쌓여 메모리가 끝없이 늘지 않게)
+
+
+def _memo_trim(store: dict, locks: dict | None = None, keep: int = MEMO_MAX) -> None:
+    """만료된 것부터, 그래도 많으면 가장 오래 전에 받은 것부터 지운다. store 값은 (받은 시각, 값, ...) 꼴."""
+    now = time.time()
+    try:
+        items = list(store.items())
+        drop = [k for k, v in items if len(v) > 2 and now - v[0] >= v[2]]
+        if len(items) - len(drop) > keep:
+            rest = sorted((kv for kv in items if kv[0] not in set(drop)), key=lambda kv: kv[1][0])
+            drop += [k for k, _ in rest[:len(rest) - keep * 3 // 4]]
+        for k in drop:
+            store.pop(k, None)
+            if locks is not None:
+                locks.pop(k, None)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def ttl_cache(seconds: int):
     def deco(fn):
         store: dict = {}
@@ -68,6 +88,9 @@ def ttl_cache(seconds: int):
                 val = fn(*args, **kwargs)
                 # 실패·빈 결과(일시적 차단 등)는 오래 붙잡지 않고 1분 뒤 다시 시도
                 store[key] = (time.time(), val, min(seconds, 60) if _is_empty(val) else seconds)
+            if len(store) > MEMO_MAX:
+                with guard:
+                    _memo_trim(store, locks)
             return val
 
         wrapper.cache_clear = store.clear  # type: ignore[attr-defined]

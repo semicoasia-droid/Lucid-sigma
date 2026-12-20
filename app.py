@@ -23,6 +23,20 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 
+def _bf_retire(m) -> None:
+    """모듈을 다시 읽기 직전에, 옛 모듈이 들고 있던 스레드 묶음은 끄고 기억해 둔 결과는 비운다.
+    (그냥 다시 읽으면 옛 스레드 · 캐시가 그대로 남아, 새 버전을 올릴 때마다 메모리가 계속 늘었다)"""
+    from concurrent.futures import ThreadPoolExecutor as _TPE
+    for v in list(vars(m).values()):
+        try:
+            if isinstance(v, _TPE):
+                v.shutdown(wait=False, cancel_futures=True)
+            elif callable(v) and isinstance(getattr(getattr(v, "cache_clear", None), "__self__", None), dict):
+                v.cache_clear()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def _bf_hot_reload():
     """새 버전을 올렸을 때 서버가 옛 모듈을 계속 쓰는 문제 막기.
     스트림릿 클라우드는 코드를 받아 와도 app.py 만 새로 읽고, 이미 불러온 bottomfinder 모듈(CSS · 차트 · 리포트 등)은
@@ -73,12 +87,48 @@ def _bf_hot_reload():
         if loaded is None or mt <= loaded + 1:
             continue
         try:
+            _bf_retire(m)
             importlib.reload(m)
             print(f"[reload] {n}", flush=True)
         except Exception as e:  # noqa: BLE001
             print(f"[reload] {n} 실패: {e}", flush=True)
         m.__bf_loaded__ = time.time()
 
+
+@st.cache_resource(show_spinner=False)
+def _mem_guard() -> bool:
+    """🧹 서버(리눅스) 메모리 정리 — 1분마다 쓰레기 정리 후, 파이썬이 다 쓴 메모리를 운영체제에 돌려준다.
+    스레드가 많으면 리눅스 메모리 관리자(glibc)가 스레드마다 메모리 덩어리를 따로 잡아, 다 쓴 뒤에도
+    프로세스 메모리가 줄지 않고 계속 커진다 → 덩어리 수를 2개로 제한하고 주기적으로 malloc_trim."""
+    import ctypes
+    import gc
+    import sys as _sys
+    import threading
+    if not _sys.platform.startswith("linux"):
+        return False
+    try:
+        libc = ctypes.CDLL("libc.so.6")
+        libc.mallopt(-8, 2)               # M_ARENA_MAX = 2
+    except Exception:  # noqa: BLE001
+        return False
+
+    def loop():
+        while True:
+            time.sleep(60)
+            try:
+                gc.collect()
+                libc.malloc_trim(0)
+            except Exception:  # noqa: BLE001
+                pass
+
+    threading.Thread(target=loop, daemon=True, name="bf-memtrim").start()
+    return True
+
+
+try:
+    _mem_guard()
+except Exception:  # noqa: BLE001
+    pass
 
 try:
     _bf_hot_reload()
@@ -185,22 +235,22 @@ SEARCH_STYLE = {
 # 캐시
 # ---------------------------------------------------------------------------
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=900, show_spinner=False, max_entries=16)
 def cached_regime():
     return M.regime()
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=900, show_spinner=False, max_entries=16)
 def cached_us_sent():
     return S.market_sentiment_block()
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=900, show_spinner=False, max_entries=16)
 def cached_kr_sent():
     return S.kr_sentiment_block()
 
 
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=600, show_spinner=False, max_entries=24)
 def cached_analyze(ticker: str, light: bool = False):
     tk = K.resolve(ticker)
     m = D.market_of(tk)
@@ -249,7 +299,7 @@ def _warm(kind: str, key: str):
     threading.Thread(target=job, daemon=True).start()
 
 
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=600, show_spinner=False, max_entries=32)
 def quick_chart(ticker: str, name: str = ""):
     """차트에 필요한 것만 (가격 · 바닥/고점 점수) — 1~2초. 매수·손절 선은 전체 분석이 끝나면 붙는다."""
     from types import SimpleNamespace
@@ -302,7 +352,7 @@ def _wait_full(raw: str | None, tk: str):
     _poll()
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=900, show_spinner=False, max_entries=16)
 def cached_asia_sent(market: str):
     return S.asia_sentiment_block(market)
 
@@ -406,7 +456,7 @@ def price_chart(a: S.Analysis, days: int = 500, show_plan: bool = True):
     return fig
 
 
-@st.cache_data(ttl=60, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False, max_entries=48)
 def chart_frames(ticker: str, tf: str):
     """봉 종류별 OHLCV + 바닥/고점 점수. 데이터가 너무 적으면 None."""
     df = CD.frames(ticker, tf)
@@ -419,7 +469,7 @@ def chart_frames(ticker: str, tf: str):
         return df, empty, empty
 
 
-@st.cache_data(ttl=3600 * 6, show_spinner=False)
+@st.cache_data(ttl=3600 * 6, show_spinner=False, max_entries=48)
 def chart_events(ticker: str):
     out = CD.events(ticker)
     _READY[("ev", ticker)] = time.time()
@@ -758,7 +808,7 @@ def page_chart():
     render_tv_chart(a, key="pg", height=800, page=True)
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=900, show_spinner=False, max_entries=64)
 def _tv_rating(ticker: str, last: str, df: pd.DataFrame) -> dict:
     from bottomfinder import tvrating as TVR
     return TVR.multi(df)
@@ -1840,7 +1890,11 @@ def _view_mod(mod_name: str):
             continue
         try:
             _dmt = _os.path.getmtime(_dm.__file__)
-            if getattr(_dm, "__bf_mtime__", None) != _dmt:
+            _was = getattr(_dm, "__bf_mtime__", None)
+            if _was is None:                    # 처음 본 모듈은 방금 읽은 것 → 다시 읽지 않고 시각만 기록
+                _dm.__bf_mtime__ = _dmt
+            elif _was != _dmt:
+                _bf_retire(_dm)
                 importlib.reload(_dm)
                 _dm.__bf_mtime__ = _dmt
         except Exception:  # noqa: BLE001
@@ -1848,6 +1902,7 @@ def _view_mod(mod_name: str):
     mod = importlib.import_module(f"bottomfinder.views.{mod_name}")
     _mt = _os.path.getmtime(mod.__file__)
     if getattr(mod, "__bf_mtime__", None) != _mt:   # 처음(서버당 1번) 또는 파일이 바뀐 뒤
+        _bf_retire(mod)
         mod = importlib.reload(mod)
         mod.__bf_mtime__ = _mt
     return mod
@@ -1991,7 +2046,7 @@ NAV_LABELS = {"🏠 홈": "홈", "종목 분석": "종목 분석", "📉 차트"
 LOGO_SVG = AS.LOGO_SVG
 
 
-@st.cache_data(ttl=25, show_spinner=False)
+@st.cache_data(ttl=25, show_spinner=False, max_entries=16)
 def sidebar_quotes():
     from concurrent.futures import ThreadPoolExecutor
     items = (("KOSPI", "^KS11"), ("S&P 500", "^GSPC"), ("NASDAQ", "^IXIC"), ("NIKKEI", "^N225"), ("상해종합", "000001.SS"),
@@ -2016,7 +2071,7 @@ def sidebar_quotes():
         return [r for r in ex.map(one, items) if r]
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=900, show_spinner=False, max_entries=16)
 def sidebar_fng():
     """(지금, 어제, 1주 전) — CNN·크립토 각각. 0 = 극단적 공포 · 100 = 극단적 탐욕 (원래 지수 그대로)."""
     js, cf = D.cnn_fear_greed(), D.crypto_fear_greed()

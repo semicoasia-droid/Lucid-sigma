@@ -129,7 +129,7 @@ def _log():
                  hide_index=True, width="stretch", height=480)
 
 
-@st.cache_data(ttl=60, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False, max_entries=16)
 def _ntfy_recent(topic: str) -> list[dict] | None:
     """ntfy 서버에 최근 24시간 동안 이 주소로 간 알림 (서버가 보냈는지 / 휴대폰이 못 받았는지 가려 보기)."""
     import json as _j

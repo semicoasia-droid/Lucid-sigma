@@ -307,7 +307,7 @@ def _cached(key: str, fn, *args) -> tuple[list[dict], dict]:
     return [dict(x) for x in items], st
 
 
-_POOL = ThreadPoolExecutor(max_workers=56, thread_name_prefix="newsfeed")
+_POOL = ThreadPoolExecutor(max_workers=24, thread_name_prefix="newsfeed")
 _inflight: dict[str, Future] = {}
 
 

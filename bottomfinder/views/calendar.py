@@ -37,7 +37,7 @@ WEEK_KO = ["월", "화", "수", "목", "금", "토", "일"]
 # 데이터
 # ---------------------------------------------------------------------------
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False, max_entries=4)
 def _load_econ(mtime: float) -> list[dict]:
     try:
         js = json.loads(DATA.read_text(encoding="utf-8"))

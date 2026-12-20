@@ -75,7 +75,7 @@ def _cap(v, market):
     return f"{sym}{v / 1e12:,.2f}T" if v >= 1e12 else f"{sym}{v / 1e9:,.1f}B"
 
 
-@st.cache_data(ttl=1800, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False, max_entries=48)
 def stats(ticker: str, market: str) -> dict:
     """화면용 핵심 지표 (야후 + 한국은 네이버)."""
     out: dict = {}

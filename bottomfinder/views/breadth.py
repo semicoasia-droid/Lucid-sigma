@@ -131,7 +131,7 @@ def _compute(group: str, with_index: bool = True) -> dict | None:
             "score": round(float(score), 1), "comp": comp, "idx_name": idx_name, "idx_r1m": idx_r1m, "divergence": div}
 
 
-@st.cache_data(ttl=1800, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False, max_entries=16)
 def _group_stats_cached(group: str, mtime: float, with_index: bool) -> dict | None:
     return _compute(group, with_index)
 
@@ -189,7 +189,7 @@ def _one_close(t: str) -> pd.Series:
     return df["close"].dropna() if df is not None and len(df) else pd.Series(dtype=float)
 
 
-@st.cache_data(ttl=1800, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False, max_entries=8)
 def etf_closes(tickers: tuple[str, ...]) -> pd.DataFrame:
     """ETF 종가 표 — data.history(최신) 우선, 실패하면 가격 캐시."""
     with ThreadPoolExecutor(max_workers=8) as ex:

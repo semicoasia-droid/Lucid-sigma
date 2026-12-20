@@ -216,7 +216,7 @@ def table(key: str, cols: list[dict], rows: list[dict], names: dict, hint: str =
         C.goto(res.open.split("|")[0])
 
 
-@st.cache_data(ttl=86400, show_spinner=False)
+@st.cache_data(ttl=86400, show_spinner=False, max_entries=64)
 def _ko(texts: tuple) -> list:
     """영문 → 한글 (최대 4초, 실패하면 원문)."""
     try:

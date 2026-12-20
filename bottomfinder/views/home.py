@@ -143,7 +143,7 @@ def _hero():
                 f"<div class='hm-mks'>{cards}</div></div>", unsafe_allow_html=True)
 
 
-@st.cache_data(ttl=60, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False, max_entries=16)
 def _strip():
     try:
         from .. import news_feed as NF
@@ -152,7 +152,7 @@ def _strip():
         return []
 
 
-@st.cache_data(ttl=120, show_spinner=False)
+@st.cache_data(ttl=120, show_spinner=False, max_entries=16)
 def _news(watch: tuple = ()):
     try:
         from .. import news_feed as NF
@@ -162,7 +162,7 @@ def _news(watch: tuple = ()):
         return []
 
 
-@st.cache_data(ttl=1800, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False, max_entries=16)
 def _events():
     try:
         from . import calendar as CAL
@@ -182,7 +182,7 @@ def _go_score():
     st.session_state["bt_tab"] = ":material/science: 과거 10년 성적"
 
 
-@st.cache_data(ttl=1800, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False, max_entries=16)
 def _lights():
     out = {}
     for mk in ("kr", "us", "crypto"):
@@ -200,7 +200,7 @@ def _fmt_lv(v, mk: str) -> str:
 
 
 
-@st.cache_data(ttl=6 * 3600, show_spinner=False)
+@st.cache_data(ttl=6 * 3600, show_spinner=False, max_entries=16)
 def _crowding(items: tuple) -> dict:
     """관심종목끼리 얼마나 같이 움직이는지 (최근 약 3개월 일간 수익률 상관계수).
     상관이 0.7 넘는 쌍이 많으면 여러 종목을 사도 사실상 한 종목을 크게 산 것과 같다."""

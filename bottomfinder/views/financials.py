@@ -137,7 +137,7 @@ def _row(inc: pd.DataFrame, names) -> pd.Series | None:
     return None
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False, max_entries=32)
 def _yf_income(ticker: str, period: str) -> pd.DataFrame:
     try:
         t = yf.Ticker(ticker)
@@ -172,7 +172,7 @@ def _yf_income(ticker: str, period: str) -> pd.DataFrame:
     return df
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False, max_entries=32)
 def _kr_income(code: str, period: str) -> pd.DataFrame:
     try:
         f = K.finance(code, "quarter" if period == "quarter" else "annual")
@@ -207,7 +207,7 @@ def _kr_income(code: str, period: str) -> pd.DataFrame:
     return df
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=900, show_spinner=False, max_entries=32)
 def _us_income_live(ticker: str, period: str) -> pd.DataFrame:
     """미국 종목: 야후 재무제표 + SEC 공식 보고서 + 실적 발표 속보 (15분마다 다시 확인)."""
     from .. import fundamentals_live as FL
@@ -296,7 +296,7 @@ def _next_earnings_raw(ticker: str) -> dict | None:
     return {"date": date.isoformat(), "eps_est": eps}
 
 
-@st.cache_data(ttl=3600 * 6, show_spinner=False)
+@st.cache_data(ttl=3600 * 6, show_spinner=False, max_entries=64)
 def _next_earnings_cached(ticker: str) -> dict | None:
     return _next_earnings_raw(ticker)
 
@@ -326,7 +326,7 @@ class _NoEarnings(Exception):
     """전부 실패 — 캐시에 남기지 않도록 예외로 빠져나간다."""
 
 
-@st.cache_data(ttl=3600 * 6, show_spinner=False)
+@st.cache_data(ttl=3600 * 6, show_spinner=False, max_entries=8)
 def _earnings_bulk_cached(tickers: tuple[str, ...]) -> dict:
     out = {}
     tks = [t for t in dict.fromkeys(tickers) if t]
@@ -360,7 +360,7 @@ def _safe(fn, *a):
         return None
 
 
-@st.cache_data(ttl=3600 * 6, show_spinner=False)
+@st.cache_data(ttl=3600 * 6, show_spinner=False, max_entries=32)
 def _earnings_dates(ticker: str) -> pd.DataFrame:
     """yfinance 실적 발표 이력: index=발표 시각(tz), 열 est·actual·surprise(%)."""
     try:
@@ -462,7 +462,7 @@ def _peer_row_kr(code: str, name: str | None = None) -> dict:
             "배당수익률%": ks.get("dividendYieldRatio")}
 
 
-@st.cache_data(ttl=3600 * 6, show_spinner=False)
+@st.cache_data(ttl=3600 * 6, show_spinner=False, max_entries=32)
 def peer_table(ticker: str) -> tuple[pd.DataFrame, str]:
     """(동종업종 비교표, 설명). 첫 행은 본 종목."""
     try:
@@ -521,7 +521,7 @@ def per_band(ticker: str, px: pd.DataFrame) -> pd.Series:
 # DCF
 # ---------------------------------------------------------------------------
 
-@st.cache_data(ttl=3600 * 6, show_spinner=False)
+@st.cache_data(ttl=3600 * 6, show_spinner=False, max_entries=32)
 def dcf_inputs(ticker: str) -> dict:
     """현금흐름 할인용 기초값 (모두 거래통화 기준)."""
     inf = D.info(ticker) or {}

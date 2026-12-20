@@ -97,7 +97,7 @@ def _num(x):
         return None
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False, max_entries=16)
 def _yahoo_list(market: str, n: int = 100) -> pd.DataFrame:
     region, exchanges, floor = YH[market]
     q = yf.EquityQuery("and", [yf.EquityQuery("eq", ["region", region]),
@@ -137,7 +137,7 @@ def _naver_list(market: str, n: int = 100) -> list[dict]:
     return out
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False, max_entries=16)
 def _kr_list() -> pd.DataFrame:
     """코스피 100 + 코스닥 100 (두 요청 동시에)."""
     with ThreadPoolExecutor(max_workers=2) as ex:
@@ -145,7 +145,7 @@ def _kr_list() -> pd.DataFrame:
     return pd.DataFrame(a + b)
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False, max_entries=16)
 def _crypto_list(n: int = 100) -> pd.DataFrame:
     r = D._get(f"https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page={n}&page=1"
                f"&sparkline=true&price_change_percentage=24h,7d,30d", timeout=20)
@@ -241,7 +241,7 @@ def _meta_put(d: dict):
         _meta_save()
 
 
-@st.cache_data(ttl=6 * 3600, show_spinner=False)
+@st.cache_data(ttl=6 * 3600, show_spinner=False, max_entries=16)
 def _yahoo_sector_screen(market: str) -> dict[str, str]:
     """섹터마다 스크리너를 한 번씩(11번 동시에) 돌려 {티커: 섹터} 를 만든다."""
     region, exchanges, floor = YH[market]
@@ -448,7 +448,7 @@ def _file_candidates(market: str) -> dict[str, dict]:
     return out
 
 
-@st.cache_data(ttl=60, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False, max_entries=16)
 def _fallback_list(market: str, n: int = 100) -> pd.DataFrame:
     """야후 스크리너가 막혔을 때: 저장된 시총 목록 + spark 실시간 시세. 시총 = 파일 시총 × (현재가 / 파일 가격) 근사."""
     cand = _file_candidates(market)
@@ -534,7 +534,7 @@ def _history(tickers: tuple) -> dict[str, pd.DataFrame]:
     return {t: v for t, v in have.items() if v is not None}
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False, max_entries=16)
 def _fx() -> dict[str, float]:
     """1 단위 통화 → 원."""
     pairs = {"USD": "KRW=X", "JPY": "JPYKRW=X", "CNY": "CNYKRW=X", "HKD": "HKDKRW=X"}
@@ -555,7 +555,7 @@ def _fx() -> dict[str, float]:
     return out
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False, max_entries=4)
 def _bottom_map(mtime: float) -> dict[str, float]:
     res = DS.load() or {}
     out = {}
