@@ -131,7 +131,7 @@ Object.assign(IND, {
     draw: (p, inst) => { const ev = prSignals(Math.max(2, Math.min(6, Math.round(p.th))), p.flt), e = ev[ev.length - 1], fg = [], E = N - 1 + (MOBILE ? 6 : 14);
       if (!e || e.i < N - 150) return {fg: [{note: '최근 150봉 안에 합의 신호가 없어요'}]};
       const a = prA(14)[e.i] || Math.abs(C[e.i]) * .02, en = C[e.i], r = p.m * a, d = e.dir, up = prCol(inst, 0, '#00E676'), dn = prCol(inst, 1, '#FF5252');
-      const add = (pr, txt, c, dash) => { fg.push({seg: [e.i, pr, E, pr], c, w: 1.3, dash}); fg.push({tag: {p: pr, txt: `${txt} ${f(pr)}`, c}}); };
+      const add = (pr, txt, c, dash) => { fg.push({seg: [e.i, pr, E, pr], c, w: 1.3, dash}); fg.push({tag: {p: pr, txt: `${txt} ${f(pr)}`, c, key: 1}}); };   // 핵심 숫자: 휴대폰에서도 항상
       add(en, '진입', prCol(inst, 2, '#90A4AE'), [2, 3]); add(en - d * r, '손절', dn, [6, 4]);
       [1, 2, 3].forEach(k => add(en + d * r * k, `목표 ${k}R`, up, [4, 4]));
       fg.push({pill: {i: e.i, p: d > 0 ? L[e.i] : H[e.i], dy: d > 0 ? 16 : -16, txt: d > 0 ? '▲ 기준 신호' : '▼ 기준 신호', c: d > 0 ? up : dn, fg: '#0E1117', al: 'c', small: 1}});
@@ -168,7 +168,7 @@ Object.assign(IND, {
       const sweeps = [];
       sw.hs.forEach(i => { const v = H[i]; for (let j = i + k + 1; j < Math.min(N, i + 60); j++) { if (C[j] > v) break; if (H[j] > v) { sweeps.push({j, p: H[j], hi: 1}); break; } } });
       sw.ls.forEach(i => { const v = L[i]; for (let j = i + k + 1; j < Math.min(N, i + 60); j++) { if (C[j] < v) break; if (L[j] < v) { sweeps.push({j, p: L[j], hi: 0}); break; } } });
-      sweeps.sort((x, y) => x.j - y.j).slice(-(MOBILE ? 4 : 7)).forEach(s => fg.push({pill: {i: s.j, p: s.p, dy: s.hi ? -12 : 12, txt: s.hi ? '위 쓸고 감' : '아래 쓸고 감', c: c2, fg: '#fff', al: 'c', small: 1}}));
+      sweeps.sort((x, y) => x.j - y.j).slice(-(MOBILE ? 4 : 7)).forEach(s => fg.push({pill: {i: s.j, p: s.p, dy: s.hi ? -12 : 12, txt: s.hi ? '위 쓸고 감' : '아래 쓸고 감', c: c2, fg: '#fff', tg: {hl: s.p}, al: 'c', small: 1}}));
       return {fg}; }},
   pdz: {nm: '비싼 구간 · 싼 구간', pro: 1, al: 'premium discount equilibrium 프리미엄 디스카운트 균형 비싼 싼', cat: 'trend', ov: 1, ps: [['n', '범위 (최근 몇 봉)', 120]], cs: ['#F23645', '#089981'],
     desc: '최근 범위의 위쪽 절반 = 비싼 구간 · 아래쪽 절반 = 싼 구간 · 가운데 = 균형선', sd: '지금 비싼지 싼지',
@@ -218,7 +218,7 @@ Object.assign(IND, {
       scan(sw.ls, 0); scan(sw.hs, 1);
       found.sort((x, y) => x.b - y.b).slice(-(MOBILE ? 3 : 6)).forEach(d => { const c = d.hi ? dn : up;
         fg.push({seg: [d.a, d.pa, d.b, d.pb], c, w: 1.2});
-        if (!found.some(e => e !== d && e.hi === d.hi && e.b > d.b && e.b - d.b < 12)) fg.push({txt2: {i: d.b, p: d.pb, dy: d.hi ? -5 : 5, s: `${d.hi ? '약세' : '강세'} 다이버`, c}}); });   // 가까이 겹치면 마지막 것만 글자
+        if (!found.some(e => e !== d && e.hi === d.hi && e.b > d.b && e.b - d.b < 12)) fg.push({txt2: {i: d.b, p: d.pb, dy: d.hi ? -5 : 5, s: `${d.hi ? '약세' : '강세'} 다이버`, c, tg: {seg: [d.a, d.pa, d.b, d.pb]}}}); });   // 가까이 겹치면 마지막 것만 글자
       return {fg}; }},
   tcloud: {nm: '추세 구름 (리본)', pro: 1, al: 'trend cloud ribbon 추세 구름 리본 세기', cat: 'trend', ov: 1, ps: [['a', '빠른 EMA', 20], ['b', '느린 EMA', 50]], cs: ['#00E676', '#FF5252'],
     desc: '빠른·느린 평균 사이를 색으로 채움 — 초록 = 오름 · 빨강 = 내림, 진할수록 추세가 센 것', sd: '추세 방향과 세기를 색으로',
@@ -366,9 +366,9 @@ Object.assign(IND, {
       const up = c0 + p.m * at * Math.sqrt(k), dn = c0 - p.m * at * Math.sqrt(k), mean = prLast(sma(C, p.ml)), E = N - 1 + k;
       return {bg: [{poly: band(2), c: col, al: .06}, {poly: band(1), c: col, al: .13}],
         fg: [{seg: [N - 1, c0, E, up], c: col, w: 1.2, dash: [4, 3]}, {seg: [N - 1, c0, E, dn], c: col, w: 1.2, dash: [4, 3]},
-          {pill: {i: E, p: up, dy: -1, txt: `예상 위 ${f(up)}`, c: col, al: 'c', tg: {pts: [[N - 1, c0], [E, up]]}}},
-          {pill: {i: E, p: dn, dy: 1, txt: `예상 아래 ${f(dn)}${tot ? ` · 과거 ${Math.round(hit / tot * 100)}% 범위 안` : ''}`, c: col, al: 'c', tg: {pts: [[N - 1, c0], [E, dn]]}}},
-          ...(mean != null ? [{tag: {p: mean, txt: `평균 회귀선 ${f(mean)}`, c: prCol(inst, 1, '#B0BEC5')}}] : [])]}; }},
+          {pill: {i: E, p: up, dy: -1, txt: MOBILE ? `▲ 예상 ${f(up)}` : `예상 위 ${f(up)}`, c: col, al: 'c', key: 1, tg: {pts: [[N - 1, c0], [E, up]], tgt: up}}},   // 핵심 숫자: 휴대폰은 짧게 · 항상 보임
+          {pill: {i: E, p: dn, dy: 1, txt: MOBILE ? `▼ 예상 ${f(dn)}${tot ? ` · ${Math.round(hit / tot * 100)}%` : ''}` : `예상 아래 ${f(dn)}${tot ? ` · 과거 ${Math.round(hit / tot * 100)}% 범위 안` : ''}`, c: col, al: 'c', key: 1, tg: {pts: [[N - 1, c0], [E, dn]], tgt: dn}}},
+          ...(mean != null ? [{tag: {p: mean, txt: `${MOBILE ? '평균' : '평균 회귀선'} ${f(mean)}`, c: prCol(inst, 1, '#B0BEC5'), key: 1}}] : [])]}; }},
   obx: {nm: '오더블록 정밀 (신뢰도 · 브레이커)', pro: 1, al: 'order block breaker mitigation smc ict 오더블록 브레이커 완화 미완화 신뢰도', cat: 'trend', ov: 1,
     ps: [['d', '급등락 기준 (ATR 배수)', 1.5], ['n', '최근 몇 봉에서', 300]], cs: ['#2962FF', '#FF9800', '#787B86'],
     desc: '크게 오르기(내리기) 직전 마지막 반대 캔들 = 오더블록. 점수(0~100) = 움직인 크기 · 거래량 · 구조 돌파 여부. 미완화 = 아직 안 돌아옴 · 완화 = 한 번 닿음 · 브레이커 = 뚫려서 역할이 바뀜', sd: '점수 붙은 오더블록',
@@ -511,16 +511,18 @@ class ProLayer {
       its.forEach(R => { (R.fg || []).forEach(o => {
         if (o.seg) return;
         if (o.lt) { const q = o.lt, y = Y(q.p); if (y == null) return; ctx.font = '600 10.5px Pretendard, sans-serif'; const w = ctx.measureText(q.s).width;   // 선 위 작은 글자 (말풍선 아님)
-          ctx.fillStyle = aAlpha(q.c, .95); ctx.textBaseline = 'bottom'; ctx.fillText(q.s, q.i != null && X(q.i) != null ? Math.max(2, Math.min(X(q.i) + 3, sz.width - w - 4)) : sz.width - w - (q.dx || 6), y - 2); ctx.textBaseline = 'alphabetic'; }
+          const tx = q.i != null && X(q.i) != null ? Math.max(2, Math.min(X(q.i) + 3, sz.width - w - 4)) : sz.width - w - (q.dx || 6);
+          ctx.fillStyle = aAlpha(q.c, .95); ctx.textBaseline = 'bottom'; ctx.fillText(q.s, tx, y - 2); ctx.textBaseline = 'alphabetic'; txReg(tx, y - 14, w, 12, q.s, q.c, q.tg || {hl: q.p}); }
         else if (o.txt2) { const q = o.txt2, x = X(q.i), y = Y(q.p); if (x == null || y == null) return; ctx.font = '600 10px Pretendard, sans-serif';   // 점 옆 작은 글자
-          ctx.fillStyle = q.c; ctx.textAlign = 'center'; ctx.textBaseline = q.dy > 0 ? 'top' : 'bottom'; ctx.fillText(q.s, x, y + q.dy); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; }
+          ctx.fillStyle = q.c; ctx.textAlign = 'center'; ctx.textBaseline = q.dy > 0 ? 'top' : 'bottom'; ctx.fillText(q.s, x, y + q.dy); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+          const w = ctx.measureText(q.s).width; txReg(x - w / 2, q.dy > 0 ? y + q.dy : y + q.dy - 11, w, 11, q.s, q.c, q.tg || {pts: [[q.i, q.p]]}, 10); }
         else if (o.tri) { const q = o.tri, x = X(q.i), y0 = Y(q.p); if (x == null || y0 == null) return; const y = y0 + (q.dir > 0 ? 9 : -9), s = MOBILE ? 4 : 4.5;   // 작은 ▲▼
           ctx.fillStyle = q.c; ctx.beginPath(); if (q.dir > 0) { ctx.moveTo(x, y); ctx.lineTo(x - s, y + s * 1.6); ctx.lineTo(x + s, y + s * 1.6); } else { ctx.moveTo(x, y); ctx.lineTo(x - s, y - s * 1.6); ctx.lineTo(x + s, y - s * 1.6); } ctx.closePath(); ctx.fill(); }
-        else if (o.pill) { const q = o.pill; BL.push({txt: q.txt, c: q.c, fg: q.fg, i: q.i, p: q.p, dir: (q.dy || -1) > 0 ? 1 : -1, mode: q.al === 'l' ? 'l' : 'c', tg: q.tg}); }
+        else if (o.pill) { const q = o.pill; BL.push({txt: q.txt, c: q.c, fg: q.fg, i: q.i, p: q.p, dir: (q.dy || -1) > 0 ? 1 : -1, mode: q.al === 'l' ? 'l' : 'c', tg: q.tg, key: q.key}); }
         else if (o.tag) tags.push(o.tag); else if (o.note) notes.push(o.note); });
         if (R.table) tables.push(R.table); });
       // 말풍선 이름표 (꼬리 끝이 가리키는 봉·가격 · 겹치면 비켜 놓음)
-      tags.forEach(t => BL.push({txt: t.txt, c: t.c, p: t.p, i: t.i, mode: 'r', tg: t.tg || {hl: t.p}}));
+      tags.forEach(t => BL.push({txt: t.txt, c: t.c, p: t.p, i: t.i, mode: 'r', tg: t.tg || {hl: t.p}, key: t.key}));
       bubDraw(ctx, sz, X, Y, BL);
       // 표 (아래 왼쪽 · 아래 오른쪽에 차례로 쌓음 — 오른쪽 가격 이름표를 가리지 않게)
       let yTop = 30; const yB = {bl: sz.height - 8, br: sz.height - 8}; const fs = MOBILE ? 10.5 : 11.5, rh = MOBILE ? 17 : 19;

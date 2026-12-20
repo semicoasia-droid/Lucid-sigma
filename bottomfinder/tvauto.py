@@ -237,17 +237,19 @@ function lgX(ts, i) { const k = Math.floor(i), fr = i - k, a = ts.logicalToCoord
 let BOXLAB = [], BOXLAB_PEND = false;
 function boxLabels(ctx, sz, X, Y, list) {
   if (!BOXLAB_PEND) { BOXLAB_PEND = true; setTimeout(() => { BOXLAB = []; BOXLAB_PEND = false; }, 0); }
-  const fs = MOBILE ? 10 : 10.5; ctx.save(); ctx.font = `600 ${fs}px Pretendard, sans-serif`; ctx.textBaseline = 'top';
+  bubBegin(); const fs = MOBILE ? 10 : 10.5; ctx.save(); ctx.font = `600 ${fs}px Pretendard, sans-serif`; ctx.textBaseline = 'top';
   const cur = C[N - 1]; list.slice().sort((p, q) => Math.abs((p.lo + p.hi) / 2 - cur) - Math.abs((q.lo + q.hi) / 2 - cur)).forEach(o => {
     const xa = X(o.a), y1 = Y(o.hi), y2 = Y(o.lo); if (xa == null || y1 == null || y2 == null) return;
     const xe = o.b > N - 1 ? sz.width : X(o.b); if (xe == null || xe < 20) return;
     const w = ctx.measureText(o.s).width, h = fs + 3, x = Math.max(4, xa + 4), inside = y2 - y1 >= h + 2, y = inside ? y1 + 2 : y1 - h - 1;
     if (x + w > Math.min(sz.width - 2, xe + (inside ? 0 : 60)) || y < 0 || y + h > sz.height) return;
     if (BOXLAB.some(r => x < r.x + r.w + 4 && x + w + 4 > r.x && y < r.y + r.h && y + h > r.y)) return;
-    BOXLAB.push({x, y, w, h}); ctx.fillStyle = aAlpha(o.c, .95); ctx.fillText(o.s, x, y + 1); });
+    BOXLAB.push({x, y, w, h}); ctx.fillStyle = aAlpha(o.c, .95); ctx.fillText(o.s, x, y + 1); txReg(x, y, w, h, o.s, o.c, {box: [o.a, o.b, o.lo, o.hi]}, fs); });
   ctx.restore(); }
-let BUB = [], BUB_LAST = [], BUB_PEND = false, BUB_HL = null, BUB_T0 = 0;
-function bubBegin() { if (BUB_PEND) return; BUB_PEND = true; setTimeout(() => { BUB_LAST = BUB; BUB = []; BUB_PEND = false; }, 0); }
+let BUB = [], BUB_LAST = [], BUB_PEND = false, BUB_HL = null, BUB_T0 = 0, BUB_FILL = null, TXL = [], TXL_LAST = [];
+function bubBegin() { if (BUB_PEND) return; BUB_PEND = true; setTimeout(() => { BUB_LAST = BUB; BUB = []; TXL_LAST = TXL; TXL = []; BUB_PEND = false; }, 0); }
+// 차트 위 작은 글자(박스 이름 · 넥라인 · 다이버 …)도 누를 수 있게 자리 기억 — 가리키는 대상(tg)과 함께
+function txReg(x, y, w, h, txt, c, tg, fs) { bubBegin(); TXL.push({x, y, w, h, id: `t:${txt}@${Math.round(x)}`, b: {txt, c, tg}, fs: fs || 10.5, tx: 1}); }
 const bubHit = (r, x, y, pad) => x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
 // list: {txt, c, fg, i, p, dir(-1 위 · 1 아래), mode('c' 가운데 · 'r' 오른쪽 끝 가격표 · 'l' 오른쪽으로), tg: {box:[a,b,lo,hi]} | {seg:[a,pa,b,pb]} | {pts:[[i,v],...]} | {hl:p}}
 const bubMode = () => PREF.bubMode || 'dim';   // dim 흐리게(기본) · full 진하게 · hide 숨기기
@@ -258,6 +260,7 @@ function bubTidy(list, Y) {   // 겹침 줄이기: 다 채워졌거나 뚫린 �
   L.forEach(b => { const ay = Y(b.p); const m = out.find(o => o.txt0 === b.txt && o.mode === b.mode && Math.abs((o.i ?? 0) - (b.i ?? 0)) <= 25 && ay != null && o.ay0 != null && Math.abs(o.ay0 - ay) <= 40);
     if (m) { m.n++; return; } out.push({...b, txt0: b.txt, ay0: ay, n: 1}); });
   out.forEach(o => { if (o.n > 1) o.txt = `${o.txt0} ×${o.n}`; });
+  const core = out.filter(o => o.key); for (let k = out.length - 1; k >= 0; k--) if (out[k].key) out.splice(k, 1);   // 핵심 숫자 (예상 범위 · 목표 · 손절 · 패턴) — 휴대폰에서도 항상
   if (!AFULL()) { const kind = t => t.split(/[0-9★×]/)[0].replace(/[\s·(]+$/, '').trim(), g = {};   // 종류 = 숫자 앞 이름 ('약세 OB', '저항 존', 'FVG')
     out.forEach(o => (g[kind(o.txt0)] = g[kind(o.txt0)] || []).push(o));
     const keepK = new Set(); Object.values(g).forEach(arr => { const u = arr.filter(o => o.p >= cur).sort((a, b) => a.p - b.p)[0], d = arr.filter(o => o.p < cur).sort((a, b) => b.p - a.p)[0]; if (u) keepK.add(u); if (d) keepK.add(d); });
@@ -267,19 +270,24 @@ function bubTidy(list, Y) {   // 겹침 줄이기: 다 채워졌거나 뚫린 �
   const up = sr.filter(o => o.p >= cur).sort((a, b) => a.p - b.p)[0], dn = sr.filter(o => o.p < cur).sort((a, b) => b.p - a.p)[0];
   out.forEach(o => { if (o === up || o === dn || /형성 중|진행/.test(o.txt0) || o.imp) o.imp = 1; });
   // 차트 전체에서 최대 개수 (먼저 그린 층 = 자동 분석이 우선) · 휴대폰 4개 · PC 8개
-  const MAX = Math.max(0, (MOBILE ? (AFULL() ? 6 : 4) : (AFULL() ? 12 : 8)) - BUB.length); if (out.length <= MAX) return out;
+  const MAX = Math.max(0, (MOBILE ? (AFULL() ? 6 : 4) : (AFULL() ? 12 : 8)) - BUB.filter(r => !r.b.key).length); if (out.length <= MAX) return core.concat(out);
   const keep = out.filter(o => o.imp), rest = out.filter(o => !o.imp).sort((a, b) => Math.abs(a.p - cur) - Math.abs(b.p - cur));
-  return keep.concat(rest).slice(0, MAX);
+  return core.concat(keep.concat(rest).slice(0, MAX));
 }
 function bubDraw(ctx, sz, X, Y, list) {
   bubBegin(); if (bubMode() === 'hide') return;
   const fs = MOBILE ? 10 : 11, h = MOBILE ? 16 : 17, pad = 5;
   ctx.font = `700 ${fs}px Pretendard, sans-serif`;
   const items = [];
-  bubTidy(list, Y).forEach(b => { const ay = Y(b.p); if (ay == null || ay < -2 || ay > sz.height + 2) return;
+  let PL = []; try { PL = (typeof planLines !== 'undefined' ? planLines : []).map(l => { const o = l.options(); return o.title ? {y: Y(o.price), w: ctx.measureText(o.title).width + 16} : null; }).filter(q => q && q.y != null); } catch (e) {}   // 매수·손절 선 이름(차트 오른쪽 끝)
+  let TL = bubTidy(list, Y); const rows = Math.max(3, Math.floor((sz.height - 4) / (h + 3)) - BUB.length);   // 칸이 낮으면(휴대폰 가로) 들어갈 만큼만 — 핵심 숫자 · 현재가 가까운 것부터
+  if (TL.length > rows) { const cur = C[N - 1], sc = o => (o.key ? 0 : o.imp ? 1 : 2) * 1e9 + Math.abs(o.p - cur) / Math.abs(cur || 1) * 1e6; TL = TL.slice().sort((a, b) => sc(a) - sc(b)).slice(0, rows); }
+  TL.forEach(b => { const ay = Y(b.p); if (ay == null || ay < -2 || ay > sz.height + 2) return;
     const w = Math.ceil(ctx.measureText(b.txt).width) + pad * 2; let ax, x, y;
-    if (b.mode === 'r') { x = sz.width - w - 1; ax = x - 5; y = ay - h / 2; }   // 가격 태그: 오른쪽 끝에 붙임 · 꼬리 없음
-    else { ax = X(b.i); if (ax == null || ax < -2 || ax > sz.width + 2) return;
+    if (b.mode === 'r') { const pl = PL.filter(q => Math.abs(q.y - ay) < h).reduce((m, q) => Math.max(m, q.w), 0);   // 같은 높이에 선 이름이 있으면 그 왼쪽에 (가려서 잘려 보이지 않게)
+      x = sz.width - w - 1 - pl; ax = x - 5; y = ay - h / 2; }   // 가격 태그: 오른쪽 끝에 붙임 · 꼬리 없음
+    else { ax = X(b.i); if (ax != null && b.i > N - 1 && ax > sz.width - 4) ax = sz.width - 4;   // 앞으로의 봉(예상 범위 끝)이 화면 밖이면 오른쪽 끝에
+      if (ax == null || ax < -2 || ax > sz.width + 2) return;
       x = b.mode === 'l' ? ax + 6 : ax - w / 2; y = b.dir > 0 ? ay + 9 : ay - 9 - h;
       if (b.mode === 'l' && x + w > sz.width - 2) x = ax - 6 - w;   // 오른쪽 끝을 넘으면 꼬리 왼쪽으로 뒤집기
       if (y < 1) y = ay + 9; else if (y + h > sz.height - 1) y = ay - 9 - h; }   // 위 · 아래 경계도 반대쪽으로
@@ -293,10 +301,11 @@ function bubDraw(ctx, sz, X, Y, list) {
     it.y = Math.max(1, Math.min(best, sz.height - h - 1));
     const id = `${it.b.txt}@${it.b.i ?? ''}:${it.b.p}`;
     BUB.push({x: it.x, y: it.y, w: it.w, h, id, b: it.b, ax: it.ax, ay: it.ay}); it.id = id; });
-  items.forEach(it => bubOne(ctx, it.b, it.x, it.y, it.w, h, it.ax, it.ay, fs, pad, BUB_HL && BUB_HL !== it.id ? .75 : 1));
+  items.filter(it => it.b.mode !== 'r').concat(items.filter(it => it.b.mode === 'r'))   // 가격 태그는 맨 위에 (가려져 잘려 보이지 않게)
+    .forEach(it => bubOne(ctx, it.b, it.x, it.y, it.w, h, it.ax, it.ay, fs, pad, BUB_HL && BUB_HL !== it.id ? .75 : 1, BUB_FILL === it.id ? 2 : 0));
 }
 function bubOne(ctx, b, x, y, w, h, ax, ay, fs, pad, alpha, lit) {
-  const col = b.c || '#9AA0B4', dim = !lit && bubMode() === 'dim', ba = dim ? (b.imp ? .36 : .28) : lit ? .85 : .95;   // 배경 불투명도: 평소 반투명(뒤 캔들이 비침) · 가리키면 85%
+  const col = b.c || '#9AA0B4', dim = !lit && bubMode() === 'dim', ba = dim ? (b.imp ? .36 : .28) : lit === 2 ? 1 : lit ? .85 : .95;   // lit 2 = 색칠 강조   // 배경 불투명도: 평소 반투명(뒤 캔들이 비침) · 가리키면 85%
   ctx.save(); ctx.globalAlpha = alpha;
   if (b.mode === 'r') {   // 가격 태그 (왼쪽 뾰족 · 꼬리선 없음)
     const tag = () => { ctx.beginPath(); ctx.moveTo(x - 5, y + h / 2); ctx.lineTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath(); };
@@ -324,27 +333,41 @@ class BubHL {
   constructor() { this._req = null; const self = this; this._view = {zOrder: () => 'top', renderer: () => ({draw: t => self._draw(t)})}; }
   attached({requestUpdate}) { this._req = requestUpdate; } detached() {} updateAllViews() {} paneViews() { return [this._view]; }
   update() { if (this._req) this._req(); }
-  _draw(tg) { if (!BUB_HL) return; const all = BUB.length ? BUB : BUB_LAST, it = all.find(r => r.id === BUB_HL); if (!it) return;
+  _draw(tg) { if (!BUB_HL) return; const it = bubAll().find(r => r.id === BUB_HL); if (!it) return; const S = BUB_FILL === it.id;   // S = 색칠 강조 (두 번 누름)
     const k = Math.min(1, (performance.now() - BUB_T0) / 150); if (k < 1) requestAnimationFrame(() => bubHL.update());   // 150ms 동안 부드럽게
     tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => { const ts = main.timeScale(), X = i => lgX(ts, i), Y = p => candle.priceToCoordinate(p), b = it.b, col = b.c || '#9AA0B4', t = b.tg || {};
-      ctx.save(); ctx.fillStyle = `rgba(11,14,20,${(.2 * k).toFixed(3)})`; ctx.fillRect(0, 0, sz.width, sz.height);   // 다른 그림은 살짝만 (약 80% 유지)
-      ctx.strokeStyle = aAlpha(col, .85 * k); ctx.fillStyle = aAlpha(col, .12 * k); ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+      ctx.save(); ctx.fillStyle = `rgba(11,14,20,${((S ? .3 : .2) * k).toFixed(3)})`; ctx.fillRect(0, 0, sz.width, sz.height);   // 다른 그림은 살짝만 (약 80% 유지)
+      ctx.strokeStyle = aAlpha(col, (S ? 1 : .85) * k); ctx.fillStyle = aAlpha(col, (S ? .33 : .12) * k); ctx.lineWidth = S ? 2 : 1; ctx.setLineDash(S ? [] : [4, 3]);
+      const band = (x1, y1, x2, y2) => { if (!S) return; ctx.save(); ctx.setLineDash([]); ctx.lineCap = 'round'; ctx.strokeStyle = aAlpha(col, .18 * k); ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore(); ctx.lineWidth = 3; };
+      const hline = (p, x0) => { const y = Y(p); if (y == null) return; const xa = x0 == null ? 0 : Math.max(0, x0); band(xa, y, sz.width, y); ctx.beginPath(); ctx.moveTo(xa, y); ctx.lineTo(sz.width, y); ctx.stroke(); };
       if (t.box) { const [a, e, lo, hi] = t.box, x0 = X(a), x1 = X(e), y0 = Y(hi), y1 = Y(lo); if ([x0, x1, y0, y1].every(v => v != null)) { const xa = Math.max(0, Math.min(x0, x1)), xb = Math.max(a, e) > N - 1 ? sz.width : Math.min(sz.width, Math.max(x0, x1)); ctx.fillRect(xa, y0, xb - xa, y1 - y0); ctx.strokeRect(xa, y0, xb - xa, y1 - y0); } }
-      else if (t.seg) { const [a, pa, e, pb] = t.seg, p1 = [X(a), Y(pa)], p2 = [X(e), Y(pb)]; if (p1.concat(p2).every(v => v != null)) { ctx.beginPath(); ctx.moveTo(...p1); ctx.lineTo(...p2); ctx.stroke(); } }
-      else if (t.pts) { ctx.beginPath(); let st = false; t.pts.forEach(([i, v]) => { const x = X(i), y = Y(v); if (x == null || y == null) return; st ? ctx.lineTo(x, y) : ctx.moveTo(x, y); st = true; }); ctx.stroke(); }
-      else if (t.hl != null || b.mode === 'r') { const y = Y(t.hl ?? b.p); if (y != null) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(sz.width, y); ctx.stroke(); } }
+      else if (t.seg) { const [a, pa, e, pb] = t.seg, p1 = [X(a), Y(pa)], p2 = [X(e), Y(pb)]; if (p1.concat(p2).every(v => v != null)) { band(...p1, ...p2); ctx.beginPath(); ctx.moveTo(...p1); ctx.lineTo(...p2); ctx.stroke(); } }
+      else if (t.pts) { const P = t.pts.map(([i, v]) => [X(i), Y(v)]).filter(q => q[0] != null && q[1] != null);
+        if (S && P.length > 2) { ctx.beginPath(); P.forEach((q, n) => n ? ctx.lineTo(...q) : ctx.moveTo(...q)); ctx.closePath(); ctx.fillStyle = aAlpha(col, .22 * k); ctx.fill(); }   // 패턴 점 안쪽 칠하기
+        if (S && P.length === 1) { ctx.beginPath(); ctx.arc(P[0][0], P[0][1], 9, 0, 7); ctx.fillStyle = aAlpha(col, .3 * k); ctx.fill(); }
+        if (S) ctx.lineWidth = 3; ctx.beginPath(); P.forEach((q, n) => n ? ctx.lineTo(...q) : ctx.moveTo(...q)); ctx.stroke();
+        if (S && t.neck) hline(t.neck[1], X(t.neck[0]));   // 넥라인 · 목표선도 진하게
+        if (S && t.tgt != null) { ctx.save(); ctx.setLineDash([6, 4]); hline(t.tgt, P.length > 2 ? P[P.length - 1][0] : P.length ? P[0][0] : null); ctx.restore(); } }
+      else if (t.hl != null || b.mode === 'r') hline(t.hl ?? b.p);
       ctx.setLineDash([]); ctx.restore();
-      bubOne(ctx, b, it.x, it.y, it.w, it.h, it.ax, it.ay, MOBILE ? 10 : 11, 5, Math.max(.35, k), true);
+      if (it.tx) { ctx.save(); ctx.globalAlpha = Math.max(.35, k); ctx.fillStyle = aAlpha(col, S ? .95 : .3); aRR(ctx, it.x - 3, it.y - 1, it.w + 6, it.h + 2, 4); ctx.fill();   // 작은 글자: 배경을 칠해 또렷하게
+        ctx.font = `700 ${it.fs}px Pretendard, sans-serif`; ctx.fillStyle = S ? '#0E1117' : '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(b.txt, it.x, it.y + it.h / 2 + .5); ctx.restore(); return; }
+      bubOne(ctx, b, it.x, it.y, it.w, it.h, it.ax, it.ay, MOBILE ? 10 : 11, 5, Math.max(.35, k), S ? 2 : true);
       if (b.tip) { ctx.save(); ctx.globalAlpha = k; ctx.font = `600 ${MOBILE ? 10.5 : 11.5}px Pretendard, sans-serif`; const tw = ctx.measureText(b.tip).width + 14, th = MOBILE ? 20 : 22;   // 자세한 설명 한 줄
         let tx = Math.max(2, Math.min(it.x, sz.width - tw - 2)), ty = it.y + it.h + 4; if (ty + th > sz.height - 2) ty = it.y - th - 4;
         ctx.fillStyle = 'rgba(19,23,34,.94)'; aRR(ctx, tx, ty, tw, th, 6); ctx.fill(); ctx.strokeStyle = aAlpha(col, .6); ctx.lineWidth = 1; aRR(ctx, tx + .5, ty + .5, tw - 1, th - 1, 6); ctx.stroke();
         ctx.fillStyle = '#E6E8EE'; ctx.textBaseline = 'middle'; ctx.fillText(b.tip, tx + 7, ty + th / 2 + .5); ctx.restore(); } }); }
 }
 const bubHL = new BubHL();
-function bubSet(id) { if (id === BUB_HL) return; BUB_HL = id; BUB_T0 = performance.now(); try { autoLayer.update(); } catch (e) {} try { proLayer.update(); } catch (e) {} bubHL.update(); }
-const bubAt = pt => { if (!pt) return null; const all = BUB.length ? BUB : BUB_LAST; for (let k = all.length - 1; k >= 0; k--) if (bubHit(all[k], pt.x, pt.y, MOBILE ? 6 : 2)) return all[k].id;
+const TOUCHY = MOBILE || (window.matchMedia && matchMedia('(pointer:coarse)').matches);   // 손가락 화면 (휴대폰 가로 포함)
+const bubAll = () => (BUB.length ? BUB : BUB_LAST).concat(TXL.length ? TXL : TXL_LAST);
+const labAt = pt => { if (!pt) return null; const all = bubAll(), pd = TOUCHY ? 8 : 2;   // 이름표 자체 (손가락: 누르는 칸 32px 이상)
+  for (let k = all.length - 1; k >= 0; k--) { const r = all[k], py = Math.max(pd, (32 - r.h) / 2 * (TOUCHY ? 1 : 0)); if (pt.x >= r.x - pd && pt.x <= r.x + r.w + pd && pt.y >= r.y - py && pt.y <= r.y + r.h + py) return r.id; } return null; };
+function bubFill(id) { BUB_FILL = id; if (id) { BUB_HL = id; BUB_T0 = performance.now() - 200; } try { autoLayer.update(); } catch (e) {} try { proLayer.update(); } catch (e) {} bubHL.update(); }
+function bubSet(id) { if (id === BUB_HL) return; BUB_HL = id; if (BUB_FILL && id !== BUB_FILL) BUB_FILL = null; BUB_T0 = performance.now(); try { autoLayer.update(); } catch (e) {} try { proLayer.update(); } catch (e) {} bubHL.update(); }
+const bubAt = pt => { if (!pt) return null; const all = bubAll(), lid = labAt(pt); if (lid) return lid;
   // 말풍선이 아니면: 가리키는 존 안 · 선 가까이 (가장 작은 존 · 가장 가까운 선)
-  const ts = main.timeScale(), X = i => lgX(ts, i), Y = p => candle.priceToCoordinate(p), tol = MOBILE ? 8 : 5; let best = null, bs = 1e12;
+  const ts = main.timeScale(), X = i => lgX(ts, i), Y = p => candle.priceToCoordinate(p), tol = TOUCHY ? 8 : 5; let best = null, bs = 1e12;
   const dSeg = (x1, y1, x2, y2) => { const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((pt.x - x1) * dx + (pt.y - y1) * dy) / l)) : 0; return Math.hypot(pt.x - x1 - t * dx, pt.y - y1 - t * dy); };
   all.forEach(r => { const t = r.b.tg || {}; let sc = null;
     if (t.box) { const [a, e, lo, hi] = t.box, x0 = X(a), x1 = X(e), y0 = Y(hi), y1 = Y(lo); if ([x0, x1, y0, y1].every(v => v != null) && pt.x >= Math.min(x0, x1) && pt.x <= Math.max(x0, x1) && pt.y >= y0 && pt.y <= y1) sc = Math.abs(x1 - x0) * Math.abs(y1 - y0); }
@@ -352,8 +375,15 @@ const bubAt = pt => { if (!pt) return null; const all = BUB.length ? BUB : BUB_L
     else if (t.hl != null || r.b.mode === 'r') { const y = Y(t.hl ?? r.b.p); if (y != null && Math.abs(pt.y - y) <= tol) sc = Math.abs(pt.y - y); }
     if (sc != null && sc < bs) { bs = sc; best = r.id; } });
   return best; };
-main.subscribeCrosshairMove(prm => { if (MOBILE) return; bubSet(bubAt(prm && prm.point)); });
-main.subscribeClick(prm => { if (!MOBILE) return; const id = bubAt(prm && prm.point); bubSet(id && id !== BUB_HL ? id : null); });
+main.subscribeCrosshairMove(prm => { if (MOBILE || BUB_FILL) return; bubSet(bubAt(prm && prm.point)); });   // 색칠 중엔 마우스를 움직여도 유지
+main.subscribeClick(prm => { const pt = prm && prm.point, lid = labAt(pt);
+  if (BUB_FILL && lid !== BUB_FILL) { bubFill(null); if (!MOBILE) { bubSet(bubAt(pt)); return; } }   // 다른 곳을 한 번 누르면 원래대로
+  if (!MOBILE || BUB_FILL) return; const id = bubAt(pt); bubSet(id && id !== BUB_HL ? id : null); });
+// 이름표 두 번 톡톡(휴대폰) · 두 번 클릭(PC) = 색칠 강조 · 같은 이름표를 다시 두 번 = 끄기
+main.subscribeDblClick(prm => { const lid = labAt(prm && prm.point); if (lid) bubFill(BUB_FILL === lid ? null : lid); });
+// 이름표 위에서는 차트의 다른 두 번 클릭(그림 설정 · 보기 초기화)이 같이 일어나지 않게
+mainEl.addEventListener('dblclick', e => { const r = mainEl.getBoundingClientRect(), pt = {x: e.clientX - r.left - (main.priceScale('left').width() || 0), y: e.clientY - r.top};
+  if (labAt(pt)) e.bfLab = 1; }, true);
 class AutoLayer {
   constructor() { this._req = null; const self = this;   // 겹침 순서: 박스 → 선 (캔들 아래) → 캔들 → 글자 (위)
     this._vb = {zOrder: () => 'bottom', renderer: () => ({draw: t => { self._bg(t); self._fg(t, true); }})};
@@ -404,11 +434,12 @@ class AutoLayer {
         if (LN) return;
         // 넥라인 · 목표 숫자는 선 위 작은 글자
         ctx.font = '600 10.5px Pretendard, sans-serif'; ctx.textBaseline = 'bottom';
-        if (p.neck != null && p.nkA != null) { const x = X(p.nkA), y = Y(p.neck); if (x != null && y != null) { ctx.fillStyle = lab; ctx.fillText(`${p.nkNm} ${f(p.neck)}`, Math.max(2, x + 2), y - 2); } }
-        if (p.tgt != null) { const xa = X(lp[0]), y = Y(p.tgt); if (xa != null && y != null) { const t = patTgt(p); ctx.fillStyle = aAlpha(lab, .85); ctx.fillText(t, Math.max(2, Math.min(xa + 2, sz.width - ctx.measureText(t).width - 4)), y - 2); } }
+        const ptg = {pts: p.pts.length ? p.pts : [p.at], neck: p.neck != null ? [p.nkA ?? lp[0], p.neck] : null, tgt: p.tgt};
+        if (p.neck != null && p.nkA != null) { const x = X(p.nkA), y = Y(p.neck); if (x != null && y != null) { const t = `${p.nkNm} ${f(p.neck)}`, tx = Math.max(2, x + 2), w = ctx.measureText(t).width; ctx.fillStyle = lab; ctx.fillText(t, tx, y - 2); txReg(tx, y - 14, w, 12, t, '#9C27B0', ptg); } }
+        if (p.tgt != null) { const xa = X(lp[0]), y = Y(p.tgt); if (xa != null && y != null) { const t = MOBILE ? `${p.dir < 0 ? '▼' : '▲'} 목표 ${f(p.tgt)}` : patTgt(p), w = ctx.measureText(t).width, tx = Math.max(2, Math.min(xa + 2, sz.width - w - 4)); ctx.fillStyle = aAlpha(lab, .85); ctx.fillText(t, tx, y - 2); txReg(tx, y - 14, w, 12, t, '#9C27B0', ptg); } }
         ctx.textBaseline = 'alphabetic';
         const txt = `AI ${p.nm} ${p.conf}% · ${p.done ? '완성' : '형성 중'}`;
-        BL.push({txt, tip: [patCond(p), patTgt(p), '참고용' + (p.done ? '' : ' · 확정 전')].filter(Boolean).join(' · '), c: col, i: lp[0], p: lp[1], dir: p.dir < 0 || lp[1] >= C[N - 1] ? -1 : 1, imp: 1, tg: {pts: p.pts.length ? p.pts : [p.at]}}); });
+        BL.push({txt, tip: [patCond(p), patTgt(p), '참고용' + (p.done ? '' : ' · 확정 전')].filter(Boolean).join(' · '), c: col, i: lp[0], p: lp[1], dir: p.dir < 0 || lp[1] >= C[N - 1] ? -1 : 1, imp: 1, key: 1, tg: ptg}); });
       if (LN) { ctx.restore(); return; }
       // 오른쪽 이름표 → 가격 칸 쪽 작은 가격 태그 (꼬리 없음)
       R.tags.forEach(t => BL.push({txt: t.txt, c: t.bg, fg: t.fg || '#fff', p: t.p, mode: 'r', tg: {hl: t.p}}));

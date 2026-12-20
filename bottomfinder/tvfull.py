@@ -125,6 +125,7 @@ FULL_CSS = r"""
  #bar0 .tb svg{flex:none}
  #bar0 .sp1{flex:1 1 auto;min-width:6px}
  #bar0{touch-action:pan-x;overscroll-behavior-x:contain}
+ html,body{touch-action:manipulation}   /* 두 번 톡톡 = 이름표 색칠 · 브라우저 확대 안 됨 */
  #bar0 .fixL{position:sticky;left:-6px;z-index:3;display:flex;align-items:center;gap:3px;flex:none;align-self:stretch;margin:-5px 0 -5px -6px;padding:0 5px 0 6px;background:#0E1117;border-right:1px solid #1E2230}
  #bar0.scl .fixL{box-shadow:7px 0 8px -5px rgba(0,0,0,.85);border-right-color:#2A2E39}
  #bar0.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 30px),rgba(0,0,0,.15));mask-image:linear-gradient(to right,#000 calc(100% - 30px),rgba(0,0,0,.15))}
@@ -671,7 +672,7 @@ document.getElementById('dsetDef').onclick = () => { const d = DRAWS().find(x =>
   say2('처음 모양으로 되돌렸어요'); };
 document.getElementById('dsetDel').onclick = () => { dsetm.classList.remove('show'); SEL = DSETU; delSel(); };
 dsetm.addEventListener('click', e => { if (e.target === dsetm) dsetm.classList.remove('show'); });
-mainEl.addEventListener('dblclick', e => { if (!FULL || TOOL !== 'cursor') return; const q = relQ(e);
+mainEl.addEventListener('dblclick', e => { if (!FULL || TOOL !== 'cursor' || e.bfLab) return; const q = relQ(e);
   const d = [...DRAWS()].reverse().find(d => hitOne(d, q, 7)); if (d) openDSet(d.id); });
 function delSel() { if (!SEL) return; snapU(); ALLDRAW[SYM] = DRAWS().filter(x => x.id !== SEL); SEL = null; saveDraw(); redraw(); }
 // 글자 입력 칸
@@ -1788,6 +1789,14 @@ document.addEventListener('keydown', e => {
   else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undo(); }
   else if (e.key === '/' ) { e.preventDefault(); openDlg(); }
 });
+// 휴대폰: 아이콘만 있는 버튼은 꾹 누르면 이름(마우스를 올렸을 때 나오는 설명)을 보여 줌
+if (MOBILE || (window.matchMedia && matchMedia('(pointer:coarse)').matches)) { let lpT = null, lpB = null;
+  document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('button[title],[data-a][title]'); clearTimeout(lpT); lpB = null;
+    if (!b || !b.title || (b.textContent || '').trim().length > 1 || b.querySelector('.more')) return;
+    lpT = setTimeout(() => { lpB = b; try { navigator.vibrate && navigator.vibrate(10); } catch (_) {} say2(b.title); }, 480); }, true);
+  ['pointerup', 'pointercancel', 'pointermove'].forEach(ev => document.addEventListener(ev, e => { if (ev !== 'pointermove' || Math.abs(e.movementX) + Math.abs(e.movementY) > 6) clearTimeout(lpT); }, true));
+  document.addEventListener('click', e => { if (lpB && e.target.closest && e.target.closest('button,[data-a]') === lpB) { e.stopPropagation(); e.preventDefault(); } lpB = null; }, true);
+  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('button')) e.preventDefault(); }, true); }
 // 차트 메뉴: 처음부터 그리기 도구 · 지표가 보이는 큰 차트
 if (D.page) { FULL = true; wrap.classList.add('full'); bar2.style.display = 'none'; setOvl(true); setTimeout(() => { applyInds(); redraw(); autoRefresh(); }, 0); }
 else if (fe && fe.dataset.bfOrig != null) setOvl(false);

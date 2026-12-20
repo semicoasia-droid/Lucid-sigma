@@ -189,7 +189,7 @@ const kst = t => { if (!KOFF.length) return t; let o = KOFF[0][1]; for (let k = 
 const escH = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 const LC = LightweightCharts;
 const N = D.t.length;
-const MOBILE = window.innerWidth < 640;
+const MOBILE = Math.max(window.innerWidth, (() => { try { return parent.innerWidth || 0; } catch (e) { return 0; } })()) < 640;   // 앱 화면 너비 기준 (처음 열릴 때 차트 칸이 잠깐 좁아도 PC 를 휴대폰으로 잘못 알지 않게)
 // ---------- 저장 (이 기기 브라우저) ----------
 const LS = {get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
             set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
@@ -641,7 +641,7 @@ function setMarkers() {
   if (PREF.ov.sig) D.mk.forEach(x => m.push({time: D.t[x.i], position: x.k === 'B' ? 'belowBar' : 'aboveBar', color: x.k === 'B' ? '#00E676' : '#FF1744',
     shape: x.k === 'B' ? 'arrowUp' : 'arrowDown', text: !MOBILE || (x.k === 'B' ? lastB : lastT).includes(x.i) ? x.text : ''}));
   if (PREF.ov.ev) D.ev.forEach(x => m.push({time: D.t[x.i], position: 'aboveBar', color: x.k === 'E' ? '#FFD54F' : x.k === 'D' ? '#26A69A' : '#CE93D8',
-    shape: 'circle', text: MOBILE ? '' : (({E: '실적', D: '배당락', S: '분할'})[x.k] || x.k)}));
+    shape: 'circle', text: (MOBILE ? {E: '실', D: '배', S: '분'} : {E: '실적', D: '배당락', S: '분할'})[x.k] || x.k}));   // 휴대폰은 한 글자로
   m.sort((a, b) => a.time - b.time);
   candle.setMarkers(m);
 }
@@ -879,7 +879,7 @@ legends();
       SS.setItem(VK, JSON.stringify({t0: D.t[i], f0: r.from - i, tr: r.to - (N - 1), at: Date.now()})); } catch (e) {} }, 250);
   });
 })();
-mainEl.addEventListener('dblclick', () => { if (!FULL) main.timeScale().fitContent(); });
+mainEl.addEventListener('dblclick', e => { if (!FULL && !e.bfLab) main.timeScale().fitContent(); });   // 이름표 위 두 번 클릭은 색칠 강조가 먼저
 // 버튼 줄도 마우스로 끌어서 가로 이동
 [bar1, bar2].forEach(el => { let d = false, x0 = 0, s0 = 0;   // 위 줄(bar0)은 tvfull 에서 (종목 고정 · 휠 · 클릭 구분)
   el.addEventListener('mousedown', e => { d = true; x0 = e.pageX; s0 = el.scrollLeft; });
