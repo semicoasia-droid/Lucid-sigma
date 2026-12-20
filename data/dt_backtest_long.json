@@ -1,66 +1,66 @@
 {
- "generated": "2026-12-19T23:13:54+00:00",
+ "generated": "2026-12-20T23:24:15+00:00",
  "markets": {
   "kr": {
    "period": "과거 1년",
    "days": [
-    "2025-12-19",
+    "2025-12-23",
     "2026-12-18"
    ],
-   "n_days": 205,
-   "split": "2026-08-25",
-   "note": "2025-12-19 ~ 2026-12-18 · 205거래일 · 기간을 4등분하면 3/4구간 수익",
+   "n_days": 204,
+   "split": "2026-08-26",
+   "note": "2025-12-23 ~ 2026-12-18 · 204거래일 · 기간을 4등분하면 3/4구간 수익",
    "overall": {
     "all": {
-     "days": 194,
-     "day_win": 0.402,
-     "day_avg_pct": -0.33,
+     "days": 193,
+     "day_win": 0.399,
+     "day_avg_pct": -0.342,
      "day_best": 4.63,
      "day_worst": -4.59,
-     "n": 971,
-     "signals": 1384,
-     "win": 0.442,
-     "avg_r": -0.104,
-     "pf": 0.75,
+     "n": 970,
+     "signals": 1381,
+     "win": 0.441,
+     "avg_r": -0.106,
+     "pf": 0.74,
      "t2": 0.0,
      "stop": 0.244,
      "nofill": 0.298,
      "maxdd": 144.87,
-     "total_r": -101.28
+     "total_r": -102.5
     },
     "is": {
      "days": 133,
      "day_win": 0.398,
-     "day_avg_pct": -0.349,
+     "day_avg_pct": -0.355,
      "day_best": 4.63,
      "day_worst": -4.59,
-     "n": 699,
+     "n": 701,
      "signals": 1010,
      "win": 0.429,
      "avg_r": -0.126,
      "pf": 0.7,
      "t2": 0.0,
-     "stop": 0.258,
-     "nofill": 0.308,
+     "stop": 0.257,
+     "nofill": 0.306,
      "maxdd": 126.77,
-     "total_r": -88.38
+     "total_r": -88.15
     },
     "oos": {
-     "days": 61,
-     "day_win": 0.41,
-     "day_avg_pct": -0.288,
+     "days": 60,
+     "day_win": 0.4,
+     "day_avg_pct": -0.314,
      "day_best": 3.89,
      "day_worst": -3.2,
-     "n": 272,
-     "signals": 374,
-     "win": 0.474,
-     "avg_r": -0.047,
-     "pf": 0.88,
+     "n": 269,
+     "signals": 371,
+     "win": 0.472,
+     "avg_r": -0.053,
+     "pf": 0.86,
      "t2": 0.0,
-     "stop": 0.21,
-     "nofill": 0.273,
+     "stop": 0.212,
+     "nofill": 0.275,
      "maxdd": 26.26,
-     "total_r": -12.9
+     "total_r": -14.36
     }
    },
    "sure": {
@@ -82,38 +82,38 @@
      "total_r": 9.56
     },
     "is": {
-     "days": 51,
-     "day_win": 0.647,
-     "day_avg_pct": 0.504,
+     "days": 52,
+     "day_win": 0.654,
+     "day_avg_pct": 0.513,
      "day_best": 10.45,
      "day_worst": -6.21,
-     "n": 97,
-     "signals": 133,
-     "win": 0.619,
-     "avg_r": 0.083,
-     "pf": 1.64,
+     "n": 98,
+     "signals": 134,
+     "win": 0.622,
+     "avg_r": 0.085,
+     "pf": 1.65,
      "t2": 0.0,
-     "stop": 0.052,
-     "nofill": 0.271,
+     "stop": 0.051,
+     "nofill": 0.269,
      "maxdd": 4.84,
-     "total_r": 8.09
+     "total_r": 8.29
     },
     "oos": {
-     "days": 26,
-     "day_win": 0.577,
-     "day_avg_pct": 0.516,
+     "days": 25,
+     "day_win": 0.56,
+     "day_avg_pct": 0.499,
      "day_best": 9.31,
      "day_worst": -3.92,
-     "n": 43,
-     "signals": 52,
-     "win": 0.605,
-     "avg_r": 0.034,
-     "pf": 1.23,
+     "n": 42,
+     "signals": 51,
+     "win": 0.595,
+     "avg_r": 0.03,
+     "pf": 1.2,
      "t2": 0.0,
      "stop": 0.0,
-     "nofill": 0.173,
+     "nofill": 0.176,
      "maxdd": 2.06,
-     "total_r": 1.47
+     "total_r": 1.27
     }
    },
    "sure_periods": [
@@ -207,20 +207,20 @@
    "overall": {
     "all": {
      "days": 124,
-     "day_win": 0.444,
+     "day_win": 0.435,
      "day_avg_pct": -0.182,
      "day_best": 2.64,
      "day_worst": -4.28,
      "n": 467,
      "signals": 900,
      "win": 0.546,
-     "avg_r": -0.082,
+     "avg_r": -0.083,
      "pf": 0.72,
      "t2": 0.0,
      "stop": 0.152,
      "nofill": 0.481,
      "maxdd": 39.72,
-     "total_r": -38.27
+     "total_r": -38.55
     },
     "is": {
      "days": 79,
@@ -241,20 +241,20 @@
     },
     "oos": {
      "days": 45,
-     "day_win": 0.556,
+     "day_win": 0.533,
      "day_avg_pct": -0.008,
      "day_best": 1.21,
      "day_worst": -1.78,
      "n": 204,
      "signals": 343,
      "win": 0.534,
-     "avg_r": -0.089,
+     "avg_r": -0.09,
      "pf": 0.72,
      "t2": 0.0,
      "stop": 0.186,
      "nofill": 0.405,
      "maxdd": 19.91,
-     "total_r": -18.06
+     "total_r": -18.34
     }
    },
    "sure": {
@@ -405,16 +405,16 @@
      "day_avg_pct": -0.681,
      "day_best": 1.76,
      "day_worst": -3.3,
-     "n": 7261,
-     "signals": 9272,
+     "n": 7252,
+     "signals": 9260,
      "win": 0.351,
      "avg_r": -0.529,
      "pf": 0.28,
      "t2": 0.0,
      "stop": 0.33,
      "nofill": 0.217,
-     "maxdd": 3847.37,
-     "total_r": -3843.19
+     "maxdd": 3841.77,
+     "total_r": -3837.36
     },
     "is": {
      "days": 326,
@@ -436,19 +436,19 @@
     "oos": {
      "days": 163,
      "day_win": 0.221,
-     "day_avg_pct": -0.672,
+     "day_avg_pct": -0.671,
      "day_best": 1.37,
      "day_worst": -3.02,
-     "n": 2256,
-     "signals": 2916,
-     "win": 0.355,
+     "n": 2247,
+     "signals": 2904,
+     "win": 0.354,
      "avg_r": -0.519,
      "pf": 0.28,
      "t2": 0.0,
      "stop": 0.322,
      "nofill": 0.226,
-     "maxdd": 1175.83,
-     "total_r": -1170.95
+     "maxdd": 1170.23,
+     "total_r": -1165.12
     }
    },
    "sure": {
