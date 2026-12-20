@@ -151,6 +151,10 @@ _HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewpor
  .sep{width:1px;height:18px;background:#2A2E39;margin:0 3px;flex:none}
  #main{flex:1 1 auto;position:relative;min-height:120px}
  .pane{flex:none;border-top:1px solid #1E2230;position:relative}
+ .ptabs{flex:none;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:3px 6px;border-top:1px solid #1E2230;background:#131722}
+ .ptabs::-webkit-scrollbar{display:none}
+ .ptabs button{flex:none;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:transparent;border:1px solid #2A2E39;color:#9AA0B4;font-size:11px;font-weight:700;line-height:18px;padding:0 9px;border-radius:10px;font-family:inherit;cursor:pointer}
+ .ptabs button.on{background:#1E2A4A;border-color:#2962FF;color:#fff}
  .rz{position:absolute;left:0;right:64px;height:16px;z-index:7;cursor:ns-resize;touch-action:none;display:flex;align-items:center;justify-content:center}
  .pane>.rz{top:-8px}
  /* 칸 크기 조절: 평소엔 안 보임(얇은 경계선만) · PC 는 커서만 ↕ · 휴대폰은 꾹 누르면 켜짐 */
@@ -686,9 +690,9 @@ const PANES = {
 const charts = [main], panes = {};
 const wrap = document.getElementById('wrap'), col = document.getElementById('col');
 function addPane(k) { mkPane(k, PANES[k].h, ch => PANES[k].build(ch), () => togglePane(k, false)); }
-function mkPane(k, h0, build, onX, onGear) {
+function mkPane(k, h0, build, onX, onGear, nm) {
   if (panes[k]) return;
-  const el = document.createElement('div'); el.className = 'pane';
+  const el = document.createElement('div'); el.className = 'pane'; el.dataset.k = k; el.dataset.nm = nm || (PANES[k] && PANES[k].lbl) || '';
   const saved = (PREF.paneH || {})[k];
   el.dataset.h0 = saved || (MOBILE ? Math.round(h0 * 0.8) : h0); if (saved) el.dataset.user = '1'; el.style.height = el.dataset.h0 + 'px';
   mkResizer(el, () => +el.dataset.h0 || el.clientHeight, h => { el.dataset.h0 = h; el.dataset.user = '1'; el.style.height = h + 'px'; },
@@ -707,11 +711,25 @@ function mkPane(k, h0, build, onX, onGear) {
   lg.innerHTML = info.leg(N - 1);
   fitPanes();
 }
-// 아래 패널이 많아져도 가격 차트는 높이의 55% 이상 남긴다 (패널들을 고르게 줄임)
+// 아래 칸이 많아져도 가격 차트 높이를 지킨다 — 휴대폰 55% 이상 · PC 50% 이상 (칸들을 고르게 줄임)
+// 휴대폰에서 아래 칸이 3개 이상이면 탭(바닥 · RSI · MACD …)으로 하나씩 보여 준다 (낮은 칸 여러 개보다 읽기 쉬움)
+let PTAB = null; const ptabs = document.createElement('div'); ptabs.className = 'ptabs';
+ptabs.addEventListener('click', e => { const b = e.target.closest('[data-pk]'); if (!b) return; PTAB = b.dataset.pk; fitPanes(); });
 function fitPanes() {
-  const els = Object.values(panes).map(p => p.el); if (!els.length) return;
-  const tot = col.clientHeight || 0; if (tot < 200) return;
-  const user = els.some(e => e.dataset.user), want = els.reduce((a, e) => a + (+e.dataset.h0 || 100), 0), room = tot * (user ? 0.8 : 0.45);
+  const els = Object.values(panes).map(p => p.el);
+  const tot = col.clientHeight || 0;
+  const tabs = MOBILE && els.length >= 3;
+  if (!tabs) { ptabs.remove(); els.forEach(e => { e.style.display = ''; }); }
+  if (!els.length || tot < 200) return;
+  const room = tot * (MOBILE ? 0.45 : 0.5);
+  if (tabs) {
+    if (!els.some(e => e.dataset.k === PTAB)) PTAB = els[els.length - 1].dataset.k;   // 처음엔 마지막에 켠 칸
+    if (ptabs.parentNode !== col || ptabs.nextSibling !== els[0]) col.insertBefore(ptabs, els[0]);
+    ptabs.innerHTML = els.map(e => `<button data-pk="${e.dataset.k}" class="${e.dataset.k === PTAB ? 'on' : ''}">${(e.dataset.nm || '').replace(/[<>&"]/g, '')}</button>`).join('');
+    const h = Math.round(Math.max(70, Math.min(+els.find(e => e.dataset.k === PTAB).dataset.h0 || 100, room - 28)));
+    els.forEach(e => { const on = e.dataset.k === PTAB; e.style.display = on ? '' : 'none'; if (on) e.style.height = h + 'px'; });
+    return; }
+  const want = els.reduce((a, e) => a + (+e.dataset.h0 || 100), 0);
   const k = want > room ? room / want : 1;
   els.forEach(e => { e.style.height = Math.max(MOBILE ? 34 : 44, Math.round((+e.dataset.h0 || 100) * k)) + 'px'; });
 }

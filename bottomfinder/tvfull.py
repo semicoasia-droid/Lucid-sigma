@@ -530,7 +530,7 @@ function follow(q) {    // 십자선 옮기기 (그리는 중이면 다음 점�
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 mainEl.addEventListener('pointerdown', e => {
-  if (!FULL || e.button > 0) return; if (e.target.closest && e.target.closest('#selbar,#tin,#lg2')) return;
+  if (!FULL || e.button > 0) return; if (e.target.closest && e.target.closest('#selbar,#tin,#lg2,#tblc')) return;
   const q = relQ(e); if (q.x > plotW()) return;
   LASTPT = e.pointerType || 'mouse';
   if (TOOL !== 'cursor') {
@@ -1046,13 +1046,13 @@ const APPI = [
   ['sig', '바닥/고점 신호 화살표', '▲바닥 = 바닥 점수 60+ & 반등 봉 · ▼고점 = 고점 점수 60+ & 꺾임 봉 (숫자 = 그 날 점수)', 'mk'], ['ev', '이벤트 (실적·배당·분할)', '실적 = 실적 발표일 · 배당락 = 이 날부터 사면 배당 없음 · 분할 = 주식 분할일', 'mk'],
   ['trend', '자동 추세선', '최근 저점·고점을 이은 지지·저항 추세선', 'ov'], ['ichi', '일목균형표', '구름대 위 = 상승 우위', 'ov'],
 ];
+// 더 많은 조합 — [이름, 한 줄 설명, 지표, 앱 표시(APPI 키)] · 위 추천 카드와 겹치는 것은 두지 않음
 const PICKS = [
-  ['🧭 추세 따라가기', 'EMA 20·60 + MACD — 오르는 종목 올라타기', [['ema', {n: 20}], ['ema', {n: 60}], ['macd', {}]]],
-  ['🪂 바닥 잡기', '볼린저 + RSI + 스토캐스틱 — 많이 빠진 자리 찾기', [['bb', {}], ['rsi', {}], ['stoch', {}]]],
-  ['⚡ 단타 (분봉)', 'VWAP + 스토캐스틱 RSI + 거래량', [['vwap', {}], ['srsi', {}], ['vol2', {}]]],
-  ['🚀 돌파 매매', '돈치안 20 + ADX + 거래량', [['dc', {}], ['adx', {}], ['vol2', {}]]],
-  ['🛡 손절 관리', '슈퍼트렌드 + ATR', [['st', {}], ['atr2', {}]]],
-  ['📐 이평 정배열', '이평 5·20·60 + 이격도', [['ma3', {}], ['disp', {}]]],
+  ['🚀 돌파 매매', '돈치안 20 · 거래량 급증 + ADX — 박스 위로 뚫는 순간을 볼 때', [['dc', {}], ['vspike', {}], ['adx', {}]]],
+  ['🛡 손절 관리', '슈퍼트렌드 · ATR — 들고 있는 종목의 손절선을 정할 때', [['st', {}], ['atr2', {}]]],
+  ['📐 이평 정배열', '이평 5·20·60 · 이격도 — 이평 순서와 과열을 볼 때', [['ma3', {}], ['disp', {}]]],
+  ['☁ 일목균형표', '구름대 · 전환·기준선 · 후행 스팬 — 큰 흐름과 지지 구름을 볼 때', [], ['ichi']],
+  ['🎛 오실레이터 종합', '웨이브 · 자금 흐름 · RSI · 다이버전스를 한 칸에 — 과열·바닥을 한눈에', [['omx', {}]]],
 ];
 // ================= 🧠 전문가 지표 (코인글래스식) — 코인 파생 · 주문 흐름 · 히트맵 · 빠져 있던 기술적 지표 =================
 const DX = (() => { const o = {}, dx = D.dx || {};
@@ -1221,7 +1221,7 @@ function applyInds() {
       (def.lv ? def.lv(p) : []).forEach(v => first.createPriceLine({price: v, color: '#5D6378', lineWidth: 1, lineStyle: LC.LineStyle.Dotted, axisLabelVisible: false}));
       if (def.rg) first.applyOptions({autoscaleInfoProvider: () => ({priceRange: {minValue: def.rg[0], maxValue: def.rg[1]}})});
       return {first, val: i => vals[0][i], leg: i => `${def.lab(p)} ` + vals.map((a, j) => `<b style="color:${out[j].h && !out[j].vol ? '#9AA0B4' : colOf(inst, j)}">${fmtV(def, a[i])}</b>`).join(' ')};
-    }, () => removeInd(inst.u), () => openSet(inst.u));
+    }, () => removeInd(inst.u), () => openSet(inst.u), def.lab(p));
   });
   try { setHeats(); } catch (e) {}
   try { proLayer.update(); } catch (e) {}
@@ -1282,25 +1282,32 @@ const onSub = () => PREF.ind.filter(x => IND[x.id] && !IND[x.id].ov && !PRO_IDS.
 const onPrem = () => (PREF.auto && PREF.auto.on ? 1 : 0) + (PREF.auto && PREF.auto.pat ? 1 : 0) + PREF.ind.filter(x => PRO_IDS.includes(x.id)).length
   + APPI.filter(a => a[3] !== 'ov' || a[0] === 'trend').filter(a => !(a[3] === 'plan' && !D.lines.some(l => l.g === a[0])) && !(a[0] === 'ev' && !D.ev.length) && appOn(a)).length;
 // 용도별 추천 세팅 (지표 + 실시간 자동에서 그릴 것)
+// 규칙: 역할마다 1개 (추세 1 · 모멘텀 1 · 거래량/수급 1 · 가격대 자동 1~2) · 차트 위 지표 4개 이하 · 아래 칸 1개 이하 · 표는 접힌 칩
+// [이름, 색, 한 줄 설명(무엇을 · 언제), 지표, 자동 분석, AI 차트패턴, 앱 표시(APPI 키)]
 const RECS = [
-  ['단타', '#F57C00', '분봉에서 빠르게 — VWAP · 전일 고·저 · 스토캐스틱 RSI · 거래량 + 거래량 급증 · 세션 범위 + 자동(지지·저항 · 오더블록 · FVG)', [['vwap', {}], ['pdhl', {}], ['srsi', {}], ['vol2', {}], ['vspike', {}], ['sess', {}]], ['sr', 'ob', 'fvg', 'brk'], false],
-  ['스윙', '#2962FF', '며칠~몇 주 — EMA 20·60 · RSI · MACD + 시장 구조(BOS·CHoCH) · 다이버전스 + 자동(추세선 · 지지·저항 · 피보나치)', [['ema', {n: 20}], ['ema', {n: 60}], ['rsi', {}], ['macd', {}], ['smc', {}], ['div', {}]], ['trend', 'sr', 'fib', 'brk'], false],
-  ['추세', '#00A86B', '오르는 종목 올라타기 — 추세 구름 · 슈퍼트렌드 · 샹들리에 손절선 · ADX · 다중 시간대 표 + 자동(추세선 · 평행 채널)', [['tcloud', {}], ['st', {}], ['chex', {}], ['adx', {}], ['mtf', {}]], ['trend', 'chan', 'brk'], false],
-  ['바닥 찾기', '#8E24AA', '많이 빠진 자리 — 볼린저 · RSI · 다이버전스 · 지지·저항 존 · 반전 점수 + 자동(지지·저항 · 피보나치 · FVG) + AI 차트패턴', [['bb', {}], ['rsi', {}], ['div', {}], ['srz', {}], ['rev', {}]], ['sr', 'fib', 'fvg', 'brk'], true],
-  ['신호 + 목표가', '#C62828', '마감된 봉 기준 합의 화살표(횡보장 거름) · 목표가 TP1~3 · 손절가 · 추세 구름 · 과거 성적표 (참고용)', [['sig', {}], ['tgt', {}], ['tcloud', {}], ['bt', {}]], ['sr'], false],
-  ['스마트머니 (SMC)', '#6A1B9A', '시장 구조 BOS·CHoCH · 오더블록 정밀 · 유동성 지도 · 비싼·싼 구간 · 다중 시간대 표 + 자동 FVG', [['smc', {}], ['obx', {}], ['liq', {}], ['pdz', {}], ['mtf', {}]], ['fvg'], false],
-  ['거래량 분석', '#00838F', '거래량 프로필(POC·VAH·VAL) · 앵커드 VWAP · 거래량 급증 · 오실레이터 모음', [['vprof', {}], ['avwap', {}], ['vspike', {}], ['omx', {}]], [], false],
+  ['단타', '#F57C00', 'VWAP · 전일 고·저 · 거래량 급증 + 스토캐스틱 RSI — 분봉에서 오늘 안에 사고팔 때', [['vwap', {}], ['pdhl', {}], ['vspike', {}], ['srsi', {}]], ['sr'], false],
+  ['스윙', '#2962FF', 'EMA 20·60 · 시장 구조 + RSI(다이버전스) — 며칠~몇 주 들고 갈 자리를 찾을 때', [['ema', {n: 20}], ['ema', {n: 60}], ['smc', {}], ['div', {}], ['rsi', {}]], ['trend', 'sr', 'fib'], false],
+  ['추세', '#00A86B', '추세 구름 · 슈퍼트렌드 + ADX · 다중 시간대 칩 — 오르는 종목을 계속 들고 갈지 볼 때', [['tcloud', {}], ['st', {}], ['mtf', {}], ['adx', {}]], ['trend', 'chan'], false],
+  ['바닥 찾기', '#8E24AA', '볼린저 · 지지·저항 존 · 바닥 신호 화살표 + RSI(다이버전스) — 많이 빠진 자리에서 반등을 노릴 때', [['bb', {}], ['srz', {}], ['div', {}], ['rsi', {}]], ['sr', 'fib'], true, ['sig']],
+  ['신호 + 목표가', '#C62828', '신호 합의 화살표 · 목표가/손절가 · 성적표 칩 — 들어갈 자리와 나갈 가격을 정할 때 (참고용)', [['sig', {}], ['tgt', {}], ['bt', {}]], ['sr'], false],
+  ['스마트머니 (SMC)', '#6A1B9A', '시장 구조 · 오더블록 · 유동성 지도 · 비싼·싼 구간 + FVG · 다중 시간대 칩 — 큰손이 노리는 가격대를 볼 때', [['smc', {}], ['obx', {}], ['liq', {}], ['pdz', {}], ['mtf', {}]], ['fvg'], false],
+  ['거래량 분석', '#00838F', '거래량 프로필 · 앵커드 VWAP · 거래량 급증 + OBV — 거래가 몰린 가격과 돈의 흐름을 볼 때', [['vprof', {}], ['avwap', {}], ['vspike', {}], ['obv', {}]], [], false],
 ];
+const SETV = 2;   // 조합 구성 버전 — 예전 구성으로 '적용됨'이었던 조합도 그대로 적용됨으로 보이고, 누르면 그때 켰던 것만 꺼짐
+
 // 추천 조합 (위 카드 RECS + 더 많은 조합 PICKS) — 모두 같은 규칙: 켜기는 더하기 · 다시 누르면 그 조합이 켰던 것만 끔
 let SET_UNDO = null;   // 방금 지운 세트 (8초 동안 되돌리기)
-const SETS = () => RECS.map(r => ({key: 'r:' + r[0], nm: r[0], inds: r[3], auto: r[4], pat: r[5], score: r[0] === '바닥 찾기'}))
-  .concat(PICKS.map(p => ({key: 'p:' + p[0], nm: p[0].replace(/^[^\w가-힣]+\s*/, ''), inds: p[2], auto: [], pat: false})))
+const SETS = () => RECS.map(r => ({key: 'r:' + r[0], nm: r[0], inds: r[3], auto: r[4], pat: r[5], app: r[6] || []}))
+  .concat(PICKS.map(p => ({key: 'p:' + p[0], nm: p[0].replace(/^[^\w가-힣]+\s*/, ''), inds: p[2], auto: [], pat: false, app: p[3] || []})))
   .concat(PREF.sets.map(s => ({key: 'm:' + s.id, nm: s.nm, inds: s.ind.map(x => [x.id, x.p || {}, x.c]), auto: [], pat: false})));   // 내 지표 세트 (색까지)
 const setOf = key => SETS().find(x => x.key === key);
 const specHit = (x, [id, pp]) => x.id === id && Object.entries(pp || {}).every(([k, v]) => x.p && x.p[k] === v);
 // 켜짐 = 그 조합의 지표가 지금 모두 켜져 있음 (+ 자동 분석 항목도 켜져 있음)
-const setOn = S => { const inds = S.inds.filter(([id]) => IND[id]); if (!inds.length) return false;
-  return inds.every(sp => PREF.ind.some(x => specHit(x, sp))) && (!S.auto.length || (PREF.auto.on && S.auto.every(a => PREF.auto[a]))) && (!S.pat || PREF.auto.pat); };
+const appKOn = k => { const a = APPI.find(x => x[0] === k); return !!a && appOn(a); };
+const setOn = S => { const inds = S.inds.filter(([id]) => IND[id]), app = S.app || []; if (!inds.length && !app.length) return false;
+  const rec = PREF.setAdd && PREF.setAdd[S.key];   // 예전 구성으로 켰던 조합: 그때 켠 지표가 남아 있으면 '적용됨'
+  if (rec && rec.v !== SETV && !rec.left && (rec.u || []).some(u => PREF.ind.some(x => x.u === u))) return true;
+  return inds.every(sp => PREF.ind.some(x => specHit(x, sp))) && app.every(appKOn) && (!S.auto.length || (PREF.auto.on && S.auto.every(a => PREF.auto[a]))) && (!S.pat || PREF.auto.pat); };
 function toggleSet(key) { const S = setOf(key); if (!S) return; PREF.setAdd = PREF.setAdd || {};
   if (setOn(S)) {   // 끄기: 이 조합이 켰던 것만 · 다른 켜진 조합이 쓰는 건 남김
     const rec = PREF.setAdd[key] || {u: [], a: [], pat: false, score: false}, others = SETS().filter(o => o.key !== key && setOn(o));
@@ -1309,17 +1316,20 @@ function toggleSet(key) { const S = setOf(key); if (!S) return; PREF.setAdd = PR
     if (rec.pat && !others.some(o => o.pat)) PREF.auto.pat = false;
     if (rec.on && !others.some(o => o.auto.length)) PREF.auto.on = false;
     if (rec.score && panes.score && !others.some(o => o.score)) togglePane('score', false);
+    (rec.app || []).forEach(k => { if (appKOn(k) && !others.some(o => (o.app || []).includes(k))) toggleApp(k); });
     const left = (rec.u || []).filter(u => PREF.ind.some(x => x.u === u));   // 다른 조합이 같이 써서 남긴 것은 기록 유지 → 나중에 끌 수 있음
-    if (left.length) PREF.setAdd[key] = {...rec, u: left, a: [], pat: false, score: false, on: false}; else delete PREF.setAdd[key]; savePref(); applyInds(); autoRefresh();
+    if (left.length) PREF.setAdd[key] = {...rec, u: left, a: [], pat: false, score: false, on: false, app: [], left: 1}; else delete PREF.setAdd[key]; savePref(); applyInds(); autoRefresh();
     const keep = others.filter(o => o.inds.some(sp => S.inds.some(q => q[0] === sp[0])));
     say2(setOn(S) && keep.length ? `'${S.nm}' 지표는 켜져 있는 '${keep[0].nm}' 조합이 같이 써서 남겨 두었어요` : `'${S.nm}' 조합을 껐어요`); return; }
   // 켜기: 빠진 것만 더함 (이미 켠 지표 · 다른 조합은 그대로)
-  const rec = PREF.setAdd[key] || {u: [], a: [], pat: false, score: false, on: false};
+  const rec = {u: [], a: [], pat: false, score: false, on: false, app: [], ...(PREF.setAdd[key] || {}), v: SETV}; delete rec.left;
   S.inds.filter(([id]) => IND[id]).forEach(sp => { if (PREF.ind.some(x => specHit(x, sp))) return; const u = uid(); PREF.ind.push({u, id: sp[0], p: {...(sp[1] || {})}, ...(sp[2] ? {c: sp[2].slice()} : {})}); rec.u.push(u); });
   if (S.auto.length) { if (!PREF.auto.on) { PREF.auto.on = true; rec.on = true; } S.auto.forEach(a => { if (!PREF.auto[a]) { PREF.auto[a] = true; rec.a.push(a); } }); }
   if (S.pat && !PREF.auto.pat) { PREF.auto.pat = true; rec.pat = true; }
   if (S.score && D.bot.length && !panes.score) { togglePane('score', true); rec.score = true; }
-  PREF.setAdd[key] = rec; savePref(); applyInds(); autoRefresh(); say2(`'${S.nm}' 조합을 켰어요 · 다시 누르면 꺼져요`); }
+  (S.app || []).forEach(k => { if (!appKOn(k)) { toggleApp(k); rec.app.push(k); } });
+  PREF.setAdd[key] = rec; savePref(); applyInds(); autoRefresh();
+  say2(key === 'r:단타' && !D.intraday ? '단타는 분봉이 좋아요 · 카드의 5분봉 버튼' : `'${S.nm}' 조합을 켰어요 · 다시 누르면 꺼져요`); }
 const setBtn = key => { const S = setOf(key), on = S && setOn(S); return `<button class="btn${on ? ' p' : ''}">${on ? '✓ 적용됨' : '적용'}</button>`; };
 function applyRec(k) { const r = RECS[k]; if (r) toggleSet('r:' + r[0]); }
 // 빠른 지표 (알약 버튼으로 여러 개 이어서 켜고 끔)
@@ -1382,8 +1392,10 @@ function renderItems() {
     const apps = APPI.filter(a => qHit(a[1] + ' ' + a[2], q)), au = AUTO_SEARCH.filter(a => qHit(a[1] + ' ' + a[2] + ' ' + a[3], q));
     h = au.map(a => autoRow(a[0], a[1], a[2])).join('') + ids.map(indRow).join('') + apps.map(appRow).join(''); if (!h) h = `<div class="hint">'${esc(qEl.value)}' 와 맞는 지표가 없어요. 다른 이름(영어 약자 · 초성도 돼요)으로 찾아보세요.</div>`; }
   else if (CAT === 'home') h = homeHtml();
-  else if (CAT === 'rec') h = `<div class="hint">누르면 지금 켠 지표가 이 세팅으로 바뀌고, 실시간 자동도 함께 켜져요.</div>` +
-    RECS.map((r, i) => `<div class="rcard" data-rec="${i}"><span class="ic" style="background:${r[1]}">${r[0].slice(0, 1)}</span><div><div class="nm">${r[0]}</div><div class="ds">${r[2]}</div></div>${setBtn('r:' + r[0])}</div>`).join('') +
+  else if (CAT === 'rec') h = `<div class="hint">누르면 지금 켠 지표에 이 조합이 더해져요 · 다시 누르면 그 조합만 꺼져요.</div>` +
+    RECS.map((r, i) => `<div class="rcard" data-rec="${i}"><span class="ic" style="background:${r[1]}">${r[0].slice(0, 1)}</span><div><div class="nm">${r[0]}</div><div class="ds">${r[2]}</div>` +
+      (r[0] === '단타' && !D.intraday && TFS.some(t => t.endsWith('분')) ? `<div class="ds" style="color:#FFB74D">단타는 분봉에서 보는 게 좋아요 <button class="btn" data-gotf="${TFS.includes('5분') ? '5분' : TFS.find(t => t.endsWith('분'))}" style="margin-left:4px;padding:1px 8px">${TFS.includes('5분') ? '5분' : TFS.find(t => t.endsWith('분'))}봉으로</button></div>` : '') +
+      `</div>${setBtn('r:' + r[0])}</div>`).join('') +
     `<div class="hint" style="font-weight:800;color:#B2B5BE;margin-top:6px">더 많은 조합</div>` + PICKS.map((p, i) => `<div class="it" data-pick="${i}"><div><div class="nm">${p[0]}</div><div class="ds">${p[1]}</div></div><span class="bt">${setBtn('p:' + p[0])}</span></div>`).join('');
   else if (CAT === 'ovl') h = `<div class="hint">가격 캔들 위에 함께 그려지는 지표예요. 눌러서 켜고, 한 번 더 누르면 꺼져요.</div>` + indGroups((d, id) => d.ov && !PRO_IDS.includes(id));
   else if (CAT === 'sub') h = `<div class="hint">RSI · MACD 처럼 차트 아래 칸에 따로 그려지는 지표예요.</div>` + indGroups((d, id) => !d.ov && !PRO_IDS.includes(id));
@@ -1444,6 +1456,7 @@ itemsEl.onclick = e => {
   const os = t.closest('[data-oset]'); if (os) { openSet(os.dataset.oset); return; }
   const go = t.closest('[data-go]'); if (go) { CAT = go.dataset.go; renderCats(); renderItems(); itemsEl.scrollTop = 0; return; }
   const pl = t.closest('[data-pill]'); if (pl) { pillTog(pl.dataset.pill); return; }
+  const gt = t.closest('[data-gotf]'); if (gt) { goTf(gt.dataset.gotf); return; }
   const rc = t.closest('[data-rec]'); if (rc) { applyRec(+rc.dataset.rec); renderItems(); renderCats(); return; }
   if (fav) { const id = fav.dataset.fav; PREF.fav = PREF.fav.includes(id) ? PREF.fav.filter(x => x !== id) : PREF.fav.concat([id]); savePref(); renderItems(); return; }
   const b = t.closest('button');

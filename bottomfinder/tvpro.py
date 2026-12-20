@@ -193,7 +193,8 @@ Object.assign(IND, {
       else if (TF === '일') { one('주봉', agg(prWeek)); one('월봉', agg(prMon)); }
       else if (TF === '주') one('월봉', agg(prMon));
       const ups = rows.filter(r => r[1].startsWith('▲')).length, dns = rows.filter(r => r[1].startsWith('▼')).length;
-      return {table: {title: `다중 시간대 추세 · 오름 ${ups} · 내림 ${dns}`, rows, pos: 'bl'}}; }},
+      const chip = rows.map(r => r[0].replace(/봉$/, '') + (r[1][0] === '▲' ? '↗' : r[1][0] === '▼' ? '↘' : r[1][0] === '→' ? '→' : '·')).join(' ');
+      return {table: {title: `다중 시간대 추세 · 오름 ${ups} · 내림 ${dns}`, rows, pos: 'bl', short: '다중 시간대', chip}}; }},
   vspike: {nm: '거래량 급증 · 고래 발자국', pro: 1, al: 'volume spike whale unusual volume 거래량 급증 고래 대량 거래 이상 거래', cat: 'vol', ov: 1, ps: [['n', '평소 거래량 기간', 20], ['m', '몇 배부터', 2.5]], cs: ['#00E676', '#FF5252'],
     desc: '평소보다 거래량이 크게 터진 봉에 배수를 표시 — 큰손이 움직였을 수 있는 자리 (양봉 초록 · 음봉 빨강)', sd: '평소보다 거래 터진 봉',
     calc: () => [], lab: p => `거래량 급증 ×${p.m}`,
@@ -285,17 +286,17 @@ Object.assign(IND, {
   bt: {nm: '신호 성적표 (과거 검증)', pro: 1, al: 'backtest win rate 백테스트 승률 성적 과거 검증', cat: 'trend', ov: 1, ps: [['h', '몇 봉 뒤 결과', 10], ['th', '신호 합의 기준', 4], ['flt', '횡보장 거르기 (1 켬 · 0 끔)', 1], ['k', '최근 신호 몇 개 보기', 5]], cs: ['#00E676', '#FF5252'],
     desc: "이 종목에서 '신호 합의'가 과거에 나온 뒤 h봉 뒤 결과 — 횟수 · 맞은 비율 · 평균 (과거일 뿐 미래를 보장하지 않아요)", sd: '이 종목에서 신호가 맞았나',
     calc: () => [], lab: p => `신호 성적표 ${p.h}봉`,
-    draw: (p, inst) => { const h = Math.max(1, Math.round(p.h)), ev = prSignals(Math.max(2, Math.min(6, Math.round(p.th))), p.flt).filter(e => e.i + h < N), rows = [];
+    draw: (p, inst) => { const h = Math.max(1, Math.round(p.h)), ev = prSignals(Math.max(2, Math.min(6, Math.round(p.th))), p.flt).filter(e => e.i + h < N), rows = []; let nAll = 0, nWin = 0;
       [[1, '▲ 상승 합의', prCol(inst, 0, '#00E676')], [-1, '▼ 하락 합의', prCol(inst, 1, '#FF5252')]].forEach(([d, nm, c]) => {
         const rs = ev.filter(e => e.dir === d).map(e => (C[e.i + h] / C[e.i] - 1) * 100 * d);
         if (!rs.length) { rows.push([nm, '0번', '', c]); return; }
-        const win = rs.filter(x => x > 0).length / rs.length * 100, avg = rs.reduce((s, x) => s + x, 0) / rs.length;
+        const win = rs.filter(x => x > 0).length / rs.length * 100, avg = rs.reduce((s, x) => s + x, 0) / rs.length; nAll += rs.length; nWin += rs.filter(x => x > 0).length;
         rows.push([nm, `${rs.length}번 · 맞음 ${win.toFixed(0)}%`, `평균 ${avg >= 0 ? '+' : ''}${avg.toFixed(1)}%`, c]); });
       const kk = Math.max(0, Math.min(10, Math.round(p.k ?? 5)));
       if (kk) { rows.push(['최근 신호', '결과 (손실 포함)', '', '#7C8294']);
         ev.slice(-kk).reverse().forEach(e => { const r = (C[e.i + h] / C[e.i] - 1) * 100 * e.dir;
           rows.push([prDate(e.i), `${e.dir > 0 ? '▲' : '▼'} ${r >= 0 ? '+' : ''}${r.toFixed(1)}%`, `${f(C[e.i])}에서`, r >= 0 ? '#00E676' : '#FF5252']); }); }
-      return {table: {title: `신호 성적표 · ${h}봉 뒤 · 참고용`, rows, pos: 'br'}}; }},
+      return {table: {title: `신호 성적표 · ${h}봉 뒤 · 참고용`, rows, pos: 'br', short: '신호 성적', chip: nAll ? `${Math.round(nWin / nAll * 100)}%` : '없음'}}; }},
   rev: {nm: '반전 확률 점수', pro: 1, al: 'reversal probability score 반전 확률 바닥 꼭지 점수', cat: 'osc', ps: [['n', 'RSI 기간', 14]], cs: ['#00E676', '#FF5252'], rg: [0, 100], lv: () => [70],
     desc: 'RSI · 볼린저 밖 · 평균선에서 먼 거리 · 스토캐스틱 · 연속 하락/상승을 합친 0~100 점수 — 70 위면 되돌림이 나오기 쉬운 자리 (초록 = 바닥 쪽 · 빨강 = 꼭지 쪽)', sd: '되돌림이 나오기 쉬운지',
     calc: p => { const r = rsiA(C, p.n), m = sma(C, 20), e50 = ema(C, 50), a = prA(14), lo14 = ll(L, 14), hi14 = hh(H, 14), b = [], t = [];
@@ -448,7 +449,8 @@ Object.assign(IND, {
       open.slice(-(MOBILE ? 3 : 5)).forEach(o => { const c = o.d > 0 ? up : dn, lo = Math.min(o.lvl, O[o.i]), hi = Math.max(o.lvl, O[o.i]);
         bg.push({box: [o.i - .5, E, lo, hi], c, al: .12, line: 1});
         fg.push({pill: {i: o.i, p: o.d > 0 ? lo : hi, dy: o.d > 0 ? 1 : -1, txt: `안 메운 갭 ${o.g > 0 ? '+' : ''}${o.g.toFixed(1)}%`, c, al: 'c', tg: {box: [o.i - .5, E, lo, hi]}}}); });
-      return {bg, fg, table: {title: `갭 메움 통계 · 갭 ${p.th}% 이상 · 참고용`, rows, pos: 'bl'}}; }},
+      const gN = st[1][0] + st[-1][0], gF = st[1][1] + st[-1][1];
+      return {bg, fg, table: {title: `갭 메움 통계 · 갭 ${p.th}% 이상 · 참고용`, rows, pos: 'bl', short: '갭 메움', chip: gN ? `${Math.round(gF / gN * 100)}%` : '없음'}}; }},
 });
 // 다른 이름으로도 찾게
 [['lrc', ' 표준편차 채널 standard deviation channel'], ['bbp', ' elder ray 엘더 레이 엘더레이'], ['vol2', ' volume ma 거래량 이평'], ['mom', ' momentum 모멘텀'], ['atr2', ' average true range']]
@@ -476,6 +478,31 @@ const GN = Object.fromEntries(GRPS);
 // ---- 프리미엄 도구 그림 층 (값이 바뀔 때만 다시 계산) ----
 const PR_CACHE = {};
 const sz0 = () => { try { return main.paneSize().width; } catch (e) { return 800; } };   // 차트 칸 너비 (가격 칸 제외)
+// 정보 표 (다중 시간대 · 신호 성적 · 갭 통계 …): 차트를 가리지 않게 '지표 N' 아래에 접힌 작은 칩으로 둔다.
+// 칩을 누르면 그 표만 펼침(반투명 · 작은 글자 · 왼쪽에 세로로 쌓음) · 다시 누르거나 차트 다른 곳을 누르면 접힘. 처음엔 늘 접힌 상태.
+let TBL_SIG = '', TBL_PEND = [], TBL_Q = 0;
+const TBL_OPEN = new Set(), tblc = document.createElement('div'); tblc.id = 'tblc';
+try { const l2 = document.getElementById('lg2'); l2.parentNode.insertBefore(tblc, l2.nextSibling); } catch (e) { mainEl.appendChild(tblc); }
+const tblKey = t => t.key || String(t.title || '').split(' · ')[0];
+const tblEsc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+tblc.addEventListener('click', e => { const b = e.target.closest('[data-tk]'); e.stopPropagation(); if (!b) return;
+  const k = b.dataset.tk; TBL_OPEN.has(k) ? TBL_OPEN.delete(k) : TBL_OPEN.add(k); tblRender(); });
+['pointerdown', 'mousedown', 'touchstart', 'dblclick'].forEach(ev => tblc.addEventListener(ev, e => e.stopPropagation()));
+document.addEventListener('pointerdown', e => { if (!TBL_OPEN.size || tblc.contains(e.target)) return; TBL_OPEN.clear(); tblRender(); }, true);   // 바깥을 누르면 접힘
+function tblSync(tables) { TBL_PEND = tables; if (TBL_Q) return; TBL_Q = 1; requestAnimationFrame(() => { TBL_Q = 0; tblRender(); }); }
+function tblRender() { const T = TBL_PEND || [];
+  const keys = new Set(T.map(tblKey)); [...TBL_OPEN].forEach(k => { if (!keys.has(k)) TBL_OPEN.delete(k); });
+  const sig = JSON.stringify(T) + '|' + [...TBL_OPEN].join('|') + '|' + mainEl.clientHeight; if (sig === TBL_SIG) return; TBL_SIG = sig;
+  if (!T.length) { tblc.innerHTML = ''; tblc.style.display = 'none'; return; }
+  tblc.style.display = '';
+  const chips = T.map(t => { const k = tblKey(t), on = TBL_OPEN.has(k);
+    return `<button class="tchip${on ? ' on' : ''}" data-tk="${tblEsc(k)}" title="${tblEsc(t.title)} — 누르면 ${on ? '접기' : '펼치기'}">${tblEsc(t.short || k)} ${on ? '▴' : '▾'}${t.chip ? ` <b>${tblEsc(t.chip)}</b>` : ''}</button>`; }).join('');
+  const open = T.filter(t => TBL_OPEN.has(tblKey(t))).map(t => `<div class="tbx"><div class="tt">${tblEsc(t.title)}</div><table>` +
+    t.rows.map(r => `<tr><td>${tblEsc(r[0])}</td><td style="color:${tblEsc(r[3] || '#fff')}">${tblEsc(r[1])}</td><td class="m">${tblEsc(r[2] || '')}</td></tr>`).join('') + '</table></div>').join('');
+  tblc.innerHTML = `<div class="tchips">${chips}</div>` + (open ? `<div class="tbs">${open}</div>` : '');
+  const tbs = tblc.querySelector('.tbs');
+  if (tbs) { const top = tbs.getBoundingClientRect().top - mainEl.getBoundingClientRect().top; tbs.style.maxHeight = Math.max(90, mainEl.clientHeight - top - 34) + 'px'; } }
+
 class ProLayer {
   constructor() { this._req = null; const self = this;   // 겹침 순서: 박스 · 선 (캔들 아래) → 캔들 → 글자 (위)
     this._vb = {zOrder: () => 'bottom', renderer: () => ({draw: t => self._draw(t, true)})}; this._view = {zOrder: () => 'top', renderer: () => ({draw: t => self._draw(t, false)})}; }
@@ -488,7 +515,7 @@ class ProLayer {
       let c = PR_CACHE[inst.u]; if (!c || c.k !== key) { let v = {}; try { v = def.draw(p, inst) || {}; } catch (e) { v = {}; } c = PR_CACHE[inst.u] = {k: key, v}; }
       out.push(c.v); });
     return out; }
-  _draw(tg, back) { const its = this._items(); if (!its.length) return;
+  _draw(tg, back) { const its = this._items(); if (!its.length) { if (!back) tblSync([]); return; }
     tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => { const ts = main.timeScale(), X = i => lgX(ts, i), Y = p => candle.priceToCoordinate(p);
       ctx.save();
       if (back) { its.forEach(R => (R.bg || []).forEach(o => {
@@ -524,17 +551,8 @@ class ProLayer {
       // 말풍선 이름표 (꼬리 끝이 가리키는 봉·가격 · 겹치면 비켜 놓음)
       tags.forEach(t => BL.push({txt: t.txt, c: t.c, p: t.p, i: t.i, mode: 'r', tg: t.tg || {hl: t.p}, key: t.key}));
       bubDraw(ctx, sz, X, Y, BL);
-      // 표 (아래 왼쪽 · 아래 오른쪽에 차례로 쌓음 — 오른쪽 가격 이름표를 가리지 않게)
-      let yTop = 30; const yB = {bl: sz.height - 8, br: sz.height - 8}; const fs = MOBILE ? 10.5 : 11.5, rh = MOBILE ? 17 : 19;
-      tables.forEach(T => { ctx.font = `700 ${fs}px Pretendard, sans-serif`;
-        const cw = [0, 1, 2].map(j => Math.max(...T.rows.map(r => r[j] ? ctx.measureText(r[j]).width : 0)));
-        const w = Math.max(ctx.measureText(T.title).width + 16, cw[0] + cw[1] + cw[2] + 36), h = rh * (T.rows.length + 1) + 8, ps = sz.width < 720 ? 'br' : T.pos || 'br';
-        const x = ps === 'bl' ? 8 : sz.width - w - 8, y = yB[ps] - h; yB[ps] -= h + 6;
-        ctx.fillStyle = 'rgba(19,23,34,.9)'; aRR(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = '#2E3548'; ctx.lineWidth = 1; aRR(ctx, x + .5, y + .5, w - 1, h - 1, 7); ctx.stroke();
-        ctx.textBaseline = 'middle'; ctx.fillStyle = '#9AA0B4'; ctx.fillText(T.title, x + 8, y + 4 + rh / 2);
-        T.rows.forEach((r, k) => { const yy = y + 4 + rh * (k + 1.5); ctx.fillStyle = '#C8CCD8'; ctx.fillText(r[0], x + 8, yy); ctx.fillStyle = r[3] || '#fff'; ctx.fillText(r[1], x + 20 + cw[0], yy);
-          ctx.fillStyle = '#8C92A6'; if (r[2]) ctx.fillText(r[2], x + 30 + cw[0] + cw[1], yy); });
-        ctx.textBaseline = 'alphabetic'; });
+      tblSync(tables);   // 정보 표는 캔버스에 그리지 않고 접힌 칩으로 (위 tblSync)
+      const yTop = 30;
       if (notes.length) { let y = yTop + 10; notes.forEach(n => { aPill(ctx, n, sz.width - 8, y, 'rgba(42,46,57,.95)', '#C8CCD8', 'r', true); y += 20; }); }
       ctx.restore(); }); }
 }
@@ -570,9 +588,20 @@ PRO_CSS = r"""
  .items{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
  #dlg .items,#dlg .cats,.onrow{scrollbar-width:thin;scrollbar-color:#363A45 transparent}
  .onc button{display:inline-flex;align-items:center}
+ /* 정보 표 칩 (지표 이름표 아래) */
+ #tblc{margin-top:4px;pointer-events:none;max-width:min(380px,calc(100vw - 96px))}
+ #tblc .tchips{display:flex;flex-wrap:wrap;gap:4px}
+ #tblc .tchip{pointer-events:auto;background:rgba(30,34,48,.88);border:1px solid #2E3548;color:#C8CCD8;border-radius:11px;font-size:11px;font-weight:700;line-height:18px;padding:0 8px;cursor:pointer;font-family:inherit;white-space:nowrap}
+ #tblc .tchip b{color:#fff;font-weight:800}
+ #tblc .tchip.on{border-color:#2962FF;background:rgba(30,42,74,.92)}
+ #tblc .tbs{pointer-events:auto;margin-top:4px;display:flex;flex-direction:column;gap:4px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#363A45 transparent}
+ #tblc .tbx{background:rgba(19,23,34,.8);border:1px solid #2E3548;border-radius:8px;padding:5px 8px;font-size:11px;line-height:1.45;text-shadow:none}
+ #tblc .tt{color:#9AA0B4;font-weight:700;margin-bottom:2px;white-space:nowrap}
+ #tblc table{border-collapse:collapse} #tblc td{padding:0 8px 0 0;color:#C8CCD8;white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums} #tblc td.m{color:#8C92A6;padding-right:0}
  @media (max-width:640px){
    .ipills{grid-template-columns:repeat(2,minmax(0,1fr))}
    .ipill{min-height:48px}
    .onrow{margin:0 -2px}
+   #tblc .tchip{font-size:10.5px;line-height:20px;padding:0 7px} #tblc .tbx{font-size:10.5px;padding:4px 7px}
  }
 """
