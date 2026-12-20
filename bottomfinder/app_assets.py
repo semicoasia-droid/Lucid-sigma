@@ -61,7 +61,7 @@ a.sb-brand .tt, a.sb-brand .tt * {text-decoration:none !important;} a.sb-brand .
 .sb-brand .pro {font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 5px; margin-left: 6px; vertical-align: 3px;
                 background: linear-gradient(90deg,#2962FF,#00C2A8); color:#fff; letter-spacing: .06em;}
 .sb-brand .st {font-size: 12px; color:#7C8296; margin-top: 3px;}
-.sb-sec {font-size: 11px; font-weight: 800; letter-spacing: .12em; color:#5D6378; margin: 16px 2px 8px 2px; text-transform: uppercase;}
+.sb-sec {font-size: 11.5px; font-weight: 800; letter-spacing: .08em; color:#5D6378; margin: 18px 12px 8px 12px; text-transform: uppercase;}
 /* 내비게이션 */
 [data-testid="stSidebar"] [data-testid="stRadioGroup"] {gap: 3px; width: 100%;}
 [data-testid="stSidebar"] [data-testid="stElementContainer"]:has([data-testid="stRadio"]),
@@ -78,7 +78,17 @@ a.sb-brand .tt, a.sb-brand .tt * {text-decoration:none !important;} a.sb-brand .
      box-shadow: inset 3px 0 0 #5B9CFF;}   /* 지금 보고 있는 화면 = 파란 띠 하나로만 표시 */
 [data-testid="stSidebar"] [data-testid="stRadioOption"][data-selected="true"] p {color: #FFFFFF; font-weight: 800;}
 [data-testid="stSidebar"] [data-testid="stRadio"] [data-testid="stWidgetLabel"] {display:none;}
-.st-key-sbnav {gap: 3px !important;}
+.st-key-sbnav {gap: 2px !important;}
+/* 메뉴 항목: 크게 누르기 · 아이콘 칸 정렬 · 마우스 올리면 옅게 강조 · 지금 화면은 파란 띠 + 파란 아이콘 */
+.st-key-sbnav button {min-height: 44px !important; padding: 10px 12px !important;
+     transition: background .16s ease, border-color .16s ease, color .16s ease, transform .08s ease !important;}
+.st-key-sbnav button [data-testid="stIconMaterial"] {font-size: 20px !important; width: 22px; flex: none; margin-right: 8px; color: #6A7186; transition: color .16s ease;}
+@media (hover: hover) {.st-key-sbnav button:hover {background: rgba(255,255,255,.045) !important; border-color: rgba(255,255,255,.05) !important;}
+  .st-key-sbnav button:hover [data-testid="stIconMaterial"] {color: #C9CEDB;}
+  .st-key-sbnav button[data-testid="stBaseButton-primary"]:hover {background: rgba(91,156,255,.16) !important;}}
+.st-key-sbnav button:active {transform: scale(.985);}
+.st-key-sbnav button:focus-visible {outline: 2px solid rgba(91,156,255,.6) !important; outline-offset: 1px;}
+.st-key-sbnav button[data-testid="stBaseButton-primary"] [data-testid="stIconMaterial"] {color: #5B9CFF;}
 .st-key-sbnav button {justify-content: flex-start !important; padding: 9px 12px !important; min-height: 0 !important; border-radius: 10px !important;
      background: transparent !important; border: 1px solid transparent !important; box-shadow: none !important; transition: background .12s, border-color .12s;}
 .st-key-sbnav button > div {justify-content: flex-start !important;}
@@ -126,6 +136,8 @@ MOBILE_CSS = """<style>
     background: #1E2333; border: 1px solid #2E3548; border-radius: 12px; padding: 9px 14px; color: #E6E8EE; font-weight: 700; font-size: 14px;
     font-family: Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; box-shadow: 0 4px 16px rgba(0,0,0,.35);
     -webkit-tap-highlight-color: transparent; user-select: none;}
+#bf-all {transition: background .16s ease, border-color .16s ease, transform .08s ease;}
+@media (hover: hover) {#bf-all:hover {background: #262C3F; border-color: #3B4560;}}
 #bf-all:active {transform: scale(.97);}
 #bf-all .ic {font-size: 16px; line-height: 1;}
 body:has([data-testid="stSidebar"][data-collapsed="true"]) #bf-all {display: inline-flex;}
@@ -301,10 +313,13 @@ APP_JS = """<script>
         const c = document.querySelector('[data-testid="stSidebarCollapseButton"] button, button[aria-label="Collapse sidebar"]'); if (c) c.click(); }
       setTimeout(() => { if (sb) sb.style.transition = ''; }, 250); sx = null; }, {passive: true});
   }
-  if (!window.__bfSbClose) { window.__bfSbClose = true;   // 휴대폰: 전체메뉴에서 화면을 고르면 메뉴를 저절로 닫음
-    document.addEventListener('click', e => { if (window.innerWidth > 768) return;
+  if (!window.__bfSbClose2) { window.__bfSbClose2 = true;   // PC·휴대폰: 전체메뉴에서 메뉴 항목을 고르면 메뉴를 저절로 닫음 (검색칸·토글 등 다른 조작은 그대로)
+    document.addEventListener('click', e => {
       const r = e.target.closest && e.target.closest('.st-key-sbnav button, [data-testid="stSidebar"] a[href^="?home"]');
-      if (!r) return; setTimeout(() => { const c = document.querySelector('[data-testid="stSidebarCollapseButton"] button, button[aria-label="Collapse sidebar"]'); if (c) c.click(); }, 60); }, true); }
+      if (!r) return;
+      setTimeout(() => { const sb = document.querySelector('[data-testid="stSidebar"]');
+        if (!sb || sb.getAttribute('data-collapsed') === 'true') return;
+        const c = document.querySelector('[data-testid="stSidebarCollapseButton"] button, button[aria-label="Collapse sidebar"]'); if (c) c.click(); }, 60); }, true); }
   if (!window.__bfNavClick) { window.__bfNavClick = true;
     document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('[data-bfnav]');
       if (el && typeof window.__bfNav === 'function') { e.preventDefault(); window.__bfNav(el.getAttribute('data-bfnav')); } }); }
