@@ -31,6 +31,7 @@ FULL_CSS = r"""
  #lg2{margin-top:2px}
  #lg2 .li{display:flex;align-items:center;gap:4px;white-space:nowrap}
  #lg2 .li.off{opacity:.45}
+ #lg2.fold .li{display:none} #lg2 .lgc button{color:#D1D4DC;font-weight:700;background:rgba(42,46,57,.9);line-height:18px;padding:0 7px}
  #lg2 button{pointer-events:auto;background:rgba(30,34,48,.85);border:0;color:#9AA0B4;border-radius:4px;font-size:11px;cursor:pointer;padding:0 5px;line-height:17px}
  #lg2 button:hover{color:#fff;background:#2A2E39}
  .pane .x.g{right:88px}
@@ -165,6 +166,33 @@ FULL_CSS = r"""
    .box{height:90vh}
    #tools{width:38px} #tools button{width:34px;height:34px}
  }
+ /* 지표 창: 분류 카드 · 빠른 지표 알약 · 휴대폰은 아래에서 올라오는 시트 */
+ .bh .cl2{font-size:13px;font-weight:700;background:#2A2E39;color:#E6E8EE;border-radius:8px;padding:6px 12px;font-family:inherit}
+ .sheetgrab{display:none}
+ .hmc{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:6px 4px 0}
+ .hcard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;background:#20253A;border:1px solid #2E3550;border-radius:12px;padding:12px 12px;cursor:pointer;font-family:inherit;min-height:64px}
+ .hcard:hover{border-color:#4A5A8A}
+ .hcard b{color:#fff;font-size:14px;font-weight:800}
+ .hcard span{color:#8C92A6;font-size:12px;line-height:1.4}
+ .hcard.prem{background:linear-gradient(135deg,#2B2440,#1F2238);border-color:#4A3F70} .hcard.prem b{color:#FFD54F}
+ .hcard .n{color:#5B8CFF;font-weight:800}
+ .hall{display:flex;align-items:center;justify-content:space-between;width:calc(100% - 8px);margin:8px 4px 0;background:#1A1E2A;border:1px solid #2A2E39;border-radius:12px;padding:12px;color:#fff;cursor:pointer;font-family:inherit;font-size:14px;font-weight:800}
+ .hall span{color:#8C92A6;font-size:12px;font-weight:600}
+ .hsec{padding:16px 6px 2px;font-size:14px;font-weight:800;color:#fff} .hsec small{color:#7C8294;font-size:12px;font-weight:600;margin-left:6px}
+ .hgrp{padding:10px 6px 6px;font-size:12px;font-weight:800;color:#8C92A6}
+ .ipills{display:flex;flex-wrap:wrap;gap:6px;padding:0 4px}
+ .rcard{display:flex;align-items:center;gap:10px;background:#1A1E2A;border:1px solid #2A2E39;border-radius:12px;padding:12px;margin:6px 4px;cursor:pointer}
+ .rcard:hover{border-color:#4A5A8A}
+ .rcard .ic{width:34px;height:34px;flex:none;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:13px}
+ .rcard .nm{font-size:14px;color:#fff;font-weight:800} .rcard .ds{font-size:12px;color:#8C92A6;margin-top:2px;line-height:1.45}
+ .rcard .btn{margin-left:auto;flex:none}
+ @media (max-width:640px){
+   #dlg.modal{align-items:flex-end}
+   #dlg .box{width:100%;height:88vh;height:88dvh;border-radius:16px 16px 0 0;border-bottom:0}
+   #dlg .sheetgrab{display:block;width:40px;height:4px;border-radius:2px;background:#3A4050;margin:8px auto 0;flex:none}
+   #dlg .bh b{display:none}
+   .hcard{min-height:58px;padding:10px}
+ }
  /* 도구 막대: 더 있으면 위·아래에 파란 그림자 (밀어서 보기) */
  #tools{background:linear-gradient(#131722 30%,#13172200) top/100% 18px no-repeat local,linear-gradient(#13172200,#131722 70%) bottom/100% 18px no-repeat local,radial-gradient(farthest-side at 50% 0,#5B8CFF88,#5B8CFF00) top/100% 9px no-repeat scroll,radial-gradient(farthest-side at 50% 100%,#5B8CFF88,#5B8CFF00) bottom/100% 9px no-repeat scroll}
  /* 휴대폰 가로 화면처럼 낮은 화면: 도구를 두 줄로 펼쳐 한 화면에 다 보이게 */
@@ -174,7 +202,7 @@ FULL_CSS = r"""
 
 FULL_HTML = r"""
 <div class="modal" id="dlg"><div class="box">
-  <div class="bh"><b>ƒx 지표</b><input id="q" placeholder="지표 찾기 — 예: RSI, 볼린저, 이평, macd"><button class="cl" data-close="dlg">✕</button></div>
+  <div class="sheetgrab"></div><div class="bh"><b>지표</b><input id="q" placeholder="지표 이름·초성·영문 — 예: RSI, ㅂㄹㅈ, 이평" autocomplete="off" spellcheck="false"><button class="cl cl2" data-close="dlg">닫기</button></div>
   <div class="bb"><div class="cats" id="cats"></div><div class="items" id="items"></div></div>
 </div></div>
 <div class="modal" id="setm"><div class="box sm">
@@ -1172,7 +1200,9 @@ function removeInd(u) { PREF.ind = PREF.ind.filter(x => x.u !== u); savePref(); 
 // 가격 위 지표 이름표 (👁 숨기기 · ⚙ 설정 · ✕ 지우기)
 const lg2 = document.getElementById('lg2');
 function renderLg2() {
-  lg2.innerHTML = PREF.ind.filter(x => IND[x.id] && IND[x.id].ov).map(inst => { const def = IND[inst.id], p = pOf(inst);
+  const ovs = PREF.ind.filter(x => IND[x.id] && IND[x.id].ov);   // '지표 N ▾' 칩: 눌러서 이름표를 접고 펼침
+  lg2.classList.toggle('fold', !!PREF.lgFold);
+  lg2.innerHTML = (ovs.length ? `<div class="lgc"><button data-a="fold" title="지표 이름표 접기/펴기">지표 ${ovs.length} ${PREF.lgFold ? '▸' : '▾'}</button></div>` : '') + ovs.map(inst => { const def = IND[inst.id], p = pOf(inst);
     return `<div class="li${inst.hide ? ' off' : ''}" data-u="${inst.u}"><span style="color:${colOf(inst, 0)}">●</span> <span>${def.lab(p)}</span> <span class="lv"></span>
       <button data-a="eye" title="숨기기/보이기">${inst.hide ? '🙈' : '👁'}</button><button data-a="set" title="설정">⚙</button><button data-a="del" title="지우기">✕</button></div>`; }).join('');
   legCustom();
@@ -1183,7 +1213,9 @@ function legCustom(i) {
     const def = IND[inst.id], out = el.__out || (el.__out = def.calc(pOf(inst)));
     el.querySelector('.lv').innerHTML = out.filter(o => o.v).map((o, j) => `<b style="color:${colOf(inst, j)}">${fmtV(def, o.v[i])}</b>`).join(' '); });
 }
-lg2.addEventListener('click', e => { const b = e.target.closest('button'), row = e.target.closest('.li'); if (!b || !row) return; const u = row.dataset.u;
+lg2.addEventListener('click', e => { const b = e.target.closest('button'), row = e.target.closest('.li');
+  if (b && b.dataset.a === 'fold') { PREF.lgFold = !PREF.lgFold; savePref(); renderLg2(); return; }
+  if (!b || !row) return; const u = row.dataset.u;
   if (b.dataset.a === 'del') removeInd(u); else if (b.dataset.a === 'set') openSet(u);
   else { const inst = PREF.ind.find(x => x.u === u); if (inst) { inst.hide = !inst.hide; savePref(); applyInds(); } } });
 lg2.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.stopPropagation(); }, true);
@@ -1201,9 +1233,56 @@ document.querySelectorAll('[data-o],[data-p]').forEach(b => { const m = b.datase
   if (m) b.onclick = () => togMapped(m); });
 // ---------- 지표 창 (검색 · 즐겨찾기 · 분류) ----------
 const dlg = document.getElementById('dlg'), qEl = document.getElementById('q'), catsEl = document.getElementById('cats'), itemsEl = document.getElementById('items');
-let CAT = 'pop';
-const CATS = [['fav', '⭐ 즐겨찾기'], ['pro', '🧠 전문가 (코인글래스식)'], ['pop', '🔥 많이 쓰는 지표'], ['all', '📈 기술적 지표'], ['app', '🎯 이 앱 전용'], ['pick', '🧩 추천 조합'], ['mine', '💾 내 지표 세트'], ['on', '✅ 지금 켠 지표']];
-function openDlg(cat) { if (cat) CAT = cat; dlg.classList.add('show'); qEl.value = ''; renderCats(); renderItems(); if (!MOBILE) setTimeout(() => qEl.focus(), 30); }
+let CAT = 'home';
+const CATS = [['home', '홈'], ['rec', '추천 세팅'], ['ovl', '차트 위 지표'], ['sub', '하단 보조지표'], ['prem', '★ 프리미엄 지표'], ['all', '지표 전체보기'], ['fav', '즐겨찾기'], ['mine', '내 지표 세트'], ['on', '지금 켠 지표']];
+const CAT_ALIAS = {pick: 'rec', pop: 'home', pro: 'prem', app: 'prem'};
+function openDlg(cat) { if (cat) CAT = CAT_ALIAS[cat] || cat; dlg.classList.add('show'); qEl.value = ''; renderCats(); renderItems(); if (!MOBILE) setTimeout(() => qEl.focus(), 30); }
+// 초성 검색 (예: ㅂㄹㅈ → 볼린저)
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const choOf = t => [...t].map(ch => { const c = ch.charCodeAt(0) - 0xAC00; return c >= 0 && c < 11172 ? CHO[Math.floor(c / 588)] : ch; }).join('');
+const qHit = (hay, q) => { hay = hay.toLowerCase(); if (hay.includes(q)) return true; const qq = q.replace(/\s/g, ''); return /^[ㄱ-ㅎ]+$/.test(qq) && choOf(hay).replace(/\s/g, '').includes(qq); };
+// 분류별 켜진 개수
+const PRO_IDS = ['lqh', 'obh', 'oi', 'oid', 'fr', 'ls', 'topls', 'cbp', 'kp', 'fng', 'tkd', 'cvdx', 'tkr', 'vdel', 'cvd', 'kdj', 'sqz', 'wt', 'psy', 'cr', 'brar', 'vr', 'sd', 'bbi'];
+const onOv = () => PREF.ind.filter(x => IND[x.id] && IND[x.id].ov && !PRO_IDS.includes(x.id)).length + Object.keys(OV).filter(k => PREF.ov[k] && !(OV[k].only === 'intraday' && !D.intraday)).length;
+const onSub = () => PREF.ind.filter(x => IND[x.id] && !IND[x.id].ov && !PRO_IDS.includes(x.id)).length + Object.keys(panes).filter(k => PANES[k] && k !== 'score').length;
+const onPrem = () => (PREF.auto && PREF.auto.on ? 1 : 0) + (PREF.auto && PREF.auto.pat ? 1 : 0) + PREF.ind.filter(x => PRO_IDS.includes(x.id)).length
+  + APPI.filter(a => a[3] !== 'ov' || a[0] === 'trend').filter(a => !(a[3] === 'plan' && !D.lines.some(l => l.g === a[0])) && !(a[0] === 'ev' && !D.ev.length) && appOn(a)).length;
+// 용도별 추천 세팅 (지표 + 실시간 자동에서 그릴 것)
+const RECS = [
+  ['단타', '#F57C00', '분봉에서 빠르게 — VWAP · 스토캐스틱 RSI · 거래량 + 자동(지지·저항 · 오더블록 · FVG)', [['vwap', {}], ['srsi', {}], ['vol2', {}]], ['sr', 'ob', 'fvg', 'brk'], false],
+  ['스윙', '#2962FF', '며칠~몇 주 — EMA 20·60 · RSI · MACD + 자동(추세선 · 지지·저항 · 피보나치)', [['ema', {n: 20}], ['ema', {n: 60}], ['rsi', {}], ['macd', {}]], ['trend', 'sr', 'fib', 'brk'], false],
+  ['추세', '#00A86B', '오르는 종목 올라타기 — 이동평균선 5개 · 슈퍼트렌드 · ADX + 자동(추세선 · 평행 채널)', [['ma5', {}], ['st', {}], ['adx', {}]], ['trend', 'chan', 'brk'], false],
+  ['바닥 찾기', '#8E24AA', '많이 빠진 자리 — 볼린저 · RSI · 스토캐스틱 + 자동(지지·저항 · 피보나치 · FVG) + AI 차트패턴', [['bb', {}], ['rsi', {}], ['stoch', {}]], ['sr', 'fib', 'fvg', 'brk'], true],
+];
+function applyRec(k) { const r = RECS[k]; if (!r) return;
+  PREF.ind = r[3].map(([id, pp]) => ({u: uid(), id, p: pp})).filter(x => IND[x.id]);
+  AUTO_ITEMS.forEach(([a]) => PREF.auto[a] = r[4].includes(a)); PREF.auto.on = true; PREF.auto.pat = r[5];
+  if (r[0] === '바닥 찾기' && D.bot.length && !panes.score) togglePane('score', true);
+  savePref(); applyInds(); autoRefresh(); say2(`'${r[0]}' 세팅을 켰어요`); }
+// 빠른 지표 (알약 버튼으로 여러 개 이어서 켜고 끔)
+const QUICK = () => [
+  ['자동 분석', [['auto', '실시간 자동'], ['pat', 'AI 차트패턴'], ['app:sr', '매물대'], ['app:trend', '자동 추세선'], ['app:score', '바닥/고점 점수']]],
+  ['차트 위', [['ind:ma5', '이동평균선 5개'], ['ind:bb', '볼린저 밴드'], ['ind:vwap', 'VWAP'], ['ind:st', '슈퍼트렌드'], ['ind:ichi2', '일목균형표'], ['ind:psar', '파라볼릭 SAR']]],
+  ['하단 보조', [['ind:rsi', 'RSI'], ['ind:macd', 'MACD'], ['ind:stoch', '스토캐스틱'], ['ind:vol2', '거래량'], ['ind:adx', 'ADX'], ['ind:obv', 'OBV']]],
+  [D.coin ? '고래 · 코인 선물' : '수급 흐름', D.coin ? [['ind:oi', '미결제약정'], ['ind:fr', '펀딩비'], ['ind:ls', '롱숏 비율'], ['ind:cvdx', 'CVD'], ['ind:lqh', '청산 히트맵']]
+    : [['ind:vdel', '매수·매도 거래량'], ['ind:cvd', '누적 거래량 델타'], ['ind:mfi', 'MFI'], ['ind:cmf', 'CMF']]]];
+const pillOn = k => k === 'auto' ? !!PREF.auto.on : k === 'pat' ? !!PREF.auto.pat : k.startsWith('ind:') ? cnt(k.slice(4)) > 0
+  : (() => { const a = APPI.find(x => x[0] === k.slice(4)); return !!a && appOn(a); })();
+const pillOk = k => !k.startsWith('ind:') ? !(k === 'app:score' && !D.bot.length) : !!IND[k.slice(4)] && !(k === 'ind:vwap' && !D.intraday);
+const pill = ([k, nm]) => `<button class="apill${pillOn(k) ? ' on' : ''}" data-pill="${k}">${nm}${k === 'auto' ? `<i class="gear" data-aset="1" title="설정">${svg('gear', 14)}</i>` : ''}</button>`;
+function homeHtml() {
+  const tot = onOv() + onSub() + onPrem();
+  return `<div class="hmc"><button class="hcard" data-go="rec"><b>추천 세팅</b><span>용도별 ${RECS.length}가지</span></button>
+    <button class="hcard" data-go="ovl"><b>차트 위 지표</b><span>이평·볼린저처럼 가격 위 · 켜짐 <i class="n">${onOv()}</i></span></button>
+    <button class="hcard" data-go="sub"><b>하단 보조지표</b><span>RSI처럼 차트 아래 칸 · 켜짐 <i class="n">${onSub()}</i></span></button>
+    <button class="hcard prem" data-go="prem"><b>★ 프리미엄 지표</b><span>실시간 자동 · AI 차트패턴 · 전문가 · 켜짐 <i class="n">${onPrem()}</i></span></button></div>
+    <button class="hall" data-go="all">지표 전체보기 <span>켜짐 ${tot} ›</span></button>
+    <div class="hsec">빠른 지표<small>여러 개를 이어서 켤 수 있어요</small></div>` +
+    QUICK().map(([t, l]) => { const ps = l.filter(([k]) => pillOk(k)); return ps.length ? `<div class="hgrp">${t}</div><div class="ipills">${ps.map(pill).join('')}</div>` : ''; }).join(''); }
+const autoRow = (k, nm, ds) => { const on = k === 'auto' ? PREF.auto.on : PREF.auto.pat;
+  return `<div class="it" data-pill="${k}"><div><div class="nm">${nm}</div><div class="ds">★ 프리미엄 · ${ds}</div></div><span class="bt" style="margin-left:auto">${k === 'auto' ? '<button data-aset="1">설정</button>' : ''}</span><span class="ok" style="margin-left:6px;color:${on ? '#00E676' : '#5D6378'}">${on ? '✓ 켜짐' : '꺼짐'}</span></div>`; };
+const AUTO_SEARCH = [['auto', '실시간 자동', '추세선 · 지지/저항 · 평행 채널 · 피보나치 · 오더블록 · FVG 를 한 번에', 'auto 자동 실시간 추세선 지지 저항 채널 피보나치 fib fibonacci 오더블록 order block ob fvg 갭 빈틈'],
+  ['pat', 'AI 차트패턴', '쌍바닥·쌍봉 · 헤드앤숄더 · 삼각수렴 · 쐐기 · 깃발 (계산으로 찾음)', 'ai 차트 패턴 pattern 쌍바닥 쌍봉 헤드앤숄더 head shoulders 삼각수렴 triangle 깃발 flag 쐐기 wedge']];
 // 위쪽 버튼 · 이 앱 전용으로 켠 것 (가격 위 선 · 아래 패널 · 매물대/매매선/신호)
 function builtOn() { const out = [], seen = new Set();
   Object.keys(OV).forEach(k => { if (PREF.ov[k] && !(OV[k].only === 'intraday' && !D.intraday)) { out.push(['ov', k, OV[k].lbl, '가격 위']); seen.add(k); } });
@@ -1213,6 +1292,7 @@ function builtOn() { const out = [], seen = new Set();
   return out; }
 const onCount = () => PREF.ind.filter(x => IND[x.id]).length + builtOn().length;
 function renderCats() { catsEl.innerHTML = CATS.map(([k, t]) => `<button data-k="${k}" class="${CAT === k ? 'on' : ''}">${t}${k === 'on' ? ` (${onCount()})` : ''}</button>`).join(''); }
+const indGroups = test => Object.keys(CATN).map(c => { const ids = Object.keys(IND).filter(id => IND[id].cat === c && test(IND[id], id)); return ids.length ? `<div class="hint" style="font-weight:800;color:#B2B5BE">${CATN[c]}</div>` + ids.map(indRow).join('') : ''; }).join('');
 catsEl.onclick = e => { const b = e.target.closest('button'); if (!b) return; CAT = b.dataset.k; qEl.value = ''; renderCats(); renderItems(); };
 qEl.oninput = () => renderItems();
 qEl.onkeydown = e => e.stopPropagation();
@@ -1223,9 +1303,22 @@ function indRow(id) { const d = IND[id], n = cnt(id);
     <div><div class="nm">${d.nm}</div><div class="ds">${CATN[d.cat]} · ${d.desc}${d.ov ? ' · 가격 위' : ' · 아래 패널'}</div></div>${n ? `<span class="ok">✓ ${n > 1 ? n + '개 ' : ''}켜짐</span><span class="bt" style="margin-left:6px"><button data-more="${id}" title="기간을 다르게 해서 하나 더 켜기">＋ 하나 더</button></span>` : ''}</div>`; }
 function renderItems() {
   const q = qEl.value.trim().toLowerCase(); let h = '';
-  if (q) { const ids = Object.keys(IND).filter(id => (IND[id].nm + ' ' + IND[id].al + ' ' + IND[id].desc).toLowerCase().includes(q));
-    const apps = APPI.filter(a => (a[1] + a[2]).toLowerCase().includes(q));
-    h = ids.map(indRow).join('') + apps.map(appRow).join(''); if (!h) h = `<div class="hint">'${qEl.value}' 와 맞는 지표가 없어요. 다른 이름(영어 약자도 돼요)으로 찾아보세요.</div>`; }
+  if (q) { const ids = Object.keys(IND).filter(id => qHit(IND[id].nm + ' ' + IND[id].al + ' ' + IND[id].desc, q));
+    const apps = APPI.filter(a => qHit(a[1] + ' ' + a[2], q)), au = AUTO_SEARCH.filter(a => qHit(a[1] + ' ' + a[2] + ' ' + a[3], q));
+    h = au.map(a => autoRow(a[0], a[1], a[2])).join('') + ids.map(indRow).join('') + apps.map(appRow).join(''); if (!h) h = `<div class="hint">'${esc(qEl.value)}' 와 맞는 지표가 없어요. 다른 이름(영어 약자 · 초성도 돼요)으로 찾아보세요.</div>`; }
+  else if (CAT === 'home') h = homeHtml();
+  else if (CAT === 'rec') h = `<div class="hint">누르면 지금 켠 지표가 이 세팅으로 바뀌고, 실시간 자동도 함께 켜져요.</div>` +
+    RECS.map((r, i) => `<div class="rcard" data-rec="${i}"><span class="ic" style="background:${r[1]}">${r[0].slice(0, 1)}</span><div><div class="nm">${r[0]}</div><div class="ds">${r[2]}</div></div><button class="btn p">적용</button></div>`).join('') +
+    `<div class="hint" style="font-weight:800;color:#B2B5BE;margin-top:6px">더 많은 조합</div>` + PICKS.map((p, i) => `<div class="it" data-pick="${i}"><div><div class="nm">${p[0]}</div><div class="ds">${p[1]}</div></div><span class="bt"><button>적용</button></span></div>`).join('');
+  else if (CAT === 'ovl') h = `<div class="hint">가격 캔들 위에 함께 그려지는 지표예요. 눌러서 켜고, 한 번 더 누르면 꺼져요.</div>` + indGroups((d, id) => d.ov && !PRO_IDS.includes(id));
+  else if (CAT === 'sub') h = `<div class="hint">RSI · MACD 처럼 차트 아래 칸에 따로 그려지는 지표예요.</div>` + indGroups((d, id) => !d.ov && !PRO_IDS.includes(id));
+  else if (CAT === 'prem') h = `<div class="hint" style="font-weight:800;color:#FFD54F">자동 분석</div>` + autoRow('auto', '실시간 자동', '추세선 · 지지/저항 · 평행 채널 · 피보나치 · 오더블록 · FVG 를 한 번에') +
+    autoRow('pat', 'AI 차트패턴', '쌍바닥·쌍봉 · 헤드앤숄더 · 삼각수렴 · 쐐기 · 깃발을 계산으로 찾아요') +
+    `<div class="hint" style="font-weight:800;color:#FFD54F">이 앱 전용</div>` + APPI.filter(a => !(a[0] === 'score' && !D.bot.length) && !(a[3] === 'plan' && !D.lines.some(l => l.g === a[0])) && !(a[0] === 'ev' && !D.ev.length)).map(appRow).join('') +
+    `<div class="hint" style="font-weight:800;color:#FFD54F">전문가 지표</div><div class="hint">코인 선물 · 주문 흐름 · 히트맵 — 표시가 있는 것은 코인 차트 전용이에요.</div>` +
+    [['heat', ['lqh', 'obh']], ['deriv', ['oi', 'oid', 'fr', 'ls', 'topls', 'cbp', 'kp', 'fng']], ['flow', ['tkd', 'cvdx', 'tkr', 'vdel', 'cvd']],
+     ['osc', ['kdj', 'sqz', 'wt', 'psy', 'cr', 'brar']], ['vol', ['vr', 'sd']], ['trend', ['bbi']]]
+      .map(([c, ids]) => { const ok = ids.filter(id => IND[id]); return ok.length ? `<div class="hint" style="font-weight:800;color:#B2B5BE">${CATN[c]}</div>` + ok.map(indRow).join('') : ''; }).join('');
   else if (CAT === 'fav') h = PREF.fav.filter(id => IND[id]).map(indRow).join('') || `<div class="hint">☆ 를 눌러 자주 쓰는 지표를 모아 두세요.</div>`;
   else if (CAT === 'pop') h = POPULAR.map(indRow).join('');
   else if (CAT === 'pro') h = `<div class="hint">코인글래스 같은 전문가 차트에서 많이 보는 것들 — 🪙 표시는 코인 차트 전용 (OKX 선물 · 코인베이스 · 업비트 데이터)</div>` +
@@ -1254,8 +1347,18 @@ function syncBar() {   // 위쪽 버튼 줄의 켜짐 표시도 맞추기
   document.querySelectorAll('[data-o]').forEach(b => b.classList.toggle('on', !!PREF.ov[b.dataset.o]));
   document.querySelectorAll('[data-f]').forEach(b => b.classList.toggle('on', !!PREF.ov[b.dataset.f]));
   document.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', !!panes[b.dataset.p])); }
+function pillTog(k) {
+  if (k === 'auto') setAuto(!PREF.auto.on); else if (k === 'pat') setPat(!PREF.auto.pat);
+  else if (k.startsWith('ind:')) { const id = k.slice(4);
+    if (cnt(id)) { PREF.ind = PREF.ind.filter(x => x.id !== id); savePref(); applyInds(); say2(`${IND[id].nm} 끔`); } else { addInd(id); say2(`${IND[id].nm} 켬`); } }
+  else if (k.startsWith('app:')) toggleApp(k.slice(4));
+  renderItems(); renderCats(); }
 itemsEl.onclick = e => {
   const t = e.target, fav = t.closest('[data-fav]');
+  if (t.closest('[data-aset]')) { e.stopPropagation(); openAutoSet(); return; }
+  const go = t.closest('[data-go]'); if (go) { CAT = go.dataset.go; renderCats(); renderItems(); itemsEl.scrollTop = 0; return; }
+  const pl = t.closest('[data-pill]'); if (pl) { pillTog(pl.dataset.pill); return; }
+  const rc = t.closest('[data-rec]'); if (rc) { applyRec(+rc.dataset.rec); renderItems(); renderCats(); return; }
   if (fav) { const id = fav.dataset.fav; PREF.fav = PREF.fav.includes(id) ? PREF.fav.filter(x => x !== id) : PREF.fav.concat([id]); savePref(); renderItems(); return; }
   const b = t.closest('button');
   if (b && b.dataset.more) { addInd(b.dataset.more); renderItems(); renderCats(); say2('하나 더 켰어요 · 이름표의 ⚙ 로 기간을 바꾸세요'); return; }
@@ -1404,7 +1507,7 @@ function setFull(on) {
   if (D.page && !on) return;          // 차트 메뉴는 늘 화면 가득
   FULL = on; wrap.classList.toggle('full', on); setOvl(on);
   if (!on) { setTool('cursor'); SEL = null; dlg.classList.remove('show'); symm.classList.remove('show'); fly.classList.remove('show'); setm.classList.remove('show'); tin.style.display = 'none'; }
-  applyInds(); redraw();
+  applyInds(); redraw(); try { autoRefresh(); } catch (e) {}
 }
 // 위쪽 전체보기 전용 버튼 줄
 const bar0 = document.getElementById('bar0');
@@ -1559,12 +1662,16 @@ document.addEventListener('keydown', e => {
   else if (e.key === '/' ) { e.preventDefault(); openDlg(); }
 });
 // 차트 메뉴: 처음부터 그리기 도구 · 지표가 보이는 큰 차트
-if (D.page) { FULL = true; wrap.classList.add('full'); bar2.style.display = 'none'; setOvl(true); setTimeout(() => { applyInds(); redraw(); }, 0); }
+if (D.page) { FULL = true; wrap.classList.add('full'); bar2.style.display = 'none'; setOvl(true); setTimeout(() => { applyInds(); redraw(); autoRefresh(); }, 0); }
 else if (fe && fe.dataset.bfOrig != null) setOvl(false);
 if (!D.page) setTimeout(() => applyInds(), 0);   // 분석 차트도 ƒx 지표를 그림
 """
 
 from .tvtools import XT_ICONS as _XI, XT_JS as _XJ  # noqa: E402
 FULL_JS = FULL_JS.replace("// ---------- 그리기 ----------\n", "ICON.keep = ICON.pin;\n" + _XI + _XJ + "// ---------- 그리기 ----------\n", 1)
+from .tvauto import AUTO_CSS as _AC, AUTO_HTML as _AH, AUTO_JS as _AJ  # noqa: E402
+FULL_CSS += _AC
+FULL_HTML += _AH
+FULL_JS = FULL_JS.replace("// 차트 메뉴: 처음부터 그리기 도구 · 지표가 보이는 큰 차트\n", _AJ + "// 차트 메뉴: 처음부터 그리기 도구 · 지표가 보이는 큰 차트\n", 1)
 from .noemo import BOOT as _NB  # noqa: E402
 FULL_JS += "\ntry { (() => {\n" + _NB + "\n})(); } catch (e) {}\n"   # 차트 안 글자도 이모지 없이

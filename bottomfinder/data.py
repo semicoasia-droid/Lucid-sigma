@@ -46,6 +46,9 @@ def _is_empty(v) -> bool:
 def ttl_cache(seconds: int):
     def deco(fn):
         store: dict = {}
+        locks: dict = {}
+        import threading
+        guard = threading.Lock()
 
         @functools.wraps(fn)
         def wrapper(*args, **kwargs):
@@ -54,9 +57,17 @@ def ttl_cache(seconds: int):
             now = time.time()
             if hit and now - hit[0] < hit[2]:
                 return hit[1]
-            val = fn(*args, **kwargs)
-            # 실패·빈 결과(일시적 차단 등)는 오래 붙잡지 않고 1분 뒤 다시 시도
-            store[key] = (now, val, min(seconds, 60) if _is_empty(val) else seconds)
+            # 같은 값을 다른 곳(뒤에서 미리 받기 등)이 지금 받는 중이면 새로 받지 않고 그 결과를 기다림
+            with guard:
+                lk = locks.setdefault(key, threading.RLock())
+            with lk:
+                hit = store.get(key)
+                now = time.time()
+                if hit and now - hit[0] < hit[2]:
+                    return hit[1]
+                val = fn(*args, **kwargs)
+                # 실패·빈 결과(일시적 차단 등)는 오래 붙잡지 않고 1분 뒤 다시 시도
+                store[key] = (time.time(), val, min(seconds, 60) if _is_empty(val) else seconds)
             return val
 
         wrapper.cache_clear = store.clear  # type: ignore[attr-defined]

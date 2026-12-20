@@ -678,6 +678,28 @@ def auto_recalc(key: str, a=None):
     _timer()
 
 
+def _prefetch_frames(raw: str):
+    """차트를 열 때 보던 봉(주·월·분봉)의 데이터를 뒤에서 미리 받아 둔다 — 가격(일봉)과 동시에 받아 처음 열리는 시간을 줄임."""
+    try:
+        tk = K.resolve(raw)
+        tf = st.session_state.get(f"tf_pg_{tk}") or US.setting("chart_tf", "일")
+        if not tf or tf == "일" or tf not in CD.TIMEFRAMES or ("pf", tk, tf) in _BG_RUN:
+            return
+        _BG_RUN.add(("pf", tk, tf))
+
+        def job():
+            try:
+                CD.frames(tk, tf)   # 결과는 data.py 의 짧은 캐시에 남아, 곧바로 부르는 chart_frames 가 기다리지 않음
+            except Exception:  # noqa: BLE001
+                pass
+            finally:
+                _BG_RUN.discard(("pf", tk, tf))
+        import threading
+        threading.Thread(target=job, daemon=True).start()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def page_chart():
     """📉 차트 — 분석과 같은 차트를 그리기 도구 · 지표 추가가 켜진 채로 크게 본다."""
     nav = UI.nav_channel()
@@ -703,6 +725,7 @@ def page_chart():
                 st.rerun()
         return
     full = _is_ready("an", raw)
+    _prefetch_frames(raw)   # 일봉이 아닌 봉(주·월·분)을 보던 사람: 그 봉 데이터를 동시에 받기 시작 (차례로 받으면 1~2초 더 걸림)
     if full:
         a = cached_analyze(raw)
     else:   # 처음 보는 종목: 가격 차트부터 바로 → 전체 분석은 뒤에서
