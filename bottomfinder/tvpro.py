@@ -276,13 +276,13 @@ Object.assign(IND, {
     desc: '여러 번 멈춘 가격을 띠(존)로 — 닿은 횟수와 그때 거래량으로 강도 ★ 1~5', sd: '여러 번 멈춘 가격 띠',
     calc: () => [], lab: () => '지지·저항 존',
     draw: (p, inst) => { const k = Math.max(2, Math.round(p.k)), sw = prSw(k, Math.max(0, N - 400)), a = prLast(prA(14)) || Math.abs(C[N - 1]) * .01, px = C[N - 1], va = sma(V, 20);
-      const pts = sw.hs.map(i => ({v: H[i], w: va[i] ? Math.min(3, (V[i] || 0) / va[i]) : 1})).concat(sw.ls.map(i => ({v: L[i], w: va[i] ? Math.min(3, (V[i] || 0) / va[i]) : 1}))).sort((x, y) => x.v - y.v);
-      const zs = []; pts.forEach(q => { const z = zs[zs.length - 1]; if (z && q.v - z.hi <= a * .5) { z.hi = q.v; z.n++; z.w += q.w; } else zs.push({lo: q.v, hi: q.v, n: 1, w: q.w}); });
+      const pts = sw.hs.map(i => ({i, v: H[i], w: va[i] ? Math.min(3, (V[i] || 0) / va[i]) : 1})).concat(sw.ls.map(i => ({i, v: L[i], w: va[i] ? Math.min(3, (V[i] || 0) / va[i]) : 1}))).sort((x, y) => x.v - y.v);
+      const zs = []; pts.forEach(q => { const z = zs[zs.length - 1]; if (z && q.v - z.hi <= a * .5) { z.hi = q.v; z.n++; z.w += q.w; z.a = Math.min(z.a, q.i); } else zs.push({lo: q.v, hi: q.v, n: 1, w: q.w, a: q.i}); });   // a = 이 존에 처음 닿은 봉
       const good = zs.filter(z => z.n >= 2), sup = good.filter(z => z.hi < px).sort((x, y) => y.hi - x.hi).slice(0, MOBILE ? 2 : 3), res = good.filter(z => z.lo >= px).sort((x, y) => x.lo - y.lo).slice(0, MOBILE ? 2 : 3);
       const E = N - 1 + (MOBILE ? 6 : 12), bg = [], fg = [];
       sup.concat(res).forEach(z => { const isS = z.hi < px, c = isS ? prCol(inst, 0, '#00E676') : prCol(inst, 1, '#FF5252'), st = Math.max(1, Math.min(5, Math.round(z.n + z.w / 2 - 1)));
-        const h = Math.max(z.hi - z.lo, a * .25), mid = (z.lo + z.hi) / 2; bg.push({box: [Math.max(0, N - 300), E, mid - h / 2, mid + h / 2], c, al: .05 + st * .035});
-        fg.push({tag: {p: mid, txt: `${isS ? '지지' : '저항'} 존 ${'★'.repeat(st)} (${z.n}번)`, c, tg: {box: [Math.max(0, N - 300), E, mid - h / 2, mid + h / 2]}}}); });
+        const h = Math.max(z.hi - z.lo, a * .25), mid = (z.lo + z.hi) / 2; bg.push({box: [z.a, E, mid - h / 2, mid + h / 2], c, al: .05 + st * .035});   // 처음 닿은 봉부터
+        fg.push({tag: {p: mid, txt: `${isS ? '지지' : '저항'} 존 ${'★'.repeat(st)} (${z.n}번)`, c, tg: {box: [z.a, E, mid - h / 2, mid + h / 2]}}}); });
       return {bg, fg}; }},
   bt: {nm: '신호 성적표 (과거 검증)', pro: 1, al: 'backtest win rate 백테스트 승률 성적 과거 검증', cat: 'trend', ov: 1, ps: [['h', '몇 봉 뒤 결과', 10], ['th', '신호 합의 기준', 4], ['flt', '횡보장 거르기 (1 켬 · 0 끔)', 1], ['k', '최근 신호 몇 개 보기', 5]], cs: ['#00E676', '#FF5252'],
     desc: "이 종목에서 '신호 합의'가 과거에 나온 뒤 h봉 뒤 결과 — 횟수 · 맞은 비율 · 평균 (과거일 뿐 미래를 보장하지 않아요)", sd: '이 종목에서 신호가 맞았나',

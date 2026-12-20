@@ -522,11 +522,13 @@ class Overlay {
         ctx.font = '600 10.5px Pretendard, sans-serif'; const ZB = [], useB = typeof bubDraw === 'function', vr0 = ts.getVisibleLogicalRange() || {from: 0};
         z.list.forEach(r => { const y1 = s.priceToCoordinate(r.hi), y2 = s.priceToCoordinate(r.lo); if (y1 == null || y2 == null) return;
           ctx.fillStyle = r.kind === 'S' ? 'rgba(118,255,122,.10)' : r.kind === 'R' ? 'rgba(255,235,59,.13)' : 'rgba(255,171,64,.13)';
-          ctx.fillRect(0, y1, sz.width, Math.max(2, y2 - y1));
+          const xa = ts.logicalToCoordinate(r.a ?? 0), xe = ts.logicalToCoordinate(N - 1 + (MOBILE ? 4 : 8));   // 시작 봉부터 현재 봉 + 여백까지
+          const x0 = xa == null ? 0 : Math.max(0, xa), x1 = xe == null ? sz.width : Math.min(sz.width, xe); if (x1 <= x0) return;
+          ctx.fillRect(x0, y1, x1 - x0, Math.max(2, y2 - y1));
           ctx.fillStyle = r.kind === 'S' ? 'rgba(118,255,122,.6)' : r.kind === 'R' ? 'rgba(255,235,59,.65)' : 'rgba(255,171,64,.65)';
-          ctx.fillRect(0, y1, 3, Math.max(2, y2 - y1));
+          if (xa != null && xa >= 0) ctx.fillRect(x0, y1, 2, Math.max(2, y2 - y1));   // 시작 표시 (화면 안에 있을 때만)
           const zt = `${r.kind === 'S' ? '지지 매물대' : r.kind === 'R' ? '저항 매물대' : '현재가 매물대'} ${(r.share * 100).toFixed(0)}%`;
-          if (useB) ZB.push({txt: zt, c: r.kind === 'S' ? '#76FF7A' : r.kind === 'R' ? '#FFEB3B' : '#FFAB40', i: Math.min(N - 1, Math.ceil(vr0.from) + 1), p: r.hi, dir: -1, mode: 'l', tg: {box: [vr0.from - 5, N + 50, r.lo, r.hi]}});
+          if (useB) ZB.push({txt: zt, c: r.kind === 'S' ? '#76FF7A' : r.kind === 'R' ? '#FFEB3B' : '#FFAB40', i: Math.min(N - 1, Math.max(r.a ?? 0, Math.ceil(vr0.from) + 1)), p: r.hi, dir: -1, mode: 'l', tg: {box: [r.a ?? vr0.from, N - 1 + (MOBILE ? 4 : 8), r.lo, r.hi]}});
           else ctx.fillText(zt, 8, Math.min(y2 - 3, y1 + 12)); });
         // 오른쪽 매물 분포 막대 (가격대별 거래량)
         const maxv = Math.max(...z.bins) || 1, W = sz.width * 0.16;
@@ -623,6 +625,11 @@ function volZones() {
     zones.push({lo: lo + k * w, hi: lo + e * w, share: v / tot}); k = e; }
   const px = C[N - 1];
   const list = zones.sort((x, y) => y.share - x.share).slice(0, 4).map(z => ({...z, kind: z.hi < px ? 'S' : z.lo > px ? 'R' : 'P'}));
+  // 박스 시작 봉: 이 가격대에 거래가 쌓이기 시작한 봉 (구간 안 이 가격대 거래량의 앞쪽 10%를 넘는 첫 봉)
+  list.forEach(z => { let tot2 = 0; const vz = [];
+    for (let i = s0; i < N; i++) { const ov = Math.min(H[i], z.hi) - Math.max(L[i], z.lo), v = ov > 0 ? (V[i] || 1) * ov / Math.max(1e-12, H[i] - L[i]) : 0; vz.push(v); tot2 += v; }
+    let acc = 0, a = s0; for (let k = 0; k < vz.length; k++) { acc += vz[k]; if (acc >= tot2 * 0.1) { a = s0 + k; break; } }
+    z.a = a; });
   return {list, bins, lo, w, poc: sorted[0][1]};
 }
 
