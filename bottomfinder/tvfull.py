@@ -58,8 +58,7 @@ FULL_CSS = r"""
  #barB button{flex:none;font-size:13px;padding:6px 9px}
  .tkb{flex:1 1 auto;min-width:0;max-width:340px;overflow:hidden;text-overflow:ellipsis;text-align:left;background:#1E2230;border-color:#363A45;color:#fff}
  .tkb.on{border-color:#2962FF}
- .tkb{display:flex;align-items:center;gap:6px} .tkb span{overflow:hidden;text-overflow:ellipsis} .tkb .ls{display:none}
- @media (max-width:640px){ .tkb .lf{display:none} .tkb .ls{display:inline} }
+ .tkb{display:flex;align-items:center;gap:6px} .tkb span{overflow:hidden;text-overflow:ellipsis}
  @media (max-width:640px){ #barB{gap:2px;padding-left:4px;padding-right:4px} #barB button{padding:6px 6px;font-size:12px} .tkb{max-width:none} }
  #symm .box.sym{width:min(640px,96vw);height:min(620px,86vh)}
  .sq{display:flex;align-items:center;gap:8px;margin:10px 12px 6px;background:#131722;border:1px solid #363A45;border-radius:10px;padding:0 10px;color:#8C92A6}
@@ -1513,8 +1512,9 @@ function setFull(on) {
 const bar0 = document.getElementById('bar0');
 if (!D.page) { mkBtn(bar0, '✕ 닫기', {}, false, () => setFull(false)); sep(bar0); }
 const barB = document.getElementById('barB');
-{ const kn = D.name && D.name !== SYM ? D.name : '', b = mkBtn(bar0, '', {}, false, () => openSearch(), 'tkb');
-  b.innerHTML = svg('search', 16) + `<span class="lf">${esc((kn ? kn + ' · ' : '') + showSym(SYM) + ' · ' + D.tf)}</span><span class="ls">${esc(kn ? kn.replace(/,?\s+(Inc\.?|Incorporated|Corp\.?|Corporation|Co\.?|Company|Ltd\.?|Limited|Holdings?|plc|N\.V\.|S\.A\.|AG|SE|Group|Class [A-C])(\s.*)?$/i, '').replace(/,$/, '') : showSym(SYM).replace(/-USD$/, ''))}</span> ▾`;
+{ const b = mkBtn(bar0, '', {}, false, () => openSearch(), 'tkb');   // 왼쪽 위: 티커만 (NVDA · 005930 · BTC) — 회사 이름은 검색 창에서
+  const tk = showSym(SYM).replace(/-(USD|USDT|KRW)$/, '');
+  b.innerHTML = svg('search', 16) + `<span class="lf">${esc(tk)}</span> ▾`;
   b.title = '눌러서 다른 종목으로 바꾸기'; }
 if (D.rating && D.rating.short) {   // 📊 기술 등급 (트레이딩뷰 방식) — 눌러서 지표별 판정
   const rpop = document.createElement('div'); rpop.className = 'rpop'; rpop.innerHTML = D.rating.html; document.body.appendChild(rpop);
