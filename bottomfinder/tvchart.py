@@ -881,7 +881,7 @@ legends();
 })();
 mainEl.addEventListener('dblclick', () => { if (!FULL) main.timeScale().fitContent(); });
 // 버튼 줄도 마우스로 끌어서 가로 이동
-[bar0, bar1, bar2].forEach(el => { let d = false, x0 = 0, s0 = 0;
+[bar1, bar2].forEach(el => { let d = false, x0 = 0, s0 = 0;   // 위 줄(bar0)은 tvfull 에서 (종목 고정 · 휠 · 클릭 구분)
   el.addEventListener('mousedown', e => { d = true; x0 = e.pageX; s0 = el.scrollLeft; });
   window.addEventListener('mouseup', () => d = false);
   el.addEventListener('mousemove', e => { if (d) el.scrollLeft = s0 - (e.pageX - x0); }); });

@@ -124,6 +124,11 @@ FULL_CSS = r"""
  #bar0 .tb{display:inline-flex;align-items:center;gap:5px;color:#D1D4DC;font-size:13px}
  #bar0 .tb svg{flex:none}
  #bar0 .sp1{flex:1 1 auto;min-width:6px}
+ #bar0{touch-action:pan-x;overscroll-behavior-x:contain}
+ #bar0 .fixL{position:sticky;left:-6px;z-index:3;display:flex;align-items:center;gap:3px;flex:none;align-self:stretch;margin:-5px 0 -5px -6px;padding:0 5px 0 6px;background:#0E1117;border-right:1px solid #1E2230}
+ #bar0.scl .fixL{box-shadow:7px 0 8px -5px rgba(0,0,0,.85);border-right-color:#2A2E39}
+ #bar0.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 30px),rgba(0,0,0,.15));mask-image:linear-gradient(to right,#000 calc(100% - 30px),rgba(0,0,0,.15))}
+ #bar0.drag{cursor:grabbing} #bar0.drag button{cursor:grabbing}
  .wrap.full #bar0{order:1} .wrap.full #bar2{order:2} .wrap.full #body{order:3}
  .wrap.full #bar1{order:4;border-top:1px solid #1E2230;border-bottom:0} .wrap.full #barB{order:5}
  #barB .nav{color:#8E94A6;font-weight:500;font-size:14px!important;background:transparent!important;border-color:transparent!important;padding:6px 11px!important;border-radius:8px!important;transition:color .15s,background .15s}
@@ -1613,7 +1618,24 @@ const barB = document.getElementById('barB');
 { const b = mkBtn(bar0, '', {}, false, () => openSearch(), 'tkb');   // 왼쪽 위: 티커만 (NVDA · 005930 · BTC) — 회사 이름은 검색 창에서
   const tk = tvShow(SYM);
   b.innerHTML = svg('search', 16) + `<span class="lf">${esc(tk)}</span> ▾`;
-  b.title = '눌러서 다른 종목으로 바꾸기'; }
+  b.title = '눌러서 다른 종목으로 바꾸기';
+  // 종목 버튼(과 닫기)은 왼쪽에 고정 · 나머지 메뉴만 좌우로 밀기 (터치 밀기 · 마우스 휠 · 끌기)
+  const fx = document.createElement('div'); fx.className = 'fixL';
+  [...bar0.children].forEach(c => fx.appendChild(c)); bar0.appendChild(fx);
+  const upd = () => { const m = bar0.scrollWidth - bar0.clientWidth; bar0.classList.toggle('scl', bar0.scrollLeft > 1); bar0.classList.toggle('more', m > 2 && bar0.scrollLeft < m - 2); };
+  bar0.addEventListener('scroll', upd, {passive: true}); window.addEventListener('resize', upd);
+  try { new ResizeObserver(upd).observe(bar0); new MutationObserver(upd).observe(bar0, {childList: true}); } catch (e) {}
+  setTimeout(upd, 0); setTimeout(upd, 600);
+  bar0.addEventListener('wheel', e => { if (bar0.scrollWidth <= bar0.clientWidth + 1) return;
+    const d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX; if (!d) return;
+    e.preventDefault(); bar0.scrollLeft += d * (e.deltaMode === 1 ? 16 : 1); }, {passive: false});
+  let dn = false, mv = false, x0 = 0, s0 = 0;
+  bar0.addEventListener('mousedown', e => { if (e.button !== 0 || e.target.closest('.fixL')) return; dn = true; mv = false; x0 = e.clientX; s0 = bar0.scrollLeft; });
+  window.addEventListener('mousemove', e => { if (!dn) return; const dx = e.clientX - x0;
+    if (!mv && Math.abs(dx) > 5) { mv = true; bar0.classList.add('drag'); }
+    if (mv) { bar0.scrollLeft = s0 - dx; e.preventDefault(); } });
+  window.addEventListener('mouseup', () => { if (!dn) return; dn = false; bar0.classList.remove('drag'); if (mv) setTimeout(() => { mv = false; }, 0); });
+  bar0.addEventListener('click', e => { if (mv) { e.stopPropagation(); e.preventDefault(); mv = false; } }, true); }   // 끌다 놓으면 클릭 아님
 if (D.rating && D.rating.short) {   // 📊 기술 등급 (트레이딩뷰 방식) — 눌러서 지표별 판정
   const rpop = document.createElement('div'); rpop.className = 'rpop'; rpop.innerHTML = D.rating.html; document.body.appendChild(rpop);
   rpop.onclick = () => { rpop.style.display = 'none'; };
