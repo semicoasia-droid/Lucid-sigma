@@ -272,7 +272,7 @@ function bubDraw(ctx, sz, X, Y, list) {
   items.forEach(it => bubOne(ctx, it.b, it.x, it.y, it.w, h, it.ax, it.ay, fs, pad, BUB_HL && BUB_HL !== it.id ? .75 : 1));
 }
 function bubOne(ctx, b, x, y, w, h, ax, ay, fs, pad, alpha, lit) {
-  const col = b.c || '#9AA0B4', dim = !lit && bubMode() === 'dim', tv = b.imp ? .72 : .58;   // 글자 진하기 (중요한 것은 조금 덜 흐림)
+  const col = b.c || '#9AA0B4', dim = !lit && bubMode() === 'dim', ba = dim ? (b.imp ? .36 : .28) : lit ? .85 : .95;   // 배경 불투명도: 평소 반투명(뒤 캔들이 비침) · 가리키면 85%
   ctx.save(); ctx.globalAlpha = alpha;
   // 꼬리: 상자 가장자리 → 대상 점
   let bx, by, side;
@@ -280,16 +280,14 @@ function bubOne(ctx, b, x, y, w, h, ax, ay, fs, pad, alpha, lit) {
   else { side = ax < x ? 'l' : 'r'; bx = side === 'l' ? x : x + w; by = Math.max(y + 4, Math.min(ay, y + h - 4)); }
   const inside = ay >= y && ay <= y + h && ax >= x && ax <= x + w;
   if (!inside) {
-    if (dim) { ctx.strokeStyle = aAlpha(col, tv * .55); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(Math.max(x, Math.min(bx, x + w)), by); ctx.lineTo(ax, ay); ctx.stroke();
-      ctx.fillStyle = aAlpha(col, tv * .8); ctx.beginPath(); ctx.arc(ax, ay, 1.8, 0, 7); ctx.fill(); }
-    else { const half = 4; ctx.fillStyle = aAlpha(col, .95); ctx.beginPath();
+    { const half = 4; ctx.fillStyle = aAlpha(col, ba); ctx.beginPath();   // 꼬리도 같은 투명도
       if (side === 't' || side === 'b') { const bx2 = Math.max(x + half + 2, Math.min(bx, x + w - half - 2)); ctx.moveTo(bx2 - half, by); ctx.lineTo(ax, ay); ctx.lineTo(bx2 + half, by); }
       else { const by2 = Math.max(y + half, Math.min(by, y + h - half)); ctx.moveTo(bx, by2 - half); ctx.lineTo(ax, ay); ctx.lineTo(bx, by2 + half); }
       ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.arc(ax, ay, 2.6, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(14,17,23,.9)'; ctx.lineWidth = 1; ctx.stroke(); } }
-  if (dim) { ctx.fillStyle = `rgba(14,17,23,${b.imp ? .5 : .38})`; aRR(ctx, x, y, w, h, 5); ctx.fill(); ctx.fillStyle = aAlpha(col, .17); ctx.fill();
-    ctx.strokeStyle = aAlpha(col, tv * .8); ctx.lineWidth = 1; aRR(ctx, x + .5, y + .5, w - 1, h - 1, 5); ctx.stroke(); ctx.fillStyle = aAlpha(col, Math.min(1, tv + .1)); }
-  else { ctx.fillStyle = aAlpha(col, lit ? .9 : .95); aRR(ctx, x, y, w, h, 5); ctx.fill(); ctx.fillStyle = b.fg || '#0E1117'; }
+      ctx.beginPath(); ctx.arc(ax, ay, dim ? 2 : 2.6, 0, 7); ctx.fillStyle = aAlpha(col, dim ? .8 : .95); ctx.fill(); if (!dim) { ctx.strokeStyle = 'rgba(14,17,23,.9)'; ctx.lineWidth = 1; ctx.stroke(); } } }
+  ctx.fillStyle = aAlpha(col, ba); aRR(ctx, x, y, w, h, 5); ctx.fill();
+  if (dim) { ctx.strokeStyle = aAlpha(col, .9); ctx.lineWidth = 1; aRR(ctx, x + .5, y + .5, w - 1, h - 1, 5); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,.95)'; }   // 반투명 배경 + 1px 테두리 + 또렷한 흰 글자
+  else ctx.fillStyle = b.fg || '#0E1117';
   ctx.font = `700 ${fs}px Pretendard, sans-serif`; ctx.textBaseline = 'middle'; ctx.fillText(b.txt, x + pad, y + h / 2 + .5); ctx.textBaseline = 'alphabetic';
   ctx.restore(); }
 // 강조 층: 말풍선에 마우스를 올리거나(PC) 누르면(휴대폰) 가리키는 존·선만 밝게
