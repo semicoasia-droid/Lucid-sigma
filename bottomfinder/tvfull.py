@@ -29,7 +29,8 @@ FULL_CSS = r"""
  #tools button.on{background:#1E2A4A;border-color:#2962FF;color:#fff}
  #tools .tsep{width:24px;height:1px;background:#2A2E39;margin:3px 0;flex:none}
  #lg2{margin-top:2px}
- #lg2 .li{display:flex;align-items:center;gap:4px;white-space:nowrap}
+ #lg2 .li{display:flex;align-items:center;gap:4px;white-space:nowrap;pointer-events:auto;cursor:default}
+ #lg2 .li button{visibility:hidden} #lg2 .li:hover button,#lg2 .li.act button,#lg2 .li.off button[data-a=eye]{visibility:visible}   /* 눈·톱니·X 는 올렸을 때만 (TV 처럼) */
  #lg2 .li.off{opacity:.45}
  #lg2.fold .li{display:none} #lg2 .lgc button{color:#D1D4DC;font-weight:700;background:rgba(42,46,57,.9);line-height:18px;padding:0 7px}
  #lg2 button{pointer-events:auto;background:rgba(30,34,48,.85);border:0;color:#9AA0B4;border-radius:4px;font-size:11px;cursor:pointer;padding:0 5px;line-height:17px}
@@ -1222,8 +1223,9 @@ function removeInd(u) { PREF.ind = PREF.ind.filter(x => x.u !== u); savePref(); 
 const lg2 = document.getElementById('lg2');
 function renderLg2() {
   const ovs = PREF.ind.filter(x => IND[x.id] && IND[x.id].ov);   // '지표 N ▾' 칩: 눌러서 이름표를 접고 펼침
-  lg2.classList.toggle('fold', !!PREF.lgFold);
-  lg2.innerHTML = (ovs.length ? `<div class="lgc"><button data-a="fold" title="지표 이름표 접기/펴기">지표 ${ovs.length} ${PREF.lgFold ? '▸' : '▾'}</button></div>` : '') + ovs.map(inst => { const def = IND[inst.id], p = pOf(inst);
+  const fold = PREF.lgFold ?? ovs.length >= 4;   // 4개 이상이면 처음엔 접어 둠
+  lg2.classList.toggle('fold', !!fold);
+  lg2.innerHTML = (ovs.length ? `<div class="lgc"><button data-a="fold" title="지표 이름표 접기/펴기">지표 ${ovs.length} ${fold ? '▸' : '▾'}</button></div>` : '') + ovs.map(inst => { const def = IND[inst.id], p = pOf(inst);
     return `<div class="li${inst.hide ? ' off' : ''}" data-u="${inst.u}"><span style="color:${colOf(inst, 0)}">●</span> <span>${def.lab(p)}</span> <span class="lv"></span>
       <button data-a="eye" title="숨기기/보이기" style="opacity:${inst.hide ? .45 : 1}">${svg('eye', 13)}</button><button data-a="set" title="설정">${svg('gear', 13)}</button><button data-a="del" title="지우기">✕</button></div>`; }).join('');
   legCustom();
@@ -1235,7 +1237,8 @@ function legCustom(i) {
     el.querySelector('.lv').innerHTML = out.filter(o => o.v).map((o, j) => `<b style="color:${colOf(inst, j)}">${fmtV(def, o.v[i])}</b>`).join(' '); });
 }
 lg2.addEventListener('click', e => { const b = e.target.closest('button'), row = e.target.closest('.li');
-  if (b && b.dataset.a === 'fold') { PREF.lgFold = !PREF.lgFold; savePref(); renderLg2(); return; }
+  if (b && b.dataset.a === 'fold') { PREF.lgFold = !lg2.classList.contains('fold'); savePref(); renderLg2(); return; }
+  if (!b && row) { const on = !row.classList.contains('act'); lg2.querySelectorAll('.li.act').forEach(x => x.classList.remove('act')); row.classList.toggle('act', on); return; }   // 휴대폰: 이름을 누르면 아이콘 보이기
   if (!b || !row) return; const u = row.dataset.u;
   if (b.dataset.a === 'del') removeInd(u); else if (b.dataset.a === 'set') openSet(u);
   else { const inst = PREF.ind.find(x => x.u === u); if (inst) { inst.hide = !inst.hide; savePref(); applyInds(); } } });

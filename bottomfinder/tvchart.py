@@ -517,29 +517,21 @@ class Overlay {
           ctx.fillText(`🧱 호가 벽 · OKX ${D.coin}-USDT 현물 · ${g.at.toLocaleTimeString()} (10초마다)`, 8, sz.height - (HS.lqh ? 26 : 10));
         }
       }
-      if (this.zones) {
-        const z = this.zones;
-        ctx.font = '600 10.5px Pretendard, sans-serif'; const ZB = [], useB = typeof bubDraw === 'function', vr0 = ts.getVisibleLogicalRange() || {from: 0};
+      if (this.zones) {   // 매물대: 회색 박스 (옅은 채움 + 1px 테두리 · 시작 봉부터 오른쪽 끝) · 오른쪽 회색 분포 막대 · POC 노랑 실선
+        const z = this.zones, maxv = Math.max(...z.bins) || 1, W = sz.width * (MOBILE ? 0.2 : 0.16), LB = [];
         z.list.forEach(r => { const y1 = s.priceToCoordinate(r.hi), y2 = s.priceToCoordinate(r.lo); if (y1 == null || y2 == null) return;
-          ctx.fillStyle = r.kind === 'S' ? 'rgba(118,255,122,.10)' : r.kind === 'R' ? 'rgba(255,235,59,.13)' : 'rgba(255,171,64,.13)';
-          const xa = ts.logicalToCoordinate(r.a ?? 0);   // 시작 봉부터 차트 오른쪽 끝(가격 칸 바로 앞)까지
-          const x0 = xa == null ? 0 : Math.max(0, xa), x1 = sz.width; if (x1 <= x0) return;
-          ctx.fillRect(x0, y1, x1 - x0, Math.max(2, y2 - y1));
-          ctx.fillStyle = r.kind === 'S' ? 'rgba(118,255,122,.6)' : r.kind === 'R' ? 'rgba(255,235,59,.65)' : 'rgba(255,171,64,.65)';
-          if (xa != null && xa >= 0) ctx.fillRect(x0, y1, 2, Math.max(2, y2 - y1));   // 시작 표시 (화면 안에 있을 때만)
-          const zt = `${r.kind === 'S' ? '지지 매물대' : r.kind === 'R' ? '저항 매물대' : '현재가 매물대'} ${(r.share * 100).toFixed(0)}%`;
-          if (useB) ZB.push({txt: zt, c: r.kind === 'S' ? '#76FF7A' : r.kind === 'R' ? '#FFEB3B' : '#FFAB40', i: Math.min(N - 1, Math.max(r.a ?? 0, Math.ceil(vr0.from) + 1)), p: r.hi, dir: -1, mode: 'l', tg: {box: [r.a ?? vr0.from, N + 400, r.lo, r.hi]}});
-          else ctx.fillText(zt, 8, Math.min(y2 - 3, y1 + 12)); });
-        // 오른쪽 매물 분포 막대 (가격대별 거래량)
-        const maxv = Math.max(...z.bins) || 1, W = sz.width * 0.16;
+          const xa = ts.logicalToCoordinate(r.a ?? 0), x0 = xa == null ? 0 : Math.max(0, xa), x1 = sz.width; if (x1 <= x0) return;
+          ctx.fillStyle = 'rgba(120,123,134,.10)'; ctx.fillRect(x0, y1, x1 - x0, Math.max(2, y2 - y1));
+          ctx.strokeStyle = 'rgba(120,123,134,.6)'; ctx.lineWidth = 1; ctx.strokeRect(Math.round(x0) + .5, Math.round(y1) + .5, Math.round(x1 - x0) - 1, Math.max(1, Math.round(y2 - y1) - 1));
+          LB.push({a: r.a ?? 0, b: N + 400, lo: r.lo, hi: r.hi, c: '#B2B5BE', s: `${r.kind === 'S' ? '지지 매물대' : r.kind === 'R' ? '저항 매물대' : '현재가 매물대'} ${(r.share * 100).toFixed(0)}%`}); });
         z.bins.forEach((v, k) => { const y1 = s.priceToCoordinate(z.lo + (k + 1) * z.w), y2 = s.priceToCoordinate(z.lo + k * z.w); if (y1 == null || y2 == null) return;
-          const w = v / maxv * W; ctx.fillStyle = k === z.poc ? 'rgba(255,171,64,.32)' : 'rgba(154,160,180,.13)';
+          const w = v / maxv * W; ctx.fillStyle = k === z.poc ? 'rgba(255,235,59,.35)' : 'rgba(120,123,134,.25)';
           ctx.fillRect(sz.width - w - 2, y1 + 0.5, w, Math.max(1, y2 - y1 - 1)); });
-        const yp = s.priceToCoordinate(z.lo + (z.poc + 0.5) * z.w);
-        if (yp != null) { ctx.strokeStyle = 'rgba(255,171,64,.55)'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(0, yp); ctx.lineTo(sz.width, yp); ctx.stroke(); ctx.setLineDash([]);
-          if (useB) ZB.push({txt: 'POC 가장 많이 거래된 가격', c: '#FFAB40', p: z.lo + (z.poc + 0.5) * z.w, mode: 'r', tg: {hl: z.lo + (z.poc + 0.5) * z.w}});
-          else { ctx.fillStyle = 'rgba(255,171,64,.9)'; ctx.fillText('POC (가장 많이 거래된 가격)', Math.max(8, sz.width * 0.84 - 150), yp - 4); } }
-        if (ZB.length) bubDraw(ctx, sz, i => ts.logicalToCoordinate(i), p => s.priceToCoordinate(p), ZB);
+        const pp = z.lo + (z.poc + 0.5) * z.w, yp = s.priceToCoordinate(pp);
+        if (yp != null) { ctx.strokeStyle = 'rgba(255,235,59,.75)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, Math.round(yp) + .5); ctx.lineTo(sz.width, Math.round(yp) + .5); ctx.stroke();
+          ctx.font = '600 10.5px Pretendard, sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,235,59,.95)'; ctx.textBaseline = 'bottom'; ctx.fillText(`POC ${f(pp)}`, sz.width - W - 8, yp - 2); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; }
+        if (LB.length && typeof boxLabels === 'function') boxLabels(ctx, sz, i => ts.logicalToCoordinate(i), p => s.priceToCoordinate(p), LB);
+        else { ctx.font = '600 10.5px Pretendard, sans-serif'; ctx.fillStyle = 'rgba(178,181,190,.9)'; LB.forEach(o => { const y = s.priceToCoordinate(o.hi); if (y != null) ctx.fillText(o.s, 8, y + 12); }); }
       }
       if (this.cloud) {
         const {A, B} = this.cloud, r = ts.getVisibleLogicalRange(); if (!r) return;
@@ -575,7 +567,7 @@ const OV = {
        off: () => { overlay.cloud = null; overlay.update(); }},
   trend: {lbl: '추세선', make: () => autoTrend().map(t => {
        const arr = new Array(N).fill(null); [t.i, t.j, N - 1].forEach(m => arr[m] = t.base + t.slope * (m - t.i));
-       return [arr, t.isLow ? '#00E676' : '#FF5252', 2, 0, t.isLow ? '지지 추세선' : '저항 추세선', false, true]; })},
+       return [arr, t.isLow ? '#22AB94' : '#F7525F', 1, 0, '', false, false]; })},   // 추세선: 선만 (지지 청록 · 저항 빨강 1px)
 };
 const ovSeries = {};
 function setOv(k, on) {

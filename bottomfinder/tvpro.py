@@ -119,12 +119,11 @@ Object.assign(IND, {
     calc: p => { const a = sma(V, p.n); return [{h: V.map((v, i) => a[i] ? (v || 0) / a[i] : null)}]; }, lab: p => `RVOL ${p.n}`},
 
   // ---- ★ 프리미엄 분석 도구 (이 앱 방식으로 새로 만든 것 · 참고용 표시) ----
-  sig: {nm: '신호 합의 화살표', pro: 1, al: 'buy sell signal arrow consensus 매수 매도 신호 화살표 합의 강도', cat: 'trend', ov: 1, ps: [['th', '합의 기준 (6개 중)', 4], ['flt', '횡보장 거르기 (1 켬 · 0 끔)', 1]], cs: ['#00E676', '#FF5252'],
+  sig: {nm: '신호 합의 화살표', pro: 1, al: 'buy sell signal arrow consensus 매수 매도 신호 화살표 합의 강도', cat: 'trend', ov: 1, ps: [['th', '합의 기준 (6개 중)', 4], ['flt', '횡보장 거르기 (1 켬 · 0 끔)', 1]], cs: ['#089981', '#F23645'],
     desc: '이평 · MACD · RSI · 슈퍼트렌드 · 200일선 · ADX 6가지가 한쪽으로 모이면 화살표 (숫자 = 강도) · 마감된 봉으로만 계산해 나중에 바뀌지 않고, 횡보장 신호는 걸러요', sd: '6가지 지표가 같은 방향',
     calc: () => [], lab: p => `신호 합의 ${p.th}/6`,
     draw: (p, inst) => { const ev = prSignals(Math.max(2, Math.min(6, Math.round(p.th))), p.flt).filter(e => e.i > N - 260).slice(-prMax() * 2), fg = [];
-      ev.forEach(e => fg.push({pill: {i: e.i, p: e.dir > 0 ? L[e.i] : H[e.i], dy: e.dir > 0 ? 16 : -16, txt: `${e.dir > 0 ? '▲ 상승' : '▼ 하락'} 합의 ${Math.abs(e.s)}/6`,
-        c: e.dir > 0 ? prCol(inst, 0, '#00E676') : prCol(inst, 1, '#FF5252'), fg: '#0E1117', al: 'c', small: 1}}));
+      ev.forEach(e => fg.push({tri: {i: e.i, p: e.dir > 0 ? L[e.i] : H[e.i], dir: e.dir, c: e.dir > 0 ? prCol(inst, 0, '#089981') : prCol(inst, 1, '#F23645')}}));
       return {fg}; }},
   tgt: {nm: '목표가 · 손절가 자동 (ATR)', pro: 1, al: 'target stop loss take profit atr 목표가 손절가 익절 tp sl', cat: 'trend', ov: 1, ps: [['m', '손절 거리 (ATR 배수)', 1.5], ['th', '신호 합의 기준', 4], ['flt', '횡보장 거르기 (1 켬 · 0 끔)', 1]], cs: ['#00E676', '#FF5252', '#90A4AE'],
     desc: '가장 최근 합의 신호 자리에서 손절(ATR × 배수)과 목표 1R · 2R · 3R 을 그어 줘요', sd: '최근 신호의 목표·손절',
@@ -140,7 +139,7 @@ Object.assign(IND, {
   smc: {nm: '시장 구조 (BOS · CHoCH)', pro: 1, al: 'smc smart money structure bos choch hh hl lh ll 스마트머니 구조 돌파 전환', cat: 'trend', ov: 1, ps: [['k', '꼭짓점 강도 (좌우 봉)', 5]], cs: ['#00E676', '#FF5252'],
     desc: '꼭짓점에 HH·HL·LH·LL 표시 + 구조 돌파(BOS: 같은 방향 이어짐) · 전환(CHoCH: 방향이 바뀜)', sd: '고점·저점 구조와 전환',
     calc: () => [], lab: p => `시장 구조 ${p.k}`,
-    draw: (p, inst) => { const k = Math.max(2, Math.round(p.k)), sw = prSw(k, Math.max(0, N - 400)), fg = [], up = prCol(inst, 0, '#00E676'), dn = prCol(inst, 1, '#FF5252');
+    draw: (p, inst) => { const k = Math.max(2, Math.round(p.k)), sw = prSw(k, Math.max(0, N - 400)), fg = [], up = prCol(inst, 0, '#00BCD4'), dn = prCol(inst, 1, '#E91E63');
       const pts = sw.hs.map(i => ({i, p: H[i], hi: 1})).concat(sw.ls.map(i => ({i, p: L[i], hi: 0}))).sort((a, b) => a.i - b.i);
       let lh = null, ll0 = null; const labs = [];
       pts.forEach(q => { if (q.hi) { if (lh) labs.push({i: q.i, p: q.p, t: q.p > lh.p ? 'HH' : 'LH', hi: 1}); lh = q; } else { if (ll0) labs.push({i: q.i, p: q.p, t: q.p > ll0.p ? 'HL' : 'LL', hi: 0}); ll0 = q; } });
@@ -171,13 +170,13 @@ Object.assign(IND, {
       sw.ls.forEach(i => { const v = L[i]; for (let j = i + k + 1; j < Math.min(N, i + 60); j++) { if (C[j] < v) break; if (L[j] < v) { sweeps.push({j, p: L[j], hi: 0}); break; } } });
       sweeps.sort((x, y) => x.j - y.j).slice(-(MOBILE ? 4 : 7)).forEach(s => fg.push({pill: {i: s.j, p: s.p, dy: s.hi ? -12 : 12, txt: s.hi ? '위 쓸고 감' : '아래 쓸고 감', c: c2, fg: '#fff', al: 'c', small: 1}}));
       return {fg}; }},
-  pdz: {nm: '비싼 구간 · 싼 구간', pro: 1, al: 'premium discount equilibrium 프리미엄 디스카운트 균형 비싼 싼', cat: 'trend', ov: 1, ps: [['n', '범위 (최근 몇 봉)', 120]], cs: ['#FF5252', '#00E676'],
+  pdz: {nm: '비싼 구간 · 싼 구간', pro: 1, al: 'premium discount equilibrium 프리미엄 디스카운트 균형 비싼 싼', cat: 'trend', ov: 1, ps: [['n', '범위 (최근 몇 봉)', 120]], cs: ['#F23645', '#089981'],
     desc: '최근 범위의 위쪽 절반 = 비싼 구간 · 아래쪽 절반 = 싼 구간 · 가운데 = 균형선', sd: '지금 비싼지 싼지',
     calc: () => [], lab: p => `비싼·싼 구간 ${p.n}`,
     draw: (p, inst) => { const n = Math.min(N, Math.max(10, Math.round(p.n))), a = N - n; let hi = -Infinity, lo = Infinity; for (let i = a; i < N; i++) { hi = Math.max(hi, H[i]); lo = Math.min(lo, L[i]); }
-      const mid = (hi + lo) / 2, E = N - 1 + (MOBILE ? 6 : 12), r = prCol(inst, 0, '#FF5252'), g = prCol(inst, 1, '#00E676'), pos = hi > lo ? Math.round((C[N - 1] - lo) / (hi - lo) * 100) : 50;
-      return {bg: [{box: [a, E, mid + (hi - mid) * .5, hi], c: r, al: .09}, {box: [a, E, lo, mid - (mid - lo) * .5], c: g, al: .09}],
-        fg: [{seg: [a, mid, E, mid], c: '#B0BEC5', w: 1, dash: [6, 4]}, {tag: {p: hi, txt: '비싼 구간', c: r}}, {tag: {p: lo, txt: '싼 구간', c: g}}, {tag: {p: mid, txt: `균형 · 지금 ${pos}% 위치`, c: '#B0BEC5'}}]}; }},
+      const mid = (hi + lo) / 2, E = N - 1 + (MOBILE ? 6 : 12), r = prCol(inst, 0, '#F23645'), g = prCol(inst, 1, '#089981'), pos = hi > lo ? Math.round((C[N - 1] - lo) / (hi - lo) * 100) : 50;
+      return {bg: [{box: [a, E, mid + (hi - mid) * .5, hi], c: r, al: .06, lab: '비싼 구간'}, {box: [a, E, lo, mid - (mid - lo) * .5], c: g, al: .06, lab: '싼 구간'}],
+        fg: [{seg: [a, mid, E, mid], c: '#B0BEC5', w: 1, dash: [6, 4]}, {lt: {p: mid, s: `균형 · 지금 ${pos}% 위치`, c: '#B0BEC5', i: a}}]}; }},
   mtf: {nm: '다중 시간대 추세 표', pro: 1, al: 'mtf multi timeframe dashboard 다중 시간대 추세 표 대시보드', cat: 'trend', ov: 1, ps: [['a', '빠른 평균', 20], ['b', '느린 평균', 50]], cs: ['#00E676', '#FF5252'],
     desc: '지금 봉과 더 긴 봉(예: 1시간 · 4시간 · 일 · 주)의 추세를 한 줄씩 표로 — 같은 방향이 많을수록 힘이 센 것', sd: '여러 봉의 추세 한눈에',
     calc: () => [], lab: () => '다중 시간대 표',
@@ -205,7 +204,7 @@ Object.assign(IND, {
         bg.push({box: [e.i - .45, e.i + .45, L[e.i], H[e.i]], c, al: .22});
         fg.push({pill: {i: e.i, p: upc ? H[e.i] : L[e.i], dy: upc ? -12 : 12, txt: `×${e.r.toFixed(1)}`, c, fg: '#0E1117', al: 'c', small: 1, tg: {box: [e.i - .45, e.i + .45, L[e.i], H[e.i]]}}}); });
       return {fg, bg}; }},
-  div: {nm: '다이버전스 자동 (RSI · MACD)', pro: 1, al: 'divergence rsi macd bullish bearish 다이버전스 괴리 강세 약세', cat: 'osc', ov: 1, ps: [['k', '꼭짓점 강도', 5], ['src', '기준 (1=RSI · 2=MACD · 3=둘 다)', 3]], cs: ['#00E676', '#FF5252'],
+  div: {nm: '다이버전스 자동 (RSI · MACD)', pro: 1, al: 'divergence rsi macd bullish bearish 다이버전스 괴리 강세 약세', cat: 'osc', ov: 1, ps: [['k', '꼭짓점 강도', 5], ['src', '기준 (1=RSI · 2=MACD · 3=둘 다)', 3]], cs: ['#00BCD4', '#E91E63'],
     desc: '가격은 더 내려갔는데 RSI·MACD 는 덜 내려가면 강세(반등 힘) · 반대면 약세 — 가격 위에 선으로', sd: '가격과 지표가 어긋난 곳',
     calc: () => [], lab: () => '다이버전스',
     draw: (p, inst) => { const k = Math.max(2, Math.round(p.k)), sw = prSw(k, Math.max(0, N - 300)), fg = [], up = prCol(inst, 0, '#00E676'), dn = prCol(inst, 1, '#FF5252');
@@ -218,8 +217,8 @@ Object.assign(IND, {
         if (names.length) found.push({a, b, pa, pb, hi, names}); } };
       scan(sw.ls, 0); scan(sw.hs, 1);
       found.sort((x, y) => x.b - y.b).slice(-(MOBILE ? 3 : 6)).forEach(d => { const c = d.hi ? dn : up;
-        fg.push({seg: [d.a, d.pa, d.b, d.pb], c, w: 2});
-        fg.push({pill: {i: d.b, p: d.pb, dy: d.hi ? -14 : 14, txt: `${d.hi ? '약세' : '강세'} 다이버전스 · ${d.names.join('·')}`, c, fg: '#0E1117', al: 'c', small: 1, tg: {seg: [d.a, d.pa, d.b, d.pb]}}}); });
+        fg.push({seg: [d.a, d.pa, d.b, d.pb], c, w: 1.2});
+        if (!found.some(e => e !== d && e.hi === d.hi && e.b > d.b && e.b - d.b < 12)) fg.push({txt2: {i: d.b, p: d.pb, dy: d.hi ? -5 : 5, s: `${d.hi ? '약세' : '강세'} 다이버`, c}}); });   // 가까이 겹치면 마지막 것만 글자
       return {fg}; }},
   tcloud: {nm: '추세 구름 (리본)', pro: 1, al: 'trend cloud ribbon 추세 구름 리본 세기', cat: 'trend', ov: 1, ps: [['a', '빠른 EMA', 20], ['b', '느린 EMA', 50]], cs: ['#00E676', '#FF5252'],
     desc: '빠른·느린 평균 사이를 색으로 채움 — 초록 = 오름 · 빨강 = 내림, 진할수록 추세가 센 것', sd: '추세 방향과 세기를 색으로',
@@ -268,11 +267,10 @@ Object.assign(IND, {
       lv.sort((x, y) => x.v - y.v); const zs = [];
       lv.forEach(l => { const z = zs[zs.length - 1]; if (z && l.v - z.hi <= a * .35) { z.hi = l.v; z.s += l.w; z.nm.add(l.nm); } else zs.push({lo: l.v, hi: l.v, s: l.w, nm: new Set([l.nm])}); });
       const best = zs.filter(z => z.s >= p.min).sort((x, y) => y.s - x.s).slice(0, MOBILE ? 3 : 5), c = prCol(inst, 0, '#FFD54F'), E = N - 1 + (MOBILE ? 6 : 12), bg = [], fg = [];
-      best.forEach(z => { const h = Math.max(z.hi - z.lo, a * .15), mid = (z.lo + z.hi) / 2; bg.push({box: [N - 60, E, mid - h / 2, mid + h / 2], c, al: Math.min(.3, .07 + z.s * .025), line: 1});
-        fg.push({tag: {p: mid, txt: `겹침 ${z.s % 1 ? z.s.toFixed(1) : z.s}점 · ${[...z.nm].slice(0, 3).join('·')}`, c, tg: {box: [N - 60, E, mid - h / 2, mid + h / 2]}}}); });
+      best.forEach(z => { const h = Math.max(z.hi - z.lo, a * .15), mid = (z.lo + z.hi) / 2; bg.push({box: [N - 60, E, mid - h / 2, mid + h / 2], c, al: Math.min(.12, .06 + z.s * .01), lab: `겹침 ${z.s % 1 ? z.s.toFixed(1) : z.s}점 · ${[...z.nm].slice(0, 3).join('·')}`}); });
       if (!best.length) fg.push({note: '기준 점수 이상 겹친 가격대가 없어요'});
       return {bg, fg}; }},
-  srz: {nm: '지지·저항 존 강도', pro: 1, al: 'support resistance zone strength 지지 저항 존 강도 매물', cat: 'trend', ov: 1, ps: [['k', '꼭짓점 강도', 4]], cs: ['#00E676', '#FF5252'],
+  srz: {nm: '지지·저항 존 강도', pro: 1, al: 'support resistance zone strength 지지 저항 존 강도 매물', cat: 'trend', ov: 1, ps: [['k', '꼭짓점 강도', 4]], cs: ['#089981', '#F23645'],
     desc: '여러 번 멈춘 가격을 띠(존)로 — 닿은 횟수와 그때 거래량으로 강도 ★ 1~5', sd: '여러 번 멈춘 가격 띠',
     calc: () => [], lab: () => '지지·저항 존',
     draw: (p, inst) => { const k = Math.max(2, Math.round(p.k)), sw = prSw(k, Math.max(0, N - 400)), a = prLast(prA(14)) || Math.abs(C[N - 1]) * .01, px = C[N - 1], va = sma(V, 20);
@@ -280,9 +278,9 @@ Object.assign(IND, {
       const zs = []; pts.forEach(q => { const z = zs[zs.length - 1]; if (z && q.v - z.hi <= a * .5) { z.hi = q.v; z.n++; z.w += q.w; z.a = Math.min(z.a, q.i); } else zs.push({lo: q.v, hi: q.v, n: 1, w: q.w, a: q.i}); });   // a = 이 존에 처음 닿은 봉
       const good = zs.filter(z => z.n >= 2), sup = good.filter(z => z.hi < px).sort((x, y) => y.hi - x.hi).slice(0, MOBILE ? 2 : 3), res = good.filter(z => z.lo >= px).sort((x, y) => x.lo - y.lo).slice(0, MOBILE ? 2 : 3);
       const E = N - 1 + (MOBILE ? 6 : 12), bg = [], fg = [];
-      sup.concat(res).forEach(z => { const isS = z.hi < px, c = isS ? prCol(inst, 0, '#00E676') : prCol(inst, 1, '#FF5252'), st = Math.max(1, Math.min(5, Math.round(z.n + z.w / 2 - 1)));
-        const h = Math.max(z.hi - z.lo, a * .25), mid = (z.lo + z.hi) / 2; bg.push({box: [z.a, E, mid - h / 2, mid + h / 2], c, al: .05 + st * .035});   // 처음 닿은 봉부터
-        fg.push({tag: {p: mid, txt: `${isS ? '지지' : '저항'} 존 ★${st} · ${z.n}번`, c, tg: {box: [z.a, E, mid - h / 2, mid + h / 2]}}}); });
+      sup.concat(res).forEach(z => { const isS = z.hi < px, c = isS ? prCol(inst, 0, '#089981') : prCol(inst, 1, '#F23645'), st = Math.max(1, Math.min(5, Math.round(z.n + z.w / 2 - 1)));
+        const h = Math.max(z.hi - z.lo, a * .25), mid = (z.lo + z.hi) / 2;   // 처음 닿은 봉부터 · 강할수록 조금 진하게 (8~12%)
+        bg.push({box: [z.a, E, mid - h / 2, mid + h / 2], c, al: .07 + st * .01, lab: `${isS ? '지지' : '저항'} 존 ★${st} · ${z.n}번`}); });
       return {bg, fg}; }},
   bt: {nm: '신호 성적표 (과거 검증)', pro: 1, al: 'backtest win rate 백테스트 승률 성적 과거 검증', cat: 'trend', ov: 1, ps: [['h', '몇 봉 뒤 결과', 10], ['th', '신호 합의 기준', 4], ['flt', '횡보장 거르기 (1 켬 · 0 끔)', 1], ['k', '최근 신호 몇 개 보기', 5]], cs: ['#00E676', '#FF5252'],
     desc: "이 종목에서 '신호 합의'가 과거에 나온 뒤 h봉 뒤 결과 — 횟수 · 맞은 비율 · 평균 (과거일 뿐 미래를 보장하지 않아요)", sd: '이 종목에서 신호가 맞았나',
@@ -372,7 +370,7 @@ Object.assign(IND, {
           {pill: {i: E, p: dn, dy: 1, txt: `예상 아래 ${f(dn)}${tot ? ` · 과거 ${Math.round(hit / tot * 100)}% 범위 안` : ''}`, c: col, al: 'c', tg: {pts: [[N - 1, c0], [E, dn]]}}},
           ...(mean != null ? [{tag: {p: mean, txt: `평균 회귀선 ${f(mean)}`, c: prCol(inst, 1, '#B0BEC5')}}] : [])]}; }},
   obx: {nm: '오더블록 정밀 (신뢰도 · 브레이커)', pro: 1, al: 'order block breaker mitigation smc ict 오더블록 브레이커 완화 미완화 신뢰도', cat: 'trend', ov: 1,
-    ps: [['d', '급등락 기준 (ATR 배수)', 1.5], ['n', '최근 몇 봉에서', 300]], cs: ['#00E676', '#FF5252', '#FFB74D'],
+    ps: [['d', '급등락 기준 (ATR 배수)', 1.5], ['n', '최근 몇 봉에서', 300]], cs: ['#2962FF', '#FF9800', '#787B86'],
     desc: '크게 오르기(내리기) 직전 마지막 반대 캔들 = 오더블록. 점수(0~100) = 움직인 크기 · 거래량 · 구조 돌파 여부. 미완화 = 아직 안 돌아옴 · 완화 = 한 번 닿음 · 브레이커 = 뚫려서 역할이 바뀜', sd: '점수 붙은 오더블록',
     calc: () => [], lab: () => '오더블록 정밀',
     draw: (p, inst) => { const a = prA(14), va = sma(V, 20), E = N - 1 + (MOBILE ? 6 : 12), from = Math.max(12, N - Math.round(p.n)), obs = [];
@@ -388,25 +386,25 @@ Object.assign(IND, {
       const px = C[N - 1], keep = [];
       obs.filter(o => o.st !== 'dead').sort((x, y) => y.sc - x.sc).forEach(o => { if (!keep.some(k => k.lo <= o.hi && o.lo <= k.hi)) keep.push(o); });
       const pick = st => keep.filter(st).sort((x, y) => Math.abs((x.lo + x.hi) / 2 - px) - Math.abs((y.lo + y.hi) / 2 - px));
-      const sel = pick(o => o.st !== 'brk' && o.bull).slice(0, MOBILE ? 2 : 3).concat(pick(o => o.st !== 'brk' && !o.bull).slice(0, MOBILE ? 2 : 3), pick(o => o.st === 'brk').slice(0, 2));
+      const sel = pick(o => o.st !== 'brk' && o.bull).slice(0, MOBILE ? 1 : 2).concat(pick(o => o.st !== 'brk' && !o.bull).slice(0, MOBILE ? 1 : 2), pick(o => o.st === 'brk').slice(0, 1));   // 가까운 것만
       const bg = [], fg = [];
-      sel.forEach(o => { const brk = o.st === 'brk', c = brk ? prCol(inst, 2, '#FFB74D') : o.bull ? prCol(inst, 0, '#00E676') : prCol(inst, 1, '#FF5252');
-        bg.push({box: [o.i - .4, E, o.lo, o.hi], c, al: o.st === 'fresh' ? .16 : .09, line: 1});
-        const role = brk ? (o.bull ? '브레이커 (이제 저항)' : '브레이커 (이제 지지)') : `${o.bull ? '강세' : '약세'} OB`, below = o.hi < px;
-        fg.push({pill: {i: o.i, p: below ? o.lo : o.hi, dy: below ? 1 : -1, txt: `${role} ${o.sc}점 · ${o.st === 'fresh' ? '미완화' : o.st === 'mit' ? '완화' : '뚫림'}`, c, al: 'c', tg: {box: [o.i - .4, E, o.lo, o.hi]}}}); });
+      sel.forEach(o => { const brk = o.st === 'brk', c = brk ? prCol(inst, 2, '#787B86') : o.bull ? prCol(inst, 0, '#2962FF') : prCol(inst, 1, '#FF9800');
+        const role = brk ? (o.bull ? '브레이커 (이제 저항)' : '브레이커 (이제 지지)') : `${o.bull ? '강세' : '약세'} OB`;
+        bg.push({box: [o.i - .4, E, o.lo, o.hi], c, al: brk ? .06 : o.st === 'fresh' ? .12 : .08, hatch: brk ? 1 : 0, lab: `${role} ${o.sc}점 · ${o.st === 'fresh' ? '미완화' : o.st === 'mit' ? '완화' : '뚫림'}`}); });
       return {bg, fg}; }},
   vprof: {nm: '거래량 프로필 (POC · VAH · VAL)', pro: 1, al: 'volume profile vpvr fixed range session poc vah val value area 거래량 프로필 매물대 가치 영역', cat: 'vol', ov: 1, vis: 1,
-    ps: [['mode', '범위 (1 보이는 화면 · 2 최근 n봉 · 3 구간별)', 1], ['n', '최근 몇 봉 (2번)', 200], ['rows', '가격 칸 수', 24], ['va', '가치 영역 %', 70]], cs: ['#FFAB40', '#4FC3F7', '#9AA0B4'],
+    ps: [['mode', '범위 (1 보이는 화면 · 2 최근 n봉 · 3 구간별)', 1], ['n', '최근 몇 봉 (2번)', 200], ['rows', '가격 칸 수', 24], ['va', '가치 영역 %', 70]], cs: ['#FFEB3B', '#787B86', '#787B86'],
     desc: '가격대별로 거래된 양을 막대로 — POC = 가장 많이 거래된 가격 · VAH/VAL = 거래의 70%가 몰린 위·아래 끝. 보이는 화면 · 고정 범위 · 하루(주)별로 고를 수 있어요', sd: '가격대별 거래량 막대',
     calc: () => [], lab: p => `거래량 프로필 ${['', '보이는 화면', `최근 ${p.n}봉`, '구간별'][Math.round(p.mode)] || ''}`,
-    draw: (p, inst) => { const rows = Math.max(8, Math.min(60, Math.round(p.rows))), mode = Math.round(p.mode), bg = [], fg = [], cP = prCol(inst, 0, '#FFAB40'), cV = prCol(inst, 1, '#4FC3F7'), cB = prCol(inst, 2, '#9AA0B4'), E = N - 1 + (MOBILE ? 6 : 12);
+    draw: (p, inst) => { const rows = Math.max(8, Math.min(60, Math.round(p.rows))), mode = Math.round(p.mode), bg = [], fg = [], cP = prCol(inst, 0, '#FFEB3B'), cV = prCol(inst, 1, '#787B86'), cB = prCol(inst, 2, '#787B86'), E = N - 1 + (MOBILE ? 6 : 12);
       const one = (a, b, x0, len, lab) => { const pr = prProfile(a, b, rows, p.va); if (!pr) return;
         for (let r = 0; r < rows; r++) { const lo = pr.lo + r * pr.w, hi = lo + pr.w * .92, inVA = lo >= pr.val - 1e-9 && lo < pr.vah - 1e-9, fr = pr.tot[r] / pr.mx;
-          if (len == null) bg.push({hbar: [lo, hi, fr], c: r === pr.poc ? cP : inVA ? cV : cB, al: r === pr.poc ? .55 : inVA ? .32 : .2});
+          if (len == null) bg.push({hbar: [lo, hi, fr], c: r === pr.poc ? cP : inVA ? cV : cB, al: r === pr.poc ? .35 : inVA ? .3 : .16});
           else bg.push({noext: 1, box: [x0, x0 + fr * len, lo, hi], c: r === pr.poc ? cP : inVA ? cV : cB, al: r === pr.poc ? .5 : inVA ? .3 : .18}); }
         const x1 = len == null ? E : x0 + len;
-        fg.push({seg: [a, pr.pocP, x1, pr.pocP], c: cP, w: 1.3}, {seg: [a, pr.vah, x1, pr.vah], c: cV, w: 1, dash: [4, 3]}, {seg: [a, pr.val, x1, pr.val], c: cV, w: 1, dash: [4, 3]});
-        if (lab) { fg.push({tag: {p: pr.pocP, txt: `POC ${f(pr.pocP)}`, c: cP, tg: {hl: pr.pocP}}}, {tag: {p: pr.vah, txt: `VAH ${f(pr.vah)}`, c: cV, tg: {box: [a, x1, pr.val, pr.vah]}}}, {tag: {p: pr.val, txt: `VAL ${f(pr.val)}`, c: cV, tg: {box: [a, x1, pr.val, pr.vah]}}}); } };
+        fg.push({seg: [a, pr.pocP, x1, pr.pocP], c: aAlpha(cP, .85), w: 1}, {seg: [a, pr.vah, x1, pr.vah], c: aAlpha('#B2B5BE', .6), w: 1, dash: [2, 3]}, {seg: [a, pr.val, x1, pr.val], c: aAlpha('#B2B5BE', .6), w: 1, dash: [2, 3]});
+        if (lab) { const dx = len == null ? sz0() * (MOBILE ? .3 : .22) + 8 : null, at = len == null ? null : a;
+          fg.push({lt: {p: pr.pocP, s: `POC ${f(pr.pocP)}`, c: cP, i: at, dx}}, {lt: {p: pr.vah, s: `VAH ${f(pr.vah)}`, c: '#B2B5BE', i: at, dx}}, {lt: {p: pr.val, s: `VAL ${f(pr.val)}`, c: '#B2B5BE', i: at, dx}}); } };
       if (mode === 3) { const key = prPerKey(), segs = []; let s0 = 0; for (let i = 1; i <= N; i++) if (i === N || key(D.t[i]) !== key(D.t[i - 1])) { segs.push([s0, i - 1]); s0 = i; }
         segs.slice(-(MOBILE ? 4 : 8)).forEach(([a, b], k, arr) => one(a, b, a, Math.max(2, (b - a + 1) * .9), k === arr.length - 1)); }
       else { let a, b = N - 1; if (mode === 2) a = Math.max(0, N - Math.round(p.n)); else { const vr = main.timeScale().getVisibleLogicalRange(); a = vr ? Math.max(0, Math.floor(vr.from)) : Math.max(0, N - 150); b = vr ? Math.min(N - 1, Math.ceil(vr.to)) : N - 1; }
@@ -477,9 +475,11 @@ const GN = Object.fromEntries(GRPS);
 
 // ---- 프리미엄 도구 그림 층 (값이 바뀔 때만 다시 계산) ----
 const PR_CACHE = {};
+const sz0 = () => { try { return main.paneSize().width; } catch (e) { return 800; } };   // 차트 칸 너비 (가격 칸 제외)
 class ProLayer {
-  constructor() { this._req = null; const self = this; this._view = {zOrder: () => 'top', renderer: () => ({draw: t => self._draw(t, false), drawBackground: t => self._draw(t, true)})}; }
-  attached({requestUpdate}) { this._req = requestUpdate; } detached() {} updateAllViews() {} paneViews() { return [this._view]; }
+  constructor() { this._req = null; const self = this;   // 겹침 순서: 박스 · 선 (캔들 아래) → 캔들 → 글자 (위)
+    this._vb = {zOrder: () => 'bottom', renderer: () => ({draw: t => self._draw(t, true)})}; this._view = {zOrder: () => 'top', renderer: () => ({draw: t => self._draw(t, false)})}; }
+  attached({requestUpdate}) { this._req = requestUpdate; } detached() {} updateAllViews() {} paneViews() { return [this._vb, this._view]; }
   update() { if (this._req) this._req(); }
   _items() { const out = [];
     (PREF.ind || []).forEach(inst => { const def = IND[inst.id]; if (!def || !def.draw || inst.hide) return; const p = pOf(inst);
@@ -489,22 +489,33 @@ class ProLayer {
       out.push(c.v); });
     return out; }
   _draw(tg, back) { const its = this._items(); if (!its.length) return;
-    tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => { const ts = main.timeScale(), X = i => ts.logicalToCoordinate(i), Y = p => candle.priceToCoordinate(p);
+    tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => { const ts = main.timeScale(), X = i => lgX(ts, i), Y = p => candle.priceToCoordinate(p);
       ctx.save();
       if (back) { its.forEach(R => (R.bg || []).forEach(o => {
           if (o.box) { const [a, b, lo, hi] = o.box, xa = X(a), xb = X(b), y1 = Y(hi), y2 = Y(lo); if ([xa, xb, y1, y2].some(v => v == null)) return;
             const live = !o.noext && Math.max(a, b) > N - 1, x0 = Math.max(-2, Math.min(xa, xb)), x1 = live ? sz.width : Math.min(sz.width, Math.max(xa, xb)); if (x1 <= x0) return;   // 살아 있는 존은 오른쪽 끝까지
             ctx.fillStyle = aAlpha(o.c, o.al || .1); ctx.fillRect(x0, y1, x1 - x0, Math.max(1, y2 - y1));
-            if (o.line) { ctx.strokeStyle = aAlpha(o.c, .5); ctx.lineWidth = 1; ctx.strokeRect(Math.round(x0) + .5, Math.round(y1) + .5, Math.round(x1 - x0) - 1, Math.max(1, Math.round(y2 - y1) - 1)); } }
+            if (o.hatch) { ctx.fillStyle = aPat(ctx, aAlpha(o.c, .3)); ctx.fillRect(x0, y1, x1 - x0, Math.max(1, y2 - y1)); }   // 빗금 = 뚫린(무효) 존만
+            if (!o.noext && !o.noline) { ctx.strokeStyle = aAlpha(o.c, o.hatch ? .4 : .6); ctx.lineWidth = 1; ctx.strokeRect(Math.round(x0) + .5, Math.round(y1) + .5, Math.round(x1 - x0) - 1, Math.max(1, Math.round(y2 - y1) - 1)); }   // 1px 같은 색 테두리
+            else if (o.line) { ctx.strokeStyle = aAlpha(o.c, .5); ctx.lineWidth = 1; ctx.strokeRect(Math.round(x0) + .5, Math.round(y1) + .5, Math.round(x1 - x0) - 1, Math.max(1, Math.round(y2 - y1) - 1)); } }
           else if (o.hbar) { const [lo, hi, fr] = o.hbar, y1 = Y(hi), y2 = Y(lo); if (y1 == null || y2 == null) return; const w = fr * sz.width * (MOBILE ? .3 : .22);
             ctx.fillStyle = aAlpha(o.c, o.al || .2); ctx.fillRect(sz.width - w - 2, Math.min(y1, y2), w, Math.max(1, Math.abs(y2 - y1))); }
           else if (o.poly) { const pts = o.poly.map(([i, v]) => [X(i), Y(v)]); if (pts.some(q => q[0] == null || q[1] == null)) return;
             ctx.fillStyle = aAlpha(o.c, o.al || .1); ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill(); } }));
+        its.forEach(R => (R.fg || []).forEach(o => { if (!o.seg) return; const [a, pa, b, pb] = o.seg, x1 = X(a), x2 = o.ext ? sz.width : X(b), y1 = Y(pa), y2 = Y(pb); if ([x1, x2, y1, y2].some(v => v == null)) return;
+          ctx.strokeStyle = o.c; ctx.lineWidth = o.w || 1; ctx.setLineDash(o.dash || []); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]); }));
         ctx.restore(); return; }
       const tags = [], tables = [], notes = [], BL = [];
+      const LB = []; its.forEach(R => (R.bg || []).forEach(o => { if (o.box && o.lab) LB.push({a: o.box[0], b: o.box[1], lo: o.box[2], hi: o.box[3], c: o.c, s: o.lab}); }));
+      if (LB.length) boxLabels(ctx, sz, X, Y, LB);   // 존 이름: 박스 안 왼쪽 위
       its.forEach(R => { (R.fg || []).forEach(o => {
-        if (o.seg) { const [a, pa, b, pb] = o.seg, x1 = X(a), x2 = X(b), y1 = Y(pa), y2 = Y(pb); if ([x1, x2, y1, y2].some(v => v == null)) return;
-          ctx.strokeStyle = o.c; ctx.lineWidth = o.w || 1; ctx.setLineDash(o.dash || []); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]); }
+        if (o.seg) return;
+        if (o.lt) { const q = o.lt, y = Y(q.p); if (y == null) return; ctx.font = '600 10.5px Pretendard, sans-serif'; const w = ctx.measureText(q.s).width;   // 선 위 작은 글자 (말풍선 아님)
+          ctx.fillStyle = aAlpha(q.c, .95); ctx.textBaseline = 'bottom'; ctx.fillText(q.s, q.i != null && X(q.i) != null ? Math.max(2, Math.min(X(q.i) + 3, sz.width - w - 4)) : sz.width - w - (q.dx || 6), y - 2); ctx.textBaseline = 'alphabetic'; }
+        else if (o.txt2) { const q = o.txt2, x = X(q.i), y = Y(q.p); if (x == null || y == null) return; ctx.font = '600 10px Pretendard, sans-serif';   // 점 옆 작은 글자
+          ctx.fillStyle = q.c; ctx.textAlign = 'center'; ctx.textBaseline = q.dy > 0 ? 'top' : 'bottom'; ctx.fillText(q.s, x, y + q.dy); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; }
+        else if (o.tri) { const q = o.tri, x = X(q.i), y0 = Y(q.p); if (x == null || y0 == null) return; const y = y0 + (q.dir > 0 ? 9 : -9), s = MOBILE ? 4 : 4.5;   // 작은 ▲▼
+          ctx.fillStyle = q.c; ctx.beginPath(); if (q.dir > 0) { ctx.moveTo(x, y); ctx.lineTo(x - s, y + s * 1.6); ctx.lineTo(x + s, y + s * 1.6); } else { ctx.moveTo(x, y); ctx.lineTo(x - s, y - s * 1.6); ctx.lineTo(x + s, y - s * 1.6); } ctx.closePath(); ctx.fill(); }
         else if (o.pill) { const q = o.pill; BL.push({txt: q.txt, c: q.c, fg: q.fg, i: q.i, p: q.p, dir: (q.dy || -1) > 0 ? 1 : -1, mode: q.al === 'l' ? 'l' : 'c', tg: q.tg}); }
         else if (o.tag) tags.push(o.tag); else if (o.note) notes.push(o.note); });
         if (R.table) tables.push(R.table); });

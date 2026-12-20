@@ -61,8 +61,11 @@ AUTO_HTML = r"""
 AUTO_JS = r"""
 // ================= 실시간 자동 분석 · AI 차트패턴 (모두 이 기기 브라우저에서 계산) =================
 const AUTO_ITEMS = [['trend', '추세선'], ['sr', '지지·저항선'], ['chan', '평행 채널'], ['fib', '피보나치'], ['ob', '오더블록'], ['fvg', 'FVG (가격 빈틈)'], ['brk', '이탈·돌파 표시']];
-PREF.auto = Object.assign({on: false, pat: false, trend: true, sr: true, chan: true, fib: true, fibBand: true, ob: true, fvg: true, brk: true},
+PREF.auto = Object.assign({on: false, pat: false, trend: true, sr: true, chan: false, fib: false, fibBand: true, ob: false, fvg: false, brk: true, full: false},
   PREF.auto && typeof PREF.auto === 'object' && !Array.isArray(PREF.auto) ? PREF.auto : {});
+// 예전 기본값(전부 켬)으로 저장된 경우 한 번만 정리: 기본은 추세선 · 가까운 지지·저항 · 패턴 1개 (나머지는 ⚙에서 켜기)
+if (!PREF.auto.v2) Object.assign(PREF.auto, {chan: false, fib: false, ob: false, fvg: false, v2: 1});
+const AFULL = () => !!(PREF.auto && PREF.auto.full);
 Object.assign(ICON, {
   auto: '<path d="M3 18l5-6 4 3 8-9"/><path d="M15 6h5v5"/><path d="M3 21.5h18" stroke-dasharray="2 2.5"/>',
   pat: '<path d="M2.5 16.5l4-8 4 6 3-9 4 8 4-4"/><circle cx="6.5" cy="8.5" r="1.2"/><circle cx="13.5" cy="5.5" r="1.2"/>'});
@@ -92,12 +95,11 @@ function autoCalc(force) {   // force: 설정과 관계없이 모두 계산 (AI 
   const tol = Math.max(A * 0.5, Math.abs(px) * 0.004);
   const R = {lines: [], tags: [], boxes: [], fib: [], chan: null, brk: null, pats: [], cnt: {}, info: {trend: [], levels: [], obs: [], fvgs: [], chan: null}};
   const brk = [];
-  const on = k => force || (PREF.auto.on && PREF.auto[k]);
+  const on = k => force || (PREF.auto.on && (PREF.auto[k] || PREF.auto.full));
   // '자동 추세선'(가격 칸 이름표)이 이미 켜져 있으면 같은 선을 두 번 그리지 않음
   if (on('trend') && (force || !PREF.ov.trend)) { try { autoTrend().forEach(t => { const y = m => t.base + t.slope * (m - t.i), col = t.isLow ? '#26D07C' : '#FF5252';
       R.info.trend.push({isLow: t.isLow, touch: t.touch, now: y(N - 1)});
-      R.lines.push({a: t.i, pa: y(t.i), b: E, pb: y(E), c: col, w: 2.2, dash: t.isLow ? [7, 5] : null});
-      R.tags.push({p: y(E), txt: `${t.isLow ? '지지' : '저항'} 추세선 · ${t.touch}번 닿음`, bg: col, fg: '#0E1117'});
+      R.lines.push({a: t.i, pa: y(t.i), b: E, pb: y(E), c: t.isLow ? '#22AB94' : '#F7525F', w: 1, dash: null});   // 추세선: 선만 (이름표 없음)
       const lv = y(N - 1);
       if (t.isLow && px < lv - tol * 0.3) brk.push({lv, dir: -1}); if (!t.isLow && px > lv + tol * 0.3) brk.push({lv, dir: 1}); });
     R.cnt.trend = R.lines.length; } catch (e) {} }
@@ -110,11 +112,11 @@ function autoCalc(force) {   // force: 설정과 관계없이 모두 계산 (AI 
       // 최근 닿은 것을 보고 원래 역할(지지/저항)을 정함: 아래에서 받쳐 주던 선 = 지지, 위에서 눌러 주던 선 = 저항
       const role = hN * 2 > n ? 'R' : hN * 2 < n ? 'S' : (g.m.find(q => q.i === last).h ? 'R' : 'S');
       return {p, n, first: Math.min(...is), last, role, sc: n * 2 + (last - s0) / W * 3}; });
-    const pick = arr => arr.slice(0, 4).sort((a, b) => b.sc - a.sc).slice(0, 2);
+    const pick = arr => arr.slice(0, 4).sort((a, b) => b.sc - a.sc).slice(0, force || PREF.auto.full ? 2 : 1);   // 기본: 바로 위 · 아래 하나씩
     const sel = pick(lv.filter(l => l.p < px).sort((a, b) => b.p - a.p)).concat(pick(lv.filter(l => l.p >= px).sort((a, b) => a.p - b.p)));
-    sel.forEach(l => { const now = l.p < px ? 'S' : 'R', broke = l.role !== now, col = l.role === 'S' ? '#FFD54F' : '#FF8A65';
-      if (on('sr')) { R.lines.push({a: l.first, pa: l.p, b: E, pb: l.p, c: col, w: 1.2, dash: [4, 4], al: 0.85});
-        R.tags.push({p: l.p, txt: `${l.role === 'S' ? '지지' : '저항'} ${l.n}회${broke ? (l.role === 'S' ? ' · 이탈' : ' · 돌파') : ''}`, bg: col, fg: '#0E1117'}); }
+    sel.forEach(l => { const now = l.p < px ? 'S' : 'R', broke = l.role !== now, col = l.role === 'S' ? '#089981' : '#F23645';   // 지지 청록 · 저항 빨강 (얇은 실선)
+      if (on('sr')) { R.lines.push({a: l.first, pa: l.p, b: E, pb: l.p, c: col, w: 1, dash: null, al: 0.9, ext: 1});
+        R.tags.push({p: l.p, txt: `${l.role === 'S' ? '지지' : '저항'} ${l.n}회${broke ? (l.role === 'S' ? ' · 이탈' : ' · 돌파') : ''}`, bg: col, fg: '#fff'}); }
       if (broke && l.last >= N - 60) brk.push({lv: l.p, dir: l.role === 'S' ? -1 : 1}); });
     R.cnt.sr = on('sr') ? sel.length : 0;
     R.info.levels = sel.map(l => ({p: l.p, n: l.n, role: l.role, broke: l.role !== (l.p < px ? 'S' : 'R')})); }
@@ -123,7 +125,7 @@ function autoCalc(force) {   // force: 설정과 관계없이 모두 계산 (AI 
     for (let i = a0; i < N; i++) { const x = i - a0; sx += x; sy += C[i]; sxx += x * x; sxy += x * C[i]; }
     const sl = (M * sxy - sx * sy) / ((M * sxx - sx * sx) || 1), b0 = (sy - sl * sx) / M, reg = i => b0 + sl * (i - a0);
     let up = -Infinity, dn = Infinity; for (let i = a0; i < N; i++) { up = Math.max(up, H[i] - reg(i)); dn = Math.min(dn, L[i] - reg(i)); }
-    const tot = sl * M / Math.abs(px || 1) * 100, kind = tot > 3 ? '상승' : tot < -3 ? '하락' : '횡보', col = kind === '상승' ? '#26D07C' : kind === '하락' ? '#FF5252' : '#90A4AE';
+    const tot = sl * M / Math.abs(px || 1) * 100, kind = tot > 3 ? '상승' : tot < -3 ? '하락' : '횡보', col = '#2962FF';
     R.chan = {a: a0, b: E, reg, up, dn, c: col, txt: `${kind} 채널`}; R.cnt.chan = 1; R.info.chan = {kind, tot, M}; }
   if (on('fib')) {
     const M = Math.min(N, D.intraday ? 200 : 150), a0 = N - M; let hi = a0, lo = a0;
@@ -147,8 +149,8 @@ function autoCalc(force) {   // force: 설정과 관계없이 모두 계산 (AI 
     const pickOb = bull => live.filter(o => o.bull === bull && (bull ? o.hi <= px * 1.002 : o.lo >= px * 0.998)).sort((a, b) => Math.abs((a.lo + a.hi) / 2 - px) - Math.abs((b.lo + b.hi) / 2 - px)).slice(0, MOBILE ? 1 : 2);
     R.info.obs = pickOb(true).concat(pickOb(false)).concat(dead).map(o => ({lo: o.lo, hi: o.hi, bull: o.bull, broken: o.end >= 0}));
     pickOb(true).concat(pickOb(false)).forEach(o => R.boxes.push({a: o.j, b: E, lo: o.lo, hi: o.hi, kind: 'ob',
-      c: o.bull ? '#26D07C' : '#FF5252', txt: o.bull ? '지지 OB' : '저항 OB'}));
-    dead.forEach(o => R.boxes.push({a: o.j, b: o.end, lo: o.lo, hi: o.hi, kind: 'ob', c: '#9AA0B4', txt: o.bull ? '뚫린 지지 OB' : '뚫린 저항 OB'}));
+      c: o.bull ? '#2962FF' : '#FF9800', txt: o.bull ? '지지 OB' : '저항 OB'}));   // 강세 파랑 · 약세 주황 (지지·저항선과 다른 색)
+    dead.forEach(o => R.boxes.push({a: o.j, b: o.end, lo: o.lo, hi: o.hi, kind: 'ob', c: '#787B86', dead: 1, txt: o.bull ? '뚫린 지지 OB' : '뚫린 저항 OB'}));
     R.cnt.ob = R.boxes.length; }
   if (on('fvg')) {
     const a0 = Math.max(2, N - (D.intraday ? 300 : 200)), minG = A * 0.15, sMin = new Array(N + 1).fill(Infinity), sMax = new Array(N + 1).fill(-Infinity), gs = [];
@@ -159,7 +161,7 @@ function autoCalc(force) {   // force: 설정과 관계없이 모두 계산 (AI 
     // 지금 가격에 가까운 빈틈부터 (휴대폰은 위·아래 하나씩)
     const take = bull => gs.filter(g => g.bull === bull).sort((a, b) => Math.abs((a.lo + a.hi) / 2 - px) - Math.abs((b.lo + b.hi) / 2 - px)).slice(0, MOBILE ? 1 : 3);
     const fv = take(true).concat(take(false));
-    fv.forEach(g => R.boxes.push({a: g.i - 1, b: E, lo: g.lo, hi: g.hi, kind: 'fvg', c: '#B388FF', txt: `FVG ${Math.round(g.fill * 100)}% 채움`}));
+    fv.forEach(g => R.boxes.push({a: g.i - 1, b: E, lo: g.lo, hi: g.hi, kind: 'fvg', c: '#9C27B0', txt: `FVG ${Math.round(g.fill * 100)}% 채움`}));
     R.cnt.fvg = fv.length; R.info.fvgs = fv; }
   if (on('brk') && brk.length) { const b = brk.sort((x, y) => Math.abs(px - x.lv) - Math.abs(px - y.lv))[0], pc = (px / b.lv - 1) * 100;
     if (Math.abs(pc) < 15) R.brk = {dir: b.dir, txt: `${b.dir < 0 ? '이탈' : '돌파'} ${pc > 0 ? '+' : ''}${pc.toFixed(1)}%`}; }
@@ -229,6 +231,21 @@ function aPat(ctx, col) { if (aHatch[col]) return aHatch[col];
   return (aHatch[col] = ctx.createPattern(c, 'repeat')); }
 const aAlpha = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
 // ---------- 말풍선 이름표: 꼬리 끝(●)이 가리키는 봉·가격에 정확히 닿음 · 겹치면 비켜 놓음 · 누르면 강조 ----------
+// 봉 위치 → 화면 x (소수 위치는 두 봉 사이를 이어서 계산 · 차트 라이브러리는 소수면 0 을 돌려줌)
+function lgX(ts, i) { const k = Math.floor(i), fr = i - k, a = ts.logicalToCoordinate(k); if (!fr || a == null) return a; const b = ts.logicalToCoordinate(k + 1); return b == null ? a : a + (b - a) * fr; }
+// 박스 이름: 박스 안쪽 왼쪽 위 작은 글자 (TV 박스 글자처럼 · 말풍선 · 꼬리 없음 · 서로 겹치면 뒤의 것 생략)
+let BOXLAB = [], BOXLAB_PEND = false;
+function boxLabels(ctx, sz, X, Y, list) {
+  if (!BOXLAB_PEND) { BOXLAB_PEND = true; setTimeout(() => { BOXLAB = []; BOXLAB_PEND = false; }, 0); }
+  const fs = MOBILE ? 10 : 10.5; ctx.save(); ctx.font = `600 ${fs}px Pretendard, sans-serif`; ctx.textBaseline = 'top';
+  const cur = C[N - 1]; list.slice().sort((p, q) => Math.abs((p.lo + p.hi) / 2 - cur) - Math.abs((q.lo + q.hi) / 2 - cur)).forEach(o => {
+    const xa = X(o.a), y1 = Y(o.hi), y2 = Y(o.lo); if (xa == null || y1 == null || y2 == null) return;
+    const xe = o.b > N - 1 ? sz.width : X(o.b); if (xe == null || xe < 20) return;
+    const w = ctx.measureText(o.s).width, h = fs + 3, x = Math.max(4, xa + 4), inside = y2 - y1 >= h + 2, y = inside ? y1 + 2 : y1 - h - 1;
+    if (x + w > Math.min(sz.width - 2, xe + (inside ? 0 : 60)) || y < 0 || y + h > sz.height) return;
+    if (BOXLAB.some(r => x < r.x + r.w + 4 && x + w + 4 > r.x && y < r.y + r.h && y + h > r.y)) return;
+    BOXLAB.push({x, y, w, h}); ctx.fillStyle = aAlpha(o.c, .95); ctx.fillText(o.s, x, y + 1); });
+  ctx.restore(); }
 let BUB = [], BUB_LAST = [], BUB_PEND = false, BUB_HL = null, BUB_T0 = 0;
 function bubBegin() { if (BUB_PEND) return; BUB_PEND = true; setTimeout(() => { BUB_LAST = BUB; BUB = []; BUB_PEND = false; }, 0); }
 const bubHit = (r, x, y, pad) => x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
@@ -241,13 +258,18 @@ function bubTidy(list, Y) {   // 겹침 줄이기: 다 채워졌거나 뚫린 �
   L.forEach(b => { const ay = Y(b.p); const m = out.find(o => o.txt0 === b.txt && o.mode === b.mode && Math.abs((o.i ?? 0) - (b.i ?? 0)) <= 25 && ay != null && o.ay0 != null && Math.abs(o.ay0 - ay) <= 40);
     if (m) { m.n++; return; } out.push({...b, txt0: b.txt, ay0: ay, n: 1}); });
   out.forEach(o => { if (o.n > 1) o.txt = `${o.txt0} ×${o.n}`; });
+  if (!AFULL()) { const kind = t => t.split(/[0-9★×]/)[0].replace(/[\s·(]+$/, '').trim(), g = {};   // 종류 = 숫자 앞 이름 ('약세 OB', '저항 존', 'FVG')
+    out.forEach(o => (g[kind(o.txt0)] = g[kind(o.txt0)] || []).push(o));
+    const keepK = new Set(); Object.values(g).forEach(arr => { const u = arr.filter(o => o.p >= cur).sort((a, b) => a.p - b.p)[0], d = arr.filter(o => o.p < cur).sort((a, b) => b.p - a.p)[0]; if (u) keepK.add(u); if (d) keepK.add(d); });
+    for (let k = out.length - 1; k >= 0; k--) if (!keepK.has(out[k])) out.splice(k, 1); }
   // 중요: 현재가 바로 위 · 아래의 지지/저항 하나씩, 진행 중인 패턴
   const sr = out.filter(o => /지지|저항|매물대|OB/.test(o.txt0));
   const up = sr.filter(o => o.p >= cur).sort((a, b) => a.p - b.p)[0], dn = sr.filter(o => o.p < cur).sort((a, b) => b.p - a.p)[0];
   out.forEach(o => { if (o === up || o === dn || /형성 중|진행/.test(o.txt0) || o.imp) o.imp = 1; });
-  const MAX = MOBILE ? 6 : 9; if (out.length <= MAX) return out;
+  // 차트 전체에서 최대 개수 (먼저 그린 층 = 자동 분석이 우선) · 휴대폰 4개 · PC 8개
+  const MAX = Math.max(0, (MOBILE ? (AFULL() ? 6 : 4) : (AFULL() ? 12 : 8)) - BUB.length); if (out.length <= MAX) return out;
   const keep = out.filter(o => o.imp), rest = out.filter(o => !o.imp).sort((a, b) => Math.abs(a.p - cur) - Math.abs(b.p - cur));
-  return keep.concat(rest.slice(0, Math.max(0, MAX - keep.length)));
+  return keep.concat(rest).slice(0, MAX);
 }
 function bubDraw(ctx, sz, X, Y, list) {
   bubBegin(); if (bubMode() === 'hide') return;
@@ -256,7 +278,7 @@ function bubDraw(ctx, sz, X, Y, list) {
   const items = [];
   bubTidy(list, Y).forEach(b => { const ay = Y(b.p); if (ay == null || ay < -2 || ay > sz.height + 2) return;
     const w = Math.ceil(ctx.measureText(b.txt).width) + pad * 2; let ax, x, y;
-    if (b.mode === 'r') { x = sz.width - w - 4; ax = b.i != null && X(b.i) != null ? Math.min(X(b.i), x - 10) : x - 10; if (ax < 0) ax = x - 10; y = ay - h / 2; }
+    if (b.mode === 'r') { x = sz.width - w - 1; ax = x - 5; y = ay - h / 2; }   // 가격 태그: 오른쪽 끝에 붙임 · 꼬리 없음
     else { ax = X(b.i); if (ax == null || ax < -2 || ax > sz.width + 2) return;
       x = b.mode === 'l' ? ax + 6 : ax - w / 2; y = b.dir > 0 ? ay + 9 : ay - 9 - h;
       if (b.mode === 'l' && x + w > sz.width - 2) x = ax - 6 - w;   // 오른쪽 끝을 넘으면 꼬리 왼쪽으로 뒤집기
@@ -276,6 +298,11 @@ function bubDraw(ctx, sz, X, Y, list) {
 function bubOne(ctx, b, x, y, w, h, ax, ay, fs, pad, alpha, lit) {
   const col = b.c || '#9AA0B4', dim = !lit && bubMode() === 'dim', ba = dim ? (b.imp ? .36 : .28) : lit ? .85 : .95;   // 배경 불투명도: 평소 반투명(뒤 캔들이 비침) · 가리키면 85%
   ctx.save(); ctx.globalAlpha = alpha;
+  if (b.mode === 'r') {   // 가격 태그 (왼쪽 뾰족 · 꼬리선 없음)
+    const tag = () => { ctx.beginPath(); ctx.moveTo(x - 5, y + h / 2); ctx.lineTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath(); };
+    ctx.fillStyle = aAlpha(col, ba); tag(); ctx.fill();
+    if (dim) { ctx.strokeStyle = aAlpha(col, .9); ctx.lineWidth = 1; tag(); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,.95)'; } else ctx.fillStyle = b.fg || '#0E1117';
+    ctx.font = `700 ${fs}px Pretendard, sans-serif`; ctx.textBaseline = 'middle'; ctx.fillText(b.txt, x + pad, y + h / 2 + .5); ctx.textBaseline = 'alphabetic'; ctx.restore(); return; }
   // 꼬리: 상자 가장자리 → 대상 점
   let bx, by, side;
   if (ax >= x + 3 && ax <= x + w - 3) { bx = ax; side = ay < y ? 't' : 'b'; by = side === 't' ? y : y + h; }
@@ -299,7 +326,7 @@ class BubHL {
   update() { if (this._req) this._req(); }
   _draw(tg) { if (!BUB_HL) return; const all = BUB.length ? BUB : BUB_LAST, it = all.find(r => r.id === BUB_HL); if (!it) return;
     const k = Math.min(1, (performance.now() - BUB_T0) / 150); if (k < 1) requestAnimationFrame(() => bubHL.update());   // 150ms 동안 부드럽게
-    tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => { const ts = main.timeScale(), X = i => ts.logicalToCoordinate(i), Y = p => candle.priceToCoordinate(p), b = it.b, col = b.c || '#9AA0B4', t = b.tg || {};
+    tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => { const ts = main.timeScale(), X = i => lgX(ts, i), Y = p => candle.priceToCoordinate(p), b = it.b, col = b.c || '#9AA0B4', t = b.tg || {};
       ctx.save(); ctx.fillStyle = `rgba(11,14,20,${(.2 * k).toFixed(3)})`; ctx.fillRect(0, 0, sz.width, sz.height);   // 다른 그림은 살짝만 (약 80% 유지)
       ctx.strokeStyle = aAlpha(col, .85 * k); ctx.fillStyle = aAlpha(col, .12 * k); ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
       if (t.box) { const [a, e, lo, hi] = t.box, x0 = X(a), x1 = X(e), y0 = Y(hi), y1 = Y(lo); if ([x0, x1, y0, y1].every(v => v != null)) { const xa = Math.max(0, Math.min(x0, x1)), xb = Math.max(a, e) > N - 1 ? sz.width : Math.min(sz.width, Math.max(x0, x1)); ctx.fillRect(xa, y0, xb - xa, y1 - y0); ctx.strokeRect(xa, y0, xb - xa, y1 - y0); } }
@@ -317,7 +344,7 @@ const bubHL = new BubHL();
 function bubSet(id) { if (id === BUB_HL) return; BUB_HL = id; BUB_T0 = performance.now(); try { autoLayer.update(); } catch (e) {} try { proLayer.update(); } catch (e) {} bubHL.update(); }
 const bubAt = pt => { if (!pt) return null; const all = BUB.length ? BUB : BUB_LAST; for (let k = all.length - 1; k >= 0; k--) if (bubHit(all[k], pt.x, pt.y, MOBILE ? 6 : 2)) return all[k].id;
   // 말풍선이 아니면: 가리키는 존 안 · 선 가까이 (가장 작은 존 · 가장 가까운 선)
-  const ts = main.timeScale(), X = i => ts.logicalToCoordinate(i), Y = p => candle.priceToCoordinate(p), tol = MOBILE ? 8 : 5; let best = null, bs = 1e12;
+  const ts = main.timeScale(), X = i => lgX(ts, i), Y = p => candle.priceToCoordinate(p), tol = MOBILE ? 8 : 5; let best = null, bs = 1e12;
   const dSeg = (x1, y1, x2, y2) => { const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((pt.x - x1) * dx + (pt.y - y1) * dy) / l)) : 0; return Math.hypot(pt.x - x1 - t * dx, pt.y - y1 - t * dy); };
   all.forEach(r => { const t = r.b.tg || {}; let sc = null;
     if (t.box) { const [a, e, lo, hi] = t.box, x0 = X(a), x1 = X(e), y0 = Y(hi), y1 = Y(lo); if ([x0, x1, y0, y1].every(v => v != null) && pt.x >= Math.min(x0, x1) && pt.x <= Math.max(x0, x1) && pt.y >= y0 && pt.y <= y1) sc = Math.abs(x1 - x0) * Math.abs(y1 - y0); }
@@ -328,59 +355,64 @@ const bubAt = pt => { if (!pt) return null; const all = BUB.length ? BUB : BUB_L
 main.subscribeCrosshairMove(prm => { if (MOBILE) return; bubSet(bubAt(prm && prm.point)); });
 main.subscribeClick(prm => { if (!MOBILE) return; const id = bubAt(prm && prm.point); bubSet(id && id !== BUB_HL ? id : null); });
 class AutoLayer {
-  constructor() { this._req = null; const self = this;
-    this._view = {zOrder: () => 'top', renderer: () => ({draw: t => self._fg(t), drawBackground: t => self._bg(t)})}; }
-  attached({requestUpdate}) { this._req = requestUpdate; } detached() {} updateAllViews() {} paneViews() { return [this._view]; }
+  constructor() { this._req = null; const self = this;   // 겹침 순서: 박스 → 선 (캔들 아래) → 캔들 → 글자 (위)
+    this._vb = {zOrder: () => 'bottom', renderer: () => ({draw: t => { self._bg(t); self._fg(t, true); }})};
+    this._view = {zOrder: () => 'top', renderer: () => ({draw: t => self._fg(t, false)})}; }
+  attached({requestUpdate}) { this._req = requestUpdate; } detached() {} updateAllViews() {} paneViews() { return [this._vb, this._view]; }
   update() { if (this._req) this._req(); }
   _bg(tg) { const R = AUTO; if (!R || !FULL) return;
-    tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => { const ts = main.timeScale(), X = i => ts.logicalToCoordinate(i), Y = p => candle.priceToCoordinate(p);
+    tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => { const ts = main.timeScale(), X = i => lgX(ts, i), Y = p => candle.priceToCoordinate(p);
       if (R.chan) { const c = R.chan, xa = X(c.a), xb = X(c.b); if (xa != null && xb != null) {
         const pts = [[c.a, c.reg(c.a) + c.up], [c.b, c.reg(c.b) + c.up], [c.b, c.reg(c.b) + c.dn], [c.a, c.reg(c.a) + c.dn]].map(([i, p]) => [X(i), Y(p)]);
-        if (pts.every(q => q[1] != null)) { ctx.fillStyle = aAlpha(c.c, 0.06); ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill(); } } }
+        if (pts.every(q => q[1] != null)) { ctx.fillStyle = aAlpha(c.c, 0.04); ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill(); } } }
+      // 존 박스: 테두리 없는 옅은 채움 (OB 12% · FVG 8%) · 빗금은 뚫린 것만
       R.boxes.forEach(b => { const xa = X(b.a), xb0 = X(b.b), y1 = Y(b.hi), y2 = Y(b.lo); if (xa == null || xb0 == null || y1 == null || y2 == null) return;
         const xb = b.b > N - 1 ? sz.width : Math.min(xb0, sz.width), x0 = Math.max(xa, -2); if (xb <= x0) return; const h = Math.max(2, y2 - y1);   // 살아 있는 OB · FVG 는 오른쪽 끝까지
-        ctx.fillStyle = aAlpha(b.c, b.kind === 'fvg' ? 0.14 : 0.1); ctx.fillRect(x0, y1, xb - x0, h);
-        if (b.kind === 'ob') { ctx.fillStyle = aPat(ctx, aAlpha(b.c, 0.35)); ctx.fillRect(x0, y1, xb - x0, h); }
-        ctx.strokeStyle = aAlpha(b.c, 0.55); ctx.lineWidth = 1; ctx.strokeRect(Math.round(x0) + 0.5, Math.round(y1) + 0.5, Math.round(xb - x0) - 1, Math.round(h) - 1); }); }); }
-  _fg(tg) { const R = AUTO; if (!R || !FULL) return;
-    tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => { const ts = main.timeScale(), X = i => ts.logicalToCoordinate(i), Y = p => candle.priceToCoordinate(p);
-      const seg = (a, pa, b, pb, col, w, dash) => { const x1 = X(a), x2 = X(b), y1 = Y(pa), y2 = Y(pb); if ([x1, x2, y1, y2].some(v => v == null)) return;
+        ctx.fillStyle = aAlpha(b.c, b.dead ? 0.06 : b.kind === 'fvg' ? 0.08 : 0.11); ctx.fillRect(x0, y1, xb - x0, h);
+        if (b.dead) { ctx.fillStyle = aPat(ctx, aAlpha(b.c, 0.3)); ctx.fillRect(x0, y1, xb - x0, h); }
+        ctx.strokeStyle = aAlpha(b.c, b.dead ? 0.4 : 0.6); ctx.lineWidth = 1; ctx.strokeRect(Math.round(x0) + .5, Math.round(y1) + .5, Math.round(xb - x0) - 1, Math.max(1, Math.round(h) - 1)); }); }); }
+  _fg(tg, LN) { const R = AUTO; if (!R || !FULL) return;   // LN: 선만 (캔들 아래) · 아니면 글자 · 이름표만 (캔들 위)
+    tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => { const ts = main.timeScale(), X = i => lgX(ts, i), Y = p => candle.priceToCoordinate(p);
+      const seg = (a, pa, b, pb, col, w, dash, ext) => { if (!LN) return; const x1 = X(a), x2 = ext ? sz.width : X(b), y1 = Y(pa), y2 = Y(pb); if ([x1, x2, y1, y2].some(v => v == null)) return;
         ctx.strokeStyle = col; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]); };
       ctx.save(); const BL = [], vr = ts.getVisibleLogicalRange() || {from: 0}, vis = i => Math.min(N - 1, Math.max(i, Math.ceil(vr.from) + 2));
-      if (R.chan) { const c = R.chan; seg(c.a, c.reg(c.a) + c.up, c.b, c.reg(c.b) + c.up, aAlpha(c.c, 0.8), 1.3, [5, 4]); seg(c.a, c.reg(c.a) + c.dn, c.b, c.reg(c.b) + c.dn, aAlpha(c.c, 0.8), 1.3, [5, 4]);
-        seg(c.a, c.reg(c.a), c.b, c.reg(c.b), aAlpha(c.c, 0.35), 1, [2, 4]);
-        const ia = vis(c.a); BL.push({txt: c.txt, c: c.c, i: ia, p: c.reg(ia) + c.up, dir: -1, tg: {seg: [c.a, c.reg(c.a) + c.up, c.b, c.reg(c.b) + c.up]}}); }
+      if (R.chan) { const c = R.chan; seg(c.a, c.reg(c.a) + c.up, c.b, c.reg(c.b) + c.up, aAlpha(c.c, 0.9), 1); seg(c.a, c.reg(c.a) + c.dn, c.b, c.reg(c.b) + c.dn, aAlpha(c.c, 0.9), 1, [5, 4]);   // 채널: 실선 + 반대선 점선
+        seg(c.a, c.reg(c.a), c.b, c.reg(c.b), aAlpha(c.c, 0.3), 1, [2, 4]);
+      }   // 채널도 선만
       const fcol = r => (FIB_ALL.find(([lv]) => Math.abs(lv - r) < 1e-6) || [0, '#9AA0B4'])[1];
-      if (PREF.auto.fibBand !== false) { const core = R.fib.filter(q => !q.ext).slice().sort((a, b) => a.r - b.r);   // 레벨 사이 옅은 색 띠
+      if (LN && PREF.auto.fibBand !== false) { const core = R.fib.filter(q => !q.ext).slice().sort((a, b) => a.r - b.r);   // 레벨 사이 옅은 색 띠
         core.forEach((q, k) => { if (!k) return; const o = core[k - 1], xa = X(q.a), xb = X(q.b), y1 = Y(q.p), y2 = Y(o.p); if ([xa, xb, y1, y2].some(v => v == null)) return;
-          ctx.fillStyle = aAlpha(fcol(q.r), 0.1); ctx.fillRect(Math.max(0, xa), Math.min(y1, y2), Math.min(sz.width, xb) - Math.max(0, xa), Math.abs(y2 - y1)); }); }
-      if (R.fibD) { const [ia, pa, ib, pb] = R.fibD, xa = X(ia), ya = Y(pa), xb = X(ib), yb = Y(pb);   // 저점~고점 얇은 점선
+          ctx.fillStyle = aAlpha(fcol(q.r), 0.06); ctx.fillRect(Math.max(0, xa), Math.min(y1, y2), Math.min(sz.width, xb) - Math.max(0, xa), Math.abs(y2 - y1)); }); }
+      if (LN && R.fibD) { const [ia, pa, ib, pb] = R.fibD, xa = X(ia), ya = Y(pa), xb = X(ib), yb = Y(pb);   // 저점~고점 얇은 점선
         if ([xa, ya, xb, yb].every(v => v != null)) { ctx.strokeStyle = 'rgba(154,160,180,.45)'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(xa, ya); ctx.lineTo(xb, yb); ctx.stroke(); ctx.setLineDash([]); } }
       R.fib.forEach(q => { const xa = X(q.a), xb = X(q.b), y = Y(q.p); if (xa == null || xb == null || y == null || y < -20 || y > sz.height + 20) return;
         const col = fcol(q.r);
-        ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.setLineDash(q.ext ? [5, 4] : []); ctx.beginPath(); ctx.moveTo(Math.max(0, xa), Math.round(y) + .5); ctx.lineTo(Math.min(sz.width, xb), Math.round(y) + .5); ctx.stroke(); ctx.setLineDash([]);
+        if (LN) { ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.setLineDash(q.ext ? [5, 4] : []); ctx.beginPath(); ctx.moveTo(Math.max(0, xa), Math.round(y) + .5); ctx.lineTo(Math.min(sz.width, xb), Math.round(y) + .5); ctx.stroke(); ctx.setLineDash([]); return; }
         // 말풍선 대신 선 왼쪽 끝 위에 작은 글자만 (상자 · 점 없음)
-        ctx.font = '600 11px Pretendard, sans-serif'; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left'; ctx.fillStyle = col; const lt = `${q.r} (${f(q.p)})`; ctx.fillText(lt, Math.max(2, Math.min(xa + 2, sz.width - ctx.measureText(lt).width - 4)), y - 2); });
-      R.lines.forEach(l => { ctx.globalAlpha = l.al || 1; seg(l.a, l.pa, l.b, l.pb, l.c, l.w, l.dash); ctx.globalAlpha = 1; });
-      R.boxes.forEach(b => { const below = b.hi < C[N - 1]; BL.push({txt: b.txt, c: b.c, i: vis(b.a), p: below ? b.lo : b.hi, dir: below ? 1 : -1, tg: {box: [b.a, b.b, b.lo, b.hi]}}); });
-      (R.pats || []).forEach(p => { const col = p.dir > 0 ? '#00E676' : p.dir < 0 ? '#FF5252' : '#FFD54F';
-        if (p.pts.length > 1) { ctx.strokeStyle = aAlpha(col, 0.9); ctx.lineWidth = 2; ctx.beginPath(); let st = false;
+        ctx.font = '600 10.5px Pretendard, sans-serif'; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left'; ctx.fillStyle = col; const lt = `${q.r} (${f(q.p)})`; ctx.fillText(lt, Math.max(2, Math.min(xa + 2, sz.width - ctx.measureText(lt).width - 4)), y - 2); ctx.textBaseline = 'alphabetic'; });
+      R.lines.forEach(l => { ctx.globalAlpha = l.al || 1; seg(l.a, l.pa, l.b, l.pb, l.c, l.w, l.dash, l.ext); ctx.globalAlpha = 1; });
+      if (!LN) boxLabels(ctx, sz, X, Y, R.boxes.filter(b => !/100% 채움/.test(b.txt)).map(b => ({a: b.a, b: b.b, lo: b.lo, hi: b.hi, c: b.c, s: b.txt})));   // 박스 이름: 안쪽 왼쪽 위
+      // AI 패턴: 보라 선으로 점을 잇고 · 넥라인 · 목표는 점선 (진행 중 1개만 · 자세히 보기면 전부)
+      (R.pats || []).slice(0, AFULL() ? 3 : 1).forEach(p => { const col = '#9C27B0', lab = '#CE93D8';
+        if (LN && p.pts.length > 1) { ctx.strokeStyle = aAlpha(col, 0.95); ctx.lineWidth = 1.5; ctx.beginPath(); let st = false;
           p.pts.forEach(([i, v]) => { const x = X(i), y = Y(v); if (x == null || y == null) return; st ? ctx.lineTo(x, y) : ctx.moveTo(x, y); st = true; }); ctx.stroke();
-          p.pts.forEach(([i, v]) => { const x = X(i), y = Y(v); if (x == null || y == null) return; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); }); }
-        p.lines.forEach(([a, pa, b, pb]) => seg(a, pa, b, pb, aAlpha(col, 0.75), 1.4, [6, 4]));
+          p.pts.forEach(([i, v]) => { const x = X(i), y = Y(v); if (x == null || y == null) return; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); }); }
+        p.lines.forEach(([a, pa, b, pb]) => seg(a, pa, b, pb, aAlpha(col, 0.8), 1, [6, 4]));
         const lp = p.pts.length ? p.pts[p.pts.length - 1] : p.at;
-        // 넥라인(기준선) 이름표 · 목표가 옅은 점선
+        if (p.tgt != null && LN) { const xa = X(lp[0]), xb = X(AEND()), y = Y(p.tgt);
+          if (xa != null && xb != null && y != null) { ctx.strokeStyle = aAlpha(col, .55); ctx.lineWidth = 1; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(xa, y); ctx.lineTo(xb, y); ctx.stroke(); ctx.setLineDash([]); } }
+        if (LN) return;
+        // 넥라인 · 목표 숫자는 선 위 작은 글자
         ctx.font = '600 10.5px Pretendard, sans-serif'; ctx.textBaseline = 'bottom';
-        if (p.neck != null && p.nkA != null) { const x = X(p.nkA), y = Y(p.neck); if (x != null && y != null) { ctx.fillStyle = aAlpha(col, .9); ctx.fillText(`${p.nkNm} ${f(p.neck)}`, Math.max(2, x + 2), y - 2); } }
-        if (p.tgt != null) { const ia = lp[0], xa = X(ia), xb = X(AEND()), y = Y(p.tgt);
-          if (xa != null && xb != null && y != null) { ctx.strokeStyle = aAlpha(col, .45); ctx.lineWidth = 1; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(xa, y); ctx.lineTo(xb, y); ctx.stroke(); ctx.setLineDash([]);
-            ctx.fillStyle = aAlpha(col, .7); ctx.fillText(patTgt(p), Math.max(2, Math.min(xa + 2, sz.width - ctx.measureText(patTgt(p)).width - 4)), y - 2); } }
+        if (p.neck != null && p.nkA != null) { const x = X(p.nkA), y = Y(p.neck); if (x != null && y != null) { ctx.fillStyle = lab; ctx.fillText(`${p.nkNm} ${f(p.neck)}`, Math.max(2, x + 2), y - 2); } }
+        if (p.tgt != null) { const xa = X(lp[0]), y = Y(p.tgt); if (xa != null && y != null) { const t = patTgt(p); ctx.fillStyle = aAlpha(lab, .85); ctx.fillText(t, Math.max(2, Math.min(xa + 2, sz.width - ctx.measureText(t).width - 4)), y - 2); } }
         ctx.textBaseline = 'alphabetic';
-        const txt = `AI ${p.nm} ${p.conf}% · ${p.done ? '완성' : '형성 중'}${p.tgt != null ? ' · ' + (p.dir < 0 ? '하락 시' : '상승 시') + ' 목표 ' + f(p.tgt) : ''}`;
-        BL.push({txt, tip: [patCond(p), '참고용' + (p.done ? '' : ' · 확정 전')].filter(Boolean).join(' · '), c: col, i: lp[0], p: lp[1], dir: p.dir < 0 || lp[1] >= C[N - 1] ? -1 : 1, tg: {pts: p.pts.length ? p.pts : [p.at]}}); });
-      // 오른쪽 이름표 (겹치지 않게 위아래로 밀어 줌)
-      R.tags.forEach(t => BL.push({txt: t.txt, c: t.bg, fg: t.fg || '#0E1117', p: t.p, mode: 'r', tg: {hl: t.p}}));
-      if (R.brk) BL.push({txt: R.brk.txt, c: R.brk.dir < 0 ? '#FF5252' : '#00C853', fg: '#fff', i: N - 1, p: R.brk.dir < 0 ? L[N - 1] : H[N - 1], dir: R.brk.dir < 0 ? 1 : -1});
+        const txt = `AI ${p.nm} ${p.conf}% · ${p.done ? '완성' : '형성 중'}`;
+        BL.push({txt, tip: [patCond(p), patTgt(p), '참고용' + (p.done ? '' : ' · 확정 전')].filter(Boolean).join(' · '), c: col, i: lp[0], p: lp[1], dir: p.dir < 0 || lp[1] >= C[N - 1] ? -1 : 1, imp: 1, tg: {pts: p.pts.length ? p.pts : [p.at]}}); });
+      if (LN) { ctx.restore(); return; }
+      // 오른쪽 이름표 → 가격 칸 쪽 작은 가격 태그 (꼬리 없음)
+      R.tags.forEach(t => BL.push({txt: t.txt, c: t.bg, fg: t.fg || '#fff', p: t.p, mode: 'r', tg: {hl: t.p}}));
+      if (R.brk) BL.push({txt: R.brk.txt, c: R.brk.dir < 0 ? '#F23645' : '#089981', fg: '#fff', i: N - 1, p: R.brk.dir < 0 ? L[N - 1] : H[N - 1], dir: R.brk.dir < 0 ? 1 : -1});
       bubDraw(ctx, sz, X, Y, BL);
       ctx.restore(); }); }
 }
@@ -399,6 +431,7 @@ function setPat(on) { PREF.auto.pat = !!on; savePref(); autoRefresh();
 const autom = document.getElementById('autom'), autoF = document.getElementById('autoF');
 function renderAutoSet() {
   autoF.innerHTML = `<div class="aswitch"><div><b>실시간 자동</b><small>차트가 새 시세로 다시 그려질 때마다 새로 계산해요</small></div><button class="apill${PREF.auto.on ? ' on' : ''}" data-am="on">${PREF.auto.on ? '켜짐' : '꺼짐'}</button></div>
+    <div class="aswitch"><div><b>자세히 보기</b><small>꺼짐(기본) = 추세선 · 가장 가까운 지지·저항 · 패턴 1개만 깔끔하게 · 켜면 아래 항목을 모두 그리고 이름표도 더 보여요</small></div><button class="apill${PREF.auto.full ? ' on' : ''}" data-am="full">${PREF.auto.full ? '켜짐' : '꺼짐'}</button></div>
     <div><div class="hint" style="padding:0 0 6px">그릴 것 고르기 (여러 개)</div><div class="apills">${AUTO_ITEMS.map(([k, n]) => `<button class="apill${PREF.auto[k] ? ' on' : ''}" data-am="${k}">${n}</button>`).join('')}<button class="apill${PREF.auto.fibBand !== false ? ' on' : ''}" data-am="fibBand">피보나치 색 띠</button></div></div>
     <div><div class="hint" style="padding:6px 0">이름표(말풍선) 보이기 · 가리키면 밝아져요</div><div class="apills">${[['dim', '흐리게 (기본)'], ['full', '진하게'], ['hide', '숨기기']].map(([v, n]) => `<button class="apill${bubMode() === v ? ' on' : ''}" data-am="lbl:${v}">${n}</button>`).join('')}</div></div>
     <div class="aswitch"><div><b>AI 차트패턴</b><small>쌍바닥·쌍봉 · 헤드앤숄더 · 삼각수렴 · 쐐기 · 깃발을 계산으로 찾아요 (유료 AI 없음)</small></div><button class="apill${PREF.auto.pat ? ' on' : ''}" data-am="pat">${PREF.auto.pat ? '켜짐' : '꺼짐'}</button></div>
