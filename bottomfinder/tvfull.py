@@ -153,7 +153,7 @@ FULL_CSS = r"""
  .it .ok{margin-left:auto;font-size:12px;color:#00E676;font-weight:800;white-space:nowrap}
  .it .bt{margin-left:auto;display:flex;gap:4px}
  .it .bt button,.btn{background:#2A2E39;border:0;color:#E6E8EE;border-radius:6px;font-size:12px;font-weight:700;padding:5px 9px;cursor:pointer;font-family:inherit;white-space:nowrap}
- .btn.p{background:#2962FF}
+ .btn.p,.it .bt button.p{background:#2962FF;color:#fff}
  .hint{font-size:12px;color:#7C8294;padding:8px 10px;line-height:1.5}
  .frm{padding:12px;display:flex;flex-direction:column;gap:9px;overflow-y:auto}
  .frm label{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:#C8CCD8}
@@ -1278,11 +1278,35 @@ const RECS = [
   ['스마트머니 (SMC)', '#6A1B9A', '시장 구조 BOS·CHoCH · 오더블록 정밀 · 유동성 지도 · 비싼·싼 구간 · 다중 시간대 표 + 자동 FVG', [['smc', {}], ['obx', {}], ['liq', {}], ['pdz', {}], ['mtf', {}]], ['fvg'], false],
   ['거래량 분석', '#00838F', '거래량 프로필(POC·VAH·VAL) · 앵커드 VWAP · 거래량 급증 · 오실레이터 모음', [['vprof', {}], ['avwap', {}], ['vspike', {}], ['omx', {}]], [], false],
 ];
-function applyRec(k) { const r = RECS[k]; if (!r) return;
-  PREF.ind = r[3].map(([id, pp]) => ({u: uid(), id, p: pp})).filter(x => IND[x.id]);
-  AUTO_ITEMS.forEach(([a]) => PREF.auto[a] = r[4].includes(a)); PREF.auto.on = true; PREF.auto.pat = r[5];
-  if (r[0] === '바닥 찾기' && D.bot.length && !panes.score) togglePane('score', true);
-  savePref(); applyInds(); autoRefresh(); say2(`'${r[0]}' 세팅을 켰어요`); }
+// 추천 조합 (위 카드 RECS + 더 많은 조합 PICKS) — 모두 같은 규칙: 켜기는 더하기 · 다시 누르면 그 조합이 켰던 것만 끔
+const SETS = () => RECS.map(r => ({key: 'r:' + r[0], nm: r[0], inds: r[3], auto: r[4], pat: r[5], score: r[0] === '바닥 찾기'}))
+  .concat(PICKS.map(p => ({key: 'p:' + p[0], nm: p[0].replace(/^[^\w가-힣]+\s*/, ''), inds: p[2], auto: [], pat: false})));
+const setOf = key => SETS().find(x => x.key === key);
+const specHit = (x, [id, pp]) => x.id === id && Object.entries(pp || {}).every(([k, v]) => x.p && x.p[k] === v);
+// 켜짐 = 그 조합의 지표가 지금 모두 켜져 있음 (+ 자동 분석 항목도 켜져 있음)
+const setOn = S => { const inds = S.inds.filter(([id]) => IND[id]); if (!inds.length) return false;
+  return inds.every(sp => PREF.ind.some(x => specHit(x, sp))) && (!S.auto.length || (PREF.auto.on && S.auto.every(a => PREF.auto[a]))) && (!S.pat || PREF.auto.pat); };
+function toggleSet(key) { const S = setOf(key); if (!S) return; PREF.setAdd = PREF.setAdd || {};
+  if (setOn(S)) {   // 끄기: 이 조합이 켰던 것만 · 다른 켜진 조합이 쓰는 건 남김
+    const rec = PREF.setAdd[key] || {u: [], a: [], pat: false, score: false}, others = SETS().filter(o => o.key !== key && setOn(o));
+    PREF.ind = PREF.ind.filter(x => !(rec.u || []).includes(x.u) || others.some(o => o.inds.some(sp => specHit(x, sp))));
+    (rec.a || []).forEach(a => { if (!others.some(o => o.auto.includes(a))) PREF.auto[a] = false; });
+    if (rec.pat && !others.some(o => o.pat)) PREF.auto.pat = false;
+    if (rec.on && !others.some(o => o.auto.length)) PREF.auto.on = false;
+    if (rec.score && panes.score && !others.some(o => o.score)) togglePane('score', false);
+    const left = (rec.u || []).filter(u => PREF.ind.some(x => x.u === u));   // 다른 조합이 같이 써서 남긴 것은 기록 유지 → 나중에 끌 수 있음
+    if (left.length) PREF.setAdd[key] = {...rec, u: left, a: [], pat: false, score: false, on: false}; else delete PREF.setAdd[key]; savePref(); applyInds(); autoRefresh();
+    const keep = others.filter(o => o.inds.some(sp => S.inds.some(q => q[0] === sp[0])));
+    say2(setOn(S) && keep.length ? `'${S.nm}' 지표는 켜져 있는 '${keep[0].nm}' 조합이 같이 써서 남겨 두었어요` : `'${S.nm}' 조합을 껐어요`); return; }
+  // 켜기: 빠진 것만 더함 (이미 켠 지표 · 다른 조합은 그대로)
+  const rec = PREF.setAdd[key] || {u: [], a: [], pat: false, score: false, on: false};
+  S.inds.filter(([id]) => IND[id]).forEach(sp => { if (PREF.ind.some(x => specHit(x, sp))) return; const u = uid(); PREF.ind.push({u, id: sp[0], p: {...(sp[1] || {})}}); rec.u.push(u); });
+  if (S.auto.length) { if (!PREF.auto.on) { PREF.auto.on = true; rec.on = true; } S.auto.forEach(a => { if (!PREF.auto[a]) { PREF.auto[a] = true; rec.a.push(a); } }); }
+  if (S.pat && !PREF.auto.pat) { PREF.auto.pat = true; rec.pat = true; }
+  if (S.score && D.bot.length && !panes.score) { togglePane('score', true); rec.score = true; }
+  PREF.setAdd[key] = rec; savePref(); applyInds(); autoRefresh(); say2(`'${S.nm}' 조합을 켰어요 · 다시 누르면 꺼져요`); }
+const setBtn = key => { const S = setOf(key), on = S && setOn(S); return `<button class="btn${on ? ' p' : ''}">${on ? '✓ 적용됨' : '적용'}</button>`; };
+function applyRec(k) { const r = RECS[k]; if (r) toggleSet('r:' + r[0]); }
 // 빠른 지표 (알약 버튼으로 여러 개 이어서 켜고 끔)
 const QUICK = () => [
   ['자동 분석', [['auto', '실시간 자동', '추세선·지지/저항 한 번에'], ['pat', 'AI 차트패턴', '쌍바닥·삼각수렴 등'], ['app:sr', '매물대', '거래 많이 된 가격'], ['app:trend', '자동 추세선', '꼭짓점 이어 긋기'], ['app:score', '바닥/고점 점수', '이 앱의 점수']]],
@@ -1344,8 +1368,8 @@ function renderItems() {
     h = au.map(a => autoRow(a[0], a[1], a[2])).join('') + ids.map(indRow).join('') + apps.map(appRow).join(''); if (!h) h = `<div class="hint">'${esc(qEl.value)}' 와 맞는 지표가 없어요. 다른 이름(영어 약자 · 초성도 돼요)으로 찾아보세요.</div>`; }
   else if (CAT === 'home') h = homeHtml();
   else if (CAT === 'rec') h = `<div class="hint">누르면 지금 켠 지표가 이 세팅으로 바뀌고, 실시간 자동도 함께 켜져요.</div>` +
-    RECS.map((r, i) => `<div class="rcard" data-rec="${i}"><span class="ic" style="background:${r[1]}">${r[0].slice(0, 1)}</span><div><div class="nm">${r[0]}</div><div class="ds">${r[2]}</div></div><button class="btn p">적용</button></div>`).join('') +
-    `<div class="hint" style="font-weight:800;color:#B2B5BE;margin-top:6px">더 많은 조합</div>` + PICKS.map((p, i) => `<div class="it" data-pick="${i}"><div><div class="nm">${p[0]}</div><div class="ds">${p[1]}</div></div><span class="bt"><button>적용</button></span></div>`).join('');
+    RECS.map((r, i) => `<div class="rcard" data-rec="${i}"><span class="ic" style="background:${r[1]}">${r[0].slice(0, 1)}</span><div><div class="nm">${r[0]}</div><div class="ds">${r[2]}</div></div>${setBtn('r:' + r[0])}</div>`).join('') +
+    `<div class="hint" style="font-weight:800;color:#B2B5BE;margin-top:6px">더 많은 조합</div>` + PICKS.map((p, i) => `<div class="it" data-pick="${i}"><div><div class="nm">${p[0]}</div><div class="ds">${p[1]}</div></div><span class="bt">${setBtn('p:' + p[0])}</span></div>`).join('');
   else if (CAT === 'ovl') h = `<div class="hint">가격 캔들 위에 함께 그려지는 지표예요. 눌러서 켜고, 한 번 더 누르면 꺼져요.</div>` + indGroups((d, id) => d.ov && !PRO_IDS.includes(id));
   else if (CAT === 'sub') h = `<div class="hint">RSI · MACD 처럼 차트 아래 칸에 따로 그려지는 지표예요.</div>` + indGroups((d, id) => !d.ov && !PRO_IDS.includes(id));
   else if (CAT === 'prem') h = `<div class="hint" style="font-weight:800;color:#FFD54F">자동 분석</div>` + autoRow('auto', '실시간 자동', '추세선 · 지지/저항 · 평행 채널 · 피보나치 · 오더블록 · FVG 를 한 번에') +
@@ -1363,7 +1387,7 @@ function renderItems() {
       .map(([c, ids]) => `<div class="hint" style="font-weight:800;color:#B2B5BE">${CATN[c]}</div>` + ids.map(indRow).join('')).join('');
   else if (CAT === 'all') h = indGroups((d, id) => !PRO_IDS.includes(id)) + premRows() + `<div class="ghd pro">코인 선물 · 주문 흐름 · 기타 전문가</div>` + PRO_IDS.filter(id => IND[id] && !IND[id].pro).map(indRow).join('');
   else if (CAT === 'app') h = APPI.filter(a => !(a[0] === 'score' && !D.bot.length) && !(a[3] === 'plan' && !D.lines.some(l => l.g === a[0])) && !(a[0] === 'ev' && !D.ev.length)).map(appRow).join('');
-  else if (CAT === 'pick') h = `<div class="hint">누르면 지금 켠 '추가 지표'가 이 조합으로 바뀌어요.</div>` + PICKS.map((p, i) => `<div class="it" data-pick="${i}"><div><div class="nm">${p[0]}</div><div class="ds">${p[1]}</div></div><span class="bt"><button>적용</button></span></div>`).join('');
+  else if (CAT === 'pick') h = `<div class="hint">누르면 이 조합의 지표가 더해져요. 다시 누르면 이 조합이 켠 것만 꺼져요.</div>` + PICKS.map((p, i) => `<div class="it" data-pick="${i}"><div><div class="nm">${p[0]}</div><div class="ds">${p[1]}</div></div><span class="bt">${setBtn('p:' + p[0])}</span></div>`).join('');
   else if (CAT === 'mine') h = `<div class="it" style="cursor:default"><div style="flex:1"><div class="nm">지금 켠 지표를 세트로 저장</div><div class="ds">기간·색까지 그대로 저장돼요 (${PREF.ind.length}개)</div></div><span class="bt"><button data-save="1" class="btn p">💾 저장</button></span></div>` +
     (PREF.sets.map((s, i) => `<div class="it" data-set="${i}"><div><div class="nm">${esc(s.nm)}</div><div class="ds">${s.ind.map(x => IND[x.id] ? IND[x.id].lab(pOf(x)) : '').join(' · ')}</div></div><span class="bt"><button data-apply="${i}">적용</button><button data-del="${i}">🗑</button></span></div>`).join('') ||
      `<div class="hint">아직 저장한 세트가 없어요.</div>`);
@@ -1423,7 +1447,7 @@ itemsEl.onclick = e => {
     else { addInd(id); say2(`${IND[id].nm} 켬 · 한 번 더 누르면 꺼져요`); }
     renderItems(); renderCats(); }
   else if (row.dataset.app) { toggleApp(row.dataset.app); renderItems(); }
-  else if (row.dataset.pick != null) { const p = PICKS[+row.dataset.pick]; PREF.ind = p[2].map(([id, pp]) => ({u: uid(), id, p: pp})); savePref(); applyInds(); renderCats(); say2(`${p[0]} 적용`); }
+  else if (row.dataset.pick != null) { const p = PICKS[+row.dataset.pick]; if (p) toggleSet('p:' + p[0]); renderItems(); renderCats(); }
 };
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => document.getElementById(b.dataset.close).classList.remove('show'));
 [dlg, document.getElementById('setm')].forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('show'); }));
