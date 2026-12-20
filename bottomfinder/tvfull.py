@@ -29,6 +29,9 @@ FULL_CSS = r"""
  #tools button.on{background:#1E2A4A;border-color:#2962FF;color:#fff}
  #tools .tsep{width:24px;height:1px;background:#2A2E39;margin:3px 0;flex:none}
  #lg2{margin-top:2px}
+ .it.mset .bt{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;align-items:center} .it.mset .bt button{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+ .it.mset .bt .sdel{color:#F23645} .it.mset .bt .sdel:hover{background:rgba(242,54,69,.15)} .it.undo{background:rgba(41,98,255,.08)}
+ @media (max-width:640px){ .it.mset{flex-wrap:wrap} .it.mset .bt{width:100%;justify-content:flex-start;padding-top:4px} }
  #lg2 .li{display:flex;align-items:center;gap:4px;white-space:nowrap;pointer-events:auto;cursor:default}
  #lg2 .li button{visibility:hidden} #lg2 .li:hover button,#lg2 .li.act button,#lg2 .li.off button[data-a=eye]{visibility:visible}   /* 눈·톱니·X 는 올렸을 때만 (TV 처럼) */
  #lg2 .li.off{opacity:.45}
@@ -269,6 +272,7 @@ if (!PREF.mig2) {   // EMA 20·50·200 따로 켜던 것 → '이동평균선 5�
 }
 PREF.fav = Array.isArray(PREF.fav) ? PREF.fav : ['rsi', 'macd', 'bb', 'ema'];
 PREF.sets = Array.isArray(PREF.sets) ? PREF.sets : [];
+PREF.sets.forEach(s => { if (!s.id) s.id = Math.random().toString(36).slice(2, 9); });   // 내 지표 세트: 켜고 끄기 기록용 고유 번호
 
 // ---------- 그림 저장 (종목마다 · '기기 연결'하면 같이 씀) ----------
 const DRAWKEY = 'ls_chart_draw';
@@ -1282,8 +1286,10 @@ const RECS = [
   ['거래량 분석', '#00838F', '거래량 프로필(POC·VAH·VAL) · 앵커드 VWAP · 거래량 급증 · 오실레이터 모음', [['vprof', {}], ['avwap', {}], ['vspike', {}], ['omx', {}]], [], false],
 ];
 // 추천 조합 (위 카드 RECS + 더 많은 조합 PICKS) — 모두 같은 규칙: 켜기는 더하기 · 다시 누르면 그 조합이 켰던 것만 끔
+let SET_UNDO = null;   // 방금 지운 세트 (8초 동안 되돌리기)
 const SETS = () => RECS.map(r => ({key: 'r:' + r[0], nm: r[0], inds: r[3], auto: r[4], pat: r[5], score: r[0] === '바닥 찾기'}))
-  .concat(PICKS.map(p => ({key: 'p:' + p[0], nm: p[0].replace(/^[^\w가-힣]+\s*/, ''), inds: p[2], auto: [], pat: false})));
+  .concat(PICKS.map(p => ({key: 'p:' + p[0], nm: p[0].replace(/^[^\w가-힣]+\s*/, ''), inds: p[2], auto: [], pat: false})))
+  .concat(PREF.sets.map(s => ({key: 'm:' + s.id, nm: s.nm, inds: s.ind.map(x => [x.id, x.p || {}, x.c]), auto: [], pat: false})));   // 내 지표 세트 (색까지)
 const setOf = key => SETS().find(x => x.key === key);
 const specHit = (x, [id, pp]) => x.id === id && Object.entries(pp || {}).every(([k, v]) => x.p && x.p[k] === v);
 // 켜짐 = 그 조합의 지표가 지금 모두 켜져 있음 (+ 자동 분석 항목도 켜져 있음)
@@ -1303,7 +1309,7 @@ function toggleSet(key) { const S = setOf(key); if (!S) return; PREF.setAdd = PR
     say2(setOn(S) && keep.length ? `'${S.nm}' 지표는 켜져 있는 '${keep[0].nm}' 조합이 같이 써서 남겨 두었어요` : `'${S.nm}' 조합을 껐어요`); return; }
   // 켜기: 빠진 것만 더함 (이미 켠 지표 · 다른 조합은 그대로)
   const rec = PREF.setAdd[key] || {u: [], a: [], pat: false, score: false, on: false};
-  S.inds.filter(([id]) => IND[id]).forEach(sp => { if (PREF.ind.some(x => specHit(x, sp))) return; const u = uid(); PREF.ind.push({u, id: sp[0], p: {...(sp[1] || {})}}); rec.u.push(u); });
+  S.inds.filter(([id]) => IND[id]).forEach(sp => { if (PREF.ind.some(x => specHit(x, sp))) return; const u = uid(); PREF.ind.push({u, id: sp[0], p: {...(sp[1] || {})}, ...(sp[2] ? {c: sp[2].slice()} : {})}); rec.u.push(u); });
   if (S.auto.length) { if (!PREF.auto.on) { PREF.auto.on = true; rec.on = true; } S.auto.forEach(a => { if (!PREF.auto[a]) { PREF.auto[a] = true; rec.a.push(a); } }); }
   if (S.pat && !PREF.auto.pat) { PREF.auto.pat = true; rec.pat = true; }
   if (S.score && D.bot.length && !panes.score) { togglePane('score', true); rec.score = true; }
@@ -1391,8 +1397,11 @@ function renderItems() {
   else if (CAT === 'all') h = indGroups((d, id) => !PRO_IDS.includes(id)) + premRows() + `<div class="ghd pro">코인 선물 · 주문 흐름 · 기타 전문가</div>` + PRO_IDS.filter(id => IND[id] && !IND[id].pro).map(indRow).join('');
   else if (CAT === 'app') h = APPI.filter(a => !(a[0] === 'score' && !D.bot.length) && !(a[3] === 'plan' && !D.lines.some(l => l.g === a[0])) && !(a[0] === 'ev' && !D.ev.length)).map(appRow).join('');
   else if (CAT === 'pick') h = `<div class="hint">누르면 이 조합의 지표가 더해져요. 다시 누르면 이 조합이 켠 것만 꺼져요.</div>` + PICKS.map((p, i) => `<div class="it" data-pick="${i}"><div><div class="nm">${p[0]}</div><div class="ds">${p[1]}</div></div><span class="bt">${setBtn('p:' + p[0])}</span></div>`).join('');
-  else if (CAT === 'mine') h = `<div class="it" style="cursor:default"><div style="flex:1"><div class="nm">지금 켠 지표를 세트로 저장</div><div class="ds">기간·색까지 그대로 저장돼요 (${PREF.ind.length}개)</div></div><span class="bt"><button data-save="1" class="btn p">💾 저장</button></span></div>` +
-    (PREF.sets.map((s, i) => `<div class="it" data-set="${i}"><div><div class="nm">${esc(s.nm)}</div><div class="ds">${s.ind.map(x => IND[x.id] ? IND[x.id].lab(pOf(x)) : '').join(' · ')}</div></div><span class="bt"><button data-apply="${i}">적용</button><button data-del="${i}">🗑</button></span></div>`).join('') ||
+  else if (CAT === 'mine') h = `<div class="it" style="cursor:default"><div style="flex:1"><div class="nm">지금 켠 지표를 세트로 저장</div><div class="ds">기간·색까지 그대로 저장돼요 (${PREF.ind.length}개)</div></div><span class="bt"><button data-save="1" class="btn p">저장</button></span></div>` +
+    (SET_UNDO ? `<div class="it undo" style="cursor:default"><div style="flex:1"><div class="nm">'${esc(SET_UNDO.s.nm)}' 세트를 지웠어요</div></div><span class="bt"><button data-sundo="1" class="btn">${svg('undo', 15)} 되돌리기</button></span></div>` : '') +
+    (PREF.sets.map((s, i) => { const S = setOf('m:' + s.id), on = S && setOn(S);   // 적용 / ✓ 적용됨 (추천 조합과 같은 규칙) · 이름 바꾸기 · 덮어쓰기 · 삭제
+      return `<div class="it mset" data-set="${i}"><div><div class="nm">${esc(s.nm)}</div><div class="ds">${s.ind.map(x => IND[x.id] ? IND[x.id].lab(pOf(x)) : '').join(' · ')}</div></div>
+      <span class="bt"><button class="btn${on ? ' p' : ''}" data-apply="${i}">${on ? '✓ 적용됨' : '적용'}</button><button data-sren="${i}" title="이름 바꾸기" aria-label="이름 바꾸기">${svg('pen', 15)}</button><button data-sover="${i}" title="지금 켠 지표로 덮어쓰기">덮어쓰기</button><button data-del="${i}" class="sdel" title="세트 지우기" aria-label="삭제">${svg('trash', 15)} 삭제</button></span></div>`; }).join('') ||
      `<div class="hint">아직 저장한 세트가 없어요.</div>`);
   else if (CAT === 'on') h = PREF.ind.filter(x => IND[x.id]).map(inst => `<div class="it" style="cursor:default"><span style="color:${colOf(inst, 0)};font-size:16px">●</span><div><div class="nm">${IND[inst.id].lab(pOf(inst))}</div><div class="ds">${IND[inst.id].nm}</div></div>
       <span class="bt"><button data-set="${inst.u}">⚙ 설정</button><button data-rm="${inst.u}">✕</button></span></div>`).join('')
@@ -1441,9 +1450,17 @@ itemsEl.onclick = e => {
     renderItems(); renderCats(); return; }
   if (b && b.dataset.set && CAT === 'on') { openSet(b.dataset.set); return; }
   if (b && b.dataset.save) { const nm = prompt('세트 이름 (예: 내 단타 세트)', `내 세트 ${PREF.sets.length + 1}`); if (!nm) return;
-    PREF.sets.push({nm: nm.slice(0, 30), ind: JSON.parse(JSON.stringify(PREF.ind))}); savePref(); renderItems(); say2('💾 저장했어요'); return; }
-  if (b && b.dataset.apply != null) { const s = PREF.sets[+b.dataset.apply]; if (!s) return; PREF.ind = JSON.parse(JSON.stringify(s.ind)).map(x => ({...x, u: uid()})); savePref(); applyInds(); renderCats(); say2(`'${s.nm}' 적용`); return; }
-  if (b && b.dataset.del != null) { PREF.sets.splice(+b.dataset.del, 1); savePref(); renderItems(); return; }
+    PREF.sets.push({id: Math.random().toString(36).slice(2, 9), nm: nm.slice(0, 30), ind: JSON.parse(JSON.stringify(PREF.ind))}); savePref(); renderItems(); say2('저장했어요'); return; }
+  if (b && b.dataset.apply != null) { const s = PREF.sets[+b.dataset.apply]; if (!s) return; toggleSet('m:' + s.id); renderItems(); renderCats(); return; }   // 다시 누르면 이 세트가 켠 것만 꺼짐
+  if (b && b.dataset.sren != null) { const s = PREF.sets[+b.dataset.sren]; if (!s) return; const nm = prompt('새 세트 이름', s.nm); if (!nm || !nm.trim()) return;
+    s.nm = nm.trim().slice(0, 30); savePref(); renderItems(); say2('이름을 바꿨어요'); return; }
+  if (b && b.dataset.sover != null) { const s = PREF.sets[+b.dataset.sover]; if (!s) return;
+    if (!PREF.ind.length) { say2('지금 켠 지표가 없어요'); return; }
+    askYes(`'${s.nm}' 세트를 지금 켠 지표 ${PREF.ind.length}개로 바꿀까요?`, '덮어쓰기', () => { s.ind = JSON.parse(JSON.stringify(PREF.ind)); if (PREF.setAdd) delete PREF.setAdd['m:' + s.id]; savePref(); renderItems(); say2('지금 켠 지표로 덮어썼어요'); }); return; }
+  if (b && b.dataset.del != null) { const k = +b.dataset.del, s = PREF.sets[k]; if (!s) return;
+    askYes(`'${s.nm}' 세트를 지울까요?`, '지우기', () => { const i = PREF.sets.indexOf(s); if (i < 0) return; PREF.sets.splice(i, 1); if (PREF.setAdd) delete PREF.setAdd['m:' + s.id];
+      clearTimeout(SET_UNDO && SET_UNDO.t); SET_UNDO = {s, i, t: setTimeout(() => { SET_UNDO = null; if (CAT === 'mine') renderItems(); }, 8000)}; savePref(); renderItems(); say2('지웠어요 · 8초 안에 되돌릴 수 있어요'); }); return; }
+  if (b && b.dataset.sundo) { if (!SET_UNDO) return; clearTimeout(SET_UNDO.t); PREF.sets.splice(Math.min(SET_UNDO.i, PREF.sets.length), 0, SET_UNDO.s); SET_UNDO = null; savePref(); renderItems(); say2('되돌렸어요'); return; }
   const row = t.closest('.it'); if (!row) return;
   if (row.dataset.add) { const id = row.dataset.add;
     if (cnt(id)) { PREF.ind = PREF.ind.filter(x => x.id !== id); savePref(); applyInds(); say2(`${IND[id].nm} 끔`); }
