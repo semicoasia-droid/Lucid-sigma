@@ -1192,7 +1192,7 @@ function applyInds() {
       out.forEach((o, j) => { let s;
         if (o.h) { s = ch.addHistogramSeries({priceLineVisible: false, lastValueVisible: false, ...(o.vol ? {priceFormat: {type: 'volume'}} : def.fmt ? {priceFormat: {type: 'custom', formatter: def.fmt, minMove: 1e-6}} : {})});
           s.setData(o.h.map((v, i) => v == null ? {time: D.t[i]} : {time: D.t[i], value: v, color: o.vol ? (C[i] >= O[i] ? 'rgba(239,83,80,.6)' : 'rgba(41,98,255,.6)') : v >= 0 ? 'rgba(239,83,80,.7)' : 'rgba(41,98,255,.7)'})); }
-        else { s = ch.addLineSeries({color: colOf(inst, j), lineWidth: inst.w || 1.5, priceLineVisible: false, ...(def.pr ? {priceFormat: pf} : def.fv ? {priceFormat: {type: 'volume'}} : def.fmt ? {priceFormat: {type: 'custom', formatter: def.fmt, minMove: 1e-6}} : {})}); s.setData(ser(o.v)); }
+        else { s = ch.addLineSeries({color: colOf(inst, j), lineWidth: inst.w || 1.5, priceLineVisible: false, ...(o.dot ? {lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: o.dot, lastValueVisible: false, crosshairMarkerVisible: false} : {}), ...(def.pr ? {priceFormat: pf} : def.fv ? {priceFormat: {type: 'volume'}} : def.fmt ? {priceFormat: {type: 'custom', formatter: def.fmt, minMove: 1e-6}} : {})}); s.setData(ser(o.v)); }
         if (!first) first = s; vals.push(o.v || o.h); });
       (def.lv ? def.lv(p) : []).forEach(v => first.createPriceLine({price: v, color: '#5D6378', lineWidth: 1, lineStyle: LC.LineStyle.Dotted, axisLabelVisible: false}));
       if (def.rg) first.applyOptions({autoscaleInfoProvider: () => ({priceRange: {minValue: def.rg[0], maxValue: def.rg[1]}})});
@@ -1261,7 +1261,9 @@ const RECS = [
   ['스윙', '#2962FF', '며칠~몇 주 — EMA 20·60 · RSI · MACD + 시장 구조(BOS·CHoCH) · 다이버전스 + 자동(추세선 · 지지·저항 · 피보나치)', [['ema', {n: 20}], ['ema', {n: 60}], ['rsi', {}], ['macd', {}], ['smc', {}], ['div', {}]], ['trend', 'sr', 'fib', 'brk'], false],
   ['추세', '#00A86B', '오르는 종목 올라타기 — 추세 구름 · 슈퍼트렌드 · 샹들리에 손절선 · ADX · 다중 시간대 표 + 자동(추세선 · 평행 채널)', [['tcloud', {}], ['st', {}], ['chex', {}], ['adx', {}], ['mtf', {}]], ['trend', 'chan', 'brk'], false],
   ['바닥 찾기', '#8E24AA', '많이 빠진 자리 — 볼린저 · RSI · 다이버전스 · 지지·저항 존 · 반전 점수 + 자동(지지·저항 · 피보나치 · FVG) + AI 차트패턴', [['bb', {}], ['rsi', {}], ['div', {}], ['srz', {}], ['rev', {}]], ['sr', 'fib', 'fvg', 'brk'], true],
-  ['신호 + 목표가', '#C62828', '여러 지표가 한쪽으로 모인 자리에 화살표 · 그 자리 기준 목표가 · 손절가 · 과거 성적표 (참고용)', [['sig', {}], ['tgt', {}], ['bt', {}], ['sigp', {}]], ['sr'], false],
+  ['신호 + 목표가', '#C62828', '마감된 봉 기준 합의 화살표(횡보장 거름) · 목표가 TP1~3 · 손절가 · 추세 구름 · 과거 성적표 (참고용)', [['sig', {}], ['tgt', {}], ['tcloud', {}], ['bt', {}]], ['sr'], false],
+  ['스마트머니 (SMC)', '#6A1B9A', '시장 구조 BOS·CHoCH · 오더블록 정밀 · 유동성 지도 · 비싼·싼 구간 · 다중 시간대 표 + 자동 FVG', [['smc', {}], ['obx', {}], ['liq', {}], ['pdz', {}], ['mtf', {}]], ['fvg'], false],
+  ['거래량 분석', '#00838F', '거래량 프로필(POC·VAH·VAL) · 앵커드 VWAP · 거래량 급증 · 오실레이터 모음', [['vprof', {}], ['avwap', {}], ['vspike', {}], ['omx', {}]], [], false],
 ];
 function applyRec(k) { const r = RECS[k]; if (!r) return;
   PREF.ind = r[3].map(([id, pp]) => ({u: uid(), id, p: pp})).filter(x => IND[x.id]);
@@ -1273,7 +1275,8 @@ const QUICK = () => [
   ['자동 분석', [['auto', '실시간 자동', '추세선·지지/저항 한 번에'], ['pat', 'AI 차트패턴', '쌍바닥·삼각수렴 등'], ['app:sr', '매물대', '거래 많이 된 가격'], ['app:trend', '자동 추세선', '꼭짓점 이어 긋기'], ['app:score', '바닥/고점 점수', '이 앱의 점수']]],
   ['★ 프리미엄 분석', [['ind:sig', '신호 합의 화살표'], ['ind:tgt', '목표가·손절가'], ['ind:smc', '시장 구조 BOS'], ['ind:div', '다이버전스'], ['ind:liq', '유동성 지도'], ['ind:mtf', '다중 시간대 표'],
     ['ind:srz', '지지·저항 존'], ['ind:conf', '겹침 점수'], ['ind:vspike', '거래량 급증'], ['ind:tcloud', '추세 구름'], ['ind:chex', '샹들리에 손절'], ['ind:pdz', '비싼·싼 구간'],
-    ['ind:sess', '세션 고·저'], ['ind:sqz', '스퀴즈 모멘텀'], ['ind:rev', '반전 점수'], ['ind:bt', '신호 성적표'], ['ind:whale', '고래 누적'], ['ind:sigp', '합의 점수 막대']]],
+    ['ind:sess', '세션 고·저'], ['ind:sqz', '스퀴즈 모멘텀'], ['ind:rev', '반전 점수'], ['ind:bt', '신호 성적표'], ['ind:whale', '고래 누적'], ['ind:sigp', '합의 점수 막대'],
+    ['ind:omx', '오실레이터 모음'], ['ind:fcr', '예상 범위'], ['ind:obx', '오더블록 정밀'], ['ind:vprof', '거래량 프로필'], ['ind:harm', '하모닉 패턴'], ['ind:gapst', '갭 메움 통계']]],
   ['이동평균', [['ind:ema', 'EMA'], ['ind:sma', 'SMA'], ['ind:ma5', '이평선 5개'], ['ind:hma', '헐 이평 (HMA)'], ['ind:vwma', 'VWMA'], ['ind:kama', 'KAMA'], ['ind:alma', 'ALMA'], ['ind:ribbon', '이평 리본']]],
   ['밴드 · 채널', [['ind:bb', '볼린저 밴드'], ['ind:kc', '켈트너 채널'], ['ind:dc', '돈치안 채널'], ['ind:lrc', '회귀 채널'], ['ind:env', '엔벨로프'], ['ind:atrb', 'ATR 밴드']]],
   ['추세 · 가격 레벨', [['ind:vwap', 'VWAP'], ['ind:avwap', '앵커드 VWAP'], ['ind:st', '슈퍼트렌드'], ['ind:ichi2', '일목균형표'], ['ind:psar', '파라볼릭 SAR'], ['ind:pivot', '피봇 포인트'], ['ind:pdhl', '전일·전주 고저'], ['ind:zz', '지그재그']]],

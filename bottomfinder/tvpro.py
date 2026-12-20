@@ -51,11 +51,21 @@ function prScore() { const key = N + ':' + C[N - 1]; if (PR_SC && PR_SC.k === ke
     s += stu[i] != null ? 1 : -1; if (s200[i] != null) s += c > s200[i] ? 1 : -1;
     if (ad[i] != null && ad[i] > 20) s += pdi[i] > mdi[i] ? 1 : -1; return s; });
   PR_SC = {k: key, v}; return v; }
-function prSignals(th) { const s = prScore(), ev = [];
-  for (let i = 1; i < N; i++) { if (s[i] == null || s[i - 1] == null) continue;
+// 횡보장 판단: ADX 가 약하거나(18 미만) 초피니스가 높으면(61.8 초과) 신호를 거름
+let PR_CH = null;
+function prChoppy() { const key = N + ':' + C[N - 1]; if (PR_CH && PR_CH.k === key) return PR_CH.v;
+  const [ad] = adx(14), t1 = tr(), n = 14, hi = hh(H, n), lo = ll(L, n), v = new Array(N).fill(false);
+  for (let i = n; i < N; i++) { let s = 0; for (let j = i - n + 1; j <= i; j++) s += t1[j]; const rg = hi[i] - lo[i];
+    const ch = rg > 0 ? 100 * Math.log10(s / rg) / Math.log10(n) : 100; v[i] = (ad[i] != null && ad[i] < 18) || ch > 61.8; }
+  PR_CH = {k: key, v}; return v; }
+// 신호는 마감된 봉으로만 (마지막 진행 중인 봉은 빼서 나중에 바뀌지 않음 = 리페인팅 없음)
+function prSignals(th, flt) { const s = prScore(), ev = [], chop = flt ? prChoppy() : null;
+  for (let i = 1; i < N - 1; i++) { if (s[i] == null || s[i - 1] == null || (chop && chop[i])) continue;
     if (s[i] >= th && s[i - 1] < th) ev.push({i, dir: 1, s: s[i]}); else if (s[i] <= -th && s[i - 1] > -th) ev.push({i, dir: -1, s: s[i]}); }
   return ev; }
 const prMax = () => MOBILE ? 5 : 9;
+const prDate = i => { const d = new Date(D.t[i] * 1000), z = n => String(n).padStart(2, '0'), s = `${String(d.getUTCFullYear()).slice(2)}.${z(d.getUTCMonth() + 1)}.${z(d.getUTCDate())}`;
+  return D.intraday ? `${s} ${z(d.getUTCHours())}:${z(d.getUTCMinutes())}` : s; };
 const prCol = (inst, j, d) => { try { return colOf(inst, j); } catch (e) { return d; } };
 
 Object.assign(IND, {
@@ -104,17 +114,17 @@ Object.assign(IND, {
     calc: p => { const a = sma(V, p.n); return [{h: V.map((v, i) => a[i] ? (v || 0) / a[i] : null)}]; }, lab: p => `RVOL ${p.n}`},
 
   // ---- ★ 프리미엄 분석 도구 (이 앱 방식으로 새로 만든 것 · 참고용 표시) ----
-  sig: {nm: '신호 합의 화살표', pro: 1, al: 'buy sell signal arrow consensus 매수 매도 신호 화살표 합의 강도', cat: 'trend', ov: 1, ps: [['th', '합의 기준 (6개 중)', 4]], cs: ['#00E676', '#FF5252'],
-    desc: '이평 · MACD · RSI · 슈퍼트렌드 · 200일선 · ADX 6가지가 한쪽으로 모이면 화살표 (숫자 = 몇 개가 같은 방향)', sd: '6가지 지표가 같은 방향',
+  sig: {nm: '신호 합의 화살표', pro: 1, al: 'buy sell signal arrow consensus 매수 매도 신호 화살표 합의 강도', cat: 'trend', ov: 1, ps: [['th', '합의 기준 (6개 중)', 4], ['flt', '횡보장 거르기 (1 켬 · 0 끔)', 1]], cs: ['#00E676', '#FF5252'],
+    desc: '이평 · MACD · RSI · 슈퍼트렌드 · 200일선 · ADX 6가지가 한쪽으로 모이면 화살표 (숫자 = 강도) · 마감된 봉으로만 계산해 나중에 바뀌지 않고, 횡보장 신호는 걸러요', sd: '6가지 지표가 같은 방향',
     calc: () => [], lab: p => `신호 합의 ${p.th}/6`,
-    draw: (p, inst) => { const ev = prSignals(Math.max(2, Math.min(6, Math.round(p.th)))).filter(e => e.i > N - 260).slice(-prMax() * 2), fg = [];
+    draw: (p, inst) => { const ev = prSignals(Math.max(2, Math.min(6, Math.round(p.th))), p.flt).filter(e => e.i > N - 260).slice(-prMax() * 2), fg = [];
       ev.forEach(e => fg.push({pill: {i: e.i, p: e.dir > 0 ? L[e.i] : H[e.i], dy: e.dir > 0 ? 16 : -16, txt: `${e.dir > 0 ? '▲ 상승' : '▼ 하락'} 합의 ${Math.abs(e.s)}/6`,
         c: e.dir > 0 ? prCol(inst, 0, '#00E676') : prCol(inst, 1, '#FF5252'), fg: '#0E1117', al: 'c', small: 1}}));
       return {fg}; }},
-  tgt: {nm: '목표가 · 손절가 자동 (ATR)', pro: 1, al: 'target stop loss take profit atr 목표가 손절가 익절 tp sl', cat: 'trend', ov: 1, ps: [['m', '손절 거리 (ATR 배수)', 1.5], ['th', '신호 합의 기준', 4]], cs: ['#00E676', '#FF5252', '#90A4AE'],
+  tgt: {nm: '목표가 · 손절가 자동 (ATR)', pro: 1, al: 'target stop loss take profit atr 목표가 손절가 익절 tp sl', cat: 'trend', ov: 1, ps: [['m', '손절 거리 (ATR 배수)', 1.5], ['th', '신호 합의 기준', 4], ['flt', '횡보장 거르기 (1 켬 · 0 끔)', 1]], cs: ['#00E676', '#FF5252', '#90A4AE'],
     desc: '가장 최근 합의 신호 자리에서 손절(ATR × 배수)과 목표 1R · 2R · 3R 을 그어 줘요', sd: '최근 신호의 목표·손절',
     calc: () => [], lab: p => `목표·손절 ATR×${p.m}`,
-    draw: (p, inst) => { const ev = prSignals(Math.max(2, Math.min(6, Math.round(p.th)))), e = ev[ev.length - 1], fg = [], E = N - 1 + (MOBILE ? 6 : 14);
+    draw: (p, inst) => { const ev = prSignals(Math.max(2, Math.min(6, Math.round(p.th))), p.flt), e = ev[ev.length - 1], fg = [], E = N - 1 + (MOBILE ? 6 : 14);
       if (!e || e.i < N - 150) return {fg: [{note: '최근 150봉 안에 합의 신호가 없어요'}]};
       const a = prA(14)[e.i] || Math.abs(C[e.i]) * .02, en = C[e.i], r = p.m * a, d = e.dir, up = prCol(inst, 0, '#00E676'), dn = prCol(inst, 1, '#FF5252');
       const add = (pr, txt, c, dash) => { fg.push({seg: [e.i, pr, E, pr], c, w: 1.3, dash}); fg.push({tag: {p: pr, txt: `${txt} ${f(pr)}`, c}}); };
@@ -262,15 +272,19 @@ Object.assign(IND, {
         const h = Math.max(z.hi - z.lo, a * .25), mid = (z.lo + z.hi) / 2; bg.push({box: [Math.max(0, N - 300), E, mid - h / 2, mid + h / 2], c, al: .05 + st * .035});
         fg.push({tag: {p: mid, txt: `${isS ? '지지' : '저항'} 존 ${'★'.repeat(st)} (${z.n}번)`, c, tg: {box: [Math.max(0, N - 300), E, mid - h / 2, mid + h / 2]}}}); });
       return {bg, fg}; }},
-  bt: {nm: '신호 성적표 (과거 검증)', pro: 1, al: 'backtest win rate 백테스트 승률 성적 과거 검증', cat: 'trend', ov: 1, ps: [['h', '몇 봉 뒤 결과', 10], ['th', '신호 합의 기준', 4]], cs: ['#00E676', '#FF5252'],
+  bt: {nm: '신호 성적표 (과거 검증)', pro: 1, al: 'backtest win rate 백테스트 승률 성적 과거 검증', cat: 'trend', ov: 1, ps: [['h', '몇 봉 뒤 결과', 10], ['th', '신호 합의 기준', 4], ['flt', '횡보장 거르기 (1 켬 · 0 끔)', 1], ['k', '최근 신호 몇 개 보기', 5]], cs: ['#00E676', '#FF5252'],
     desc: "이 종목에서 '신호 합의'가 과거에 나온 뒤 h봉 뒤 결과 — 횟수 · 맞은 비율 · 평균 (과거일 뿐 미래를 보장하지 않아요)", sd: '이 종목에서 신호가 맞았나',
     calc: () => [], lab: p => `신호 성적표 ${p.h}봉`,
-    draw: (p, inst) => { const h = Math.max(1, Math.round(p.h)), ev = prSignals(Math.max(2, Math.min(6, Math.round(p.th)))).filter(e => e.i + h < N), rows = [];
+    draw: (p, inst) => { const h = Math.max(1, Math.round(p.h)), ev = prSignals(Math.max(2, Math.min(6, Math.round(p.th))), p.flt).filter(e => e.i + h < N), rows = [];
       [[1, '▲ 상승 합의', prCol(inst, 0, '#00E676')], [-1, '▼ 하락 합의', prCol(inst, 1, '#FF5252')]].forEach(([d, nm, c]) => {
         const rs = ev.filter(e => e.dir === d).map(e => (C[e.i + h] / C[e.i] - 1) * 100 * d);
         if (!rs.length) { rows.push([nm, '0번', '', c]); return; }
         const win = rs.filter(x => x > 0).length / rs.length * 100, avg = rs.reduce((s, x) => s + x, 0) / rs.length;
         rows.push([nm, `${rs.length}번 · 맞음 ${win.toFixed(0)}%`, `평균 ${avg >= 0 ? '+' : ''}${avg.toFixed(1)}%`, c]); });
+      const kk = Math.max(0, Math.min(10, Math.round(p.k ?? 5)));
+      if (kk) { rows.push(['최근 신호', '결과 (손실 포함)', '', '#7C8294']);
+        ev.slice(-kk).reverse().forEach(e => { const r = (C[e.i + h] / C[e.i] - 1) * 100 * e.dir;
+          rows.push([prDate(e.i), `${e.dir > 0 ? '▲' : '▼'} ${r >= 0 ? '+' : ''}${r.toFixed(1)}%`, `${f(C[e.i])}에서`, r >= 0 ? '#00E676' : '#FF5252']); }); }
       return {table: {title: `신호 성적표 · ${h}봉 뒤 · 참고용`, rows, pos: 'br'}}; }},
   rev: {nm: '반전 확률 점수', pro: 1, al: 'reversal probability score 반전 확률 바닥 꼭지 점수', cat: 'osc', ps: [['n', 'RSI 기간', 14]], cs: ['#00E676', '#FF5252'], rg: [0, 100], lv: () => [70],
     desc: 'RSI · 볼린저 밖 · 평균선에서 먼 거리 · 스토캐스틱 · 연속 하락/상승을 합친 0~100 점수 — 70 위면 되돌림이 나오기 쉬운 자리 (초록 = 바닥 쪽 · 빨강 = 꼭지 쪽)', sd: '되돌림이 나오기 쉬운지',
@@ -293,6 +307,138 @@ Object.assign(IND, {
     calc: p => { const a = sma(V, Math.max(2, Math.round(p.n))), h = [], c = []; let s = 0;
       for (let i = 0; i < N; i++) { const big = a[i - 1] && V[i] / a[i - 1] >= p.m, v = big ? (C[i] >= O[i] ? 1 : -1) * (V[i] || 0) : 0; s += v; h.push(big ? v : null); c.push(s); }
       return [{h}, {v: c}]; }, lab: p => `고래 누적 ×${p.m}`},
+});
+// ---- ★ 프리미엄 2차: 오실레이터 모음 · 예상 범위 · 오더블록 정밀 · 거래량 프로필 · 하모닉 · 갭 통계 ----
+function prWT(n1, n2) { const ap = C.map((c, i) => (H[i] + L[i] + c) / 3), esa = ema(ap, n1), d = ema(ap.map((x, i) => esa[i] == null ? 0 : Math.abs(x - esa[i])), n1);
+  const ci = ap.map((x, i) => esa[i] == null || !d[i] ? 0 : (x - esa[i]) / (0.015 * d[i])), w1 = ema(ci, n2), w2 = sma(w1.map(x => x ?? 0), 4);
+  return [w1, w2.map((x, i) => w1[i] == null ? null : x)]; }
+function prZig(m) {   // 지그재그 꼭짓점: ATR × m 만큼 반대로 움직여야 확정 (마지막 것은 진행 중 = live)
+  const a = prA(14), pv = []; let dir = 0, ei = 0, ep = 0, hi = H[0], lo = L[0], hiI = 0, loI = 0;
+  for (let i = 1; i < N; i++) { const th = (a[i] || Math.abs(C[i]) * .02) * m;
+    if (dir === 0) { if (H[i] > hi) { hi = H[i]; hiI = i; } if (L[i] < lo) { lo = L[i]; loI = i; }
+      if (hi - lo > th) { if (hiI > loI) { pv.push({i: loI, p: lo, hi: 0}); dir = 1; ep = hi; ei = hiI; } else { pv.push({i: hiI, p: hi, hi: 1}); dir = -1; ep = lo; ei = loI; } } continue; }
+    if (dir === 1) { if (H[i] > ep) { ep = H[i]; ei = i; } else if (ep - L[i] > th) { pv.push({i: ei, p: ep, hi: 1}); dir = -1; ep = L[i]; ei = i; } }
+    else { if (L[i] < ep) { ep = L[i]; ei = i; } else if (H[i] - ep > th) { pv.push({i: ei, p: ep, hi: 0}); dir = 1; ep = H[i]; ei = i; } } }
+  if (dir) pv.push({i: ei, p: ep, hi: dir === 1 ? 1 : 0, live: 1});
+  return pv; }
+function prProfile(a, b, rows, vaPct) { let lo = Infinity, hi = -Infinity; for (let i = a; i <= b; i++) { lo = Math.min(lo, L[i]); hi = Math.max(hi, H[i]); }
+  if (!(hi > lo)) return null; const w = (hi - lo) / rows, up = new Array(rows).fill(0), dn = new Array(rows).fill(0);
+  for (let i = a; i <= b; i++) { const v = V[i] || 0; if (!v) continue; const r0 = Math.max(0, Math.floor((L[i] - lo) / w)), r1 = Math.min(rows - 1, Math.floor((H[i] - lo) / w)), share = v / (r1 - r0 + 1);
+    for (let r = r0; r <= r1; r++) (C[i] >= O[i] ? up : dn)[r] += share; }
+  const tot = up.map((x, r) => x + dn[r]), all = tot.reduce((s, x) => s + x, 0) || 1; let poc = 0; tot.forEach((x, r) => { if (x > tot[poc]) poc = r; });
+  let va = tot[poc], u = poc, d = poc; while (va / all < vaPct / 100 && (u < rows - 1 || d > 0)) { const nu = u < rows - 1 ? tot[u + 1] : -1, nd = d > 0 ? tot[d - 1] : -1; if (nu >= nd) { u++; va += nu; } else { d--; va += nd; } }
+  return {lo, hi, w, up, dn, tot, mx: Math.max(...tot) || 1, poc, vah: lo + (u + 1) * w, val: lo + d * w, pocP: lo + (poc + .5) * w}; }
+const HARM = [['가틀리', [.618, .618], [.382, .886], [1.27, 1.618], [.786, .786]], ['배트', [.382, .5], [.382, .886], [1.618, 2.618], [.886, .886]],
+  ['버터플라이', [.786, .786], [.382, .886], [1.618, 2.618], [1.27, 1.618]], ['크랩', [.382, .618], [.382, .886], [2.24, 3.618], [1.618, 1.618]]];
+const hIn = (v, [a, b], t) => v >= a - t && v <= b + t;
+
+Object.assign(IND, {
+  omx: {nm: '오실레이터 모음 (웨이브 · 자금 · RSI · 다이버전스)', pro: 1, al: 'oscillator matrix wavetrend money flow rsi divergence cipher 오실레이터 모음 웨이브트렌드 자금 흐름 다이버전스 점', cat: 'osc',
+    ps: [['a', '웨이브 기간 1', 10], ['b', '웨이브 기간 2', 21], ['mf', '자금 흐름 기간', 60], ['ob', '과열 선', 60]], cs: ['#4FC3F7', '#1565C0', '#9AA0B4', '#FFD54F', '#00E676', '#FF5252', '#69F0AE', '#FF8A80'],
+    lv: p => [p.ob, -p.ob, 0], desc: '한 칸에 웨이브(파란 선 2개) · 자금 흐름(막대: 위 = 들어옴) · RSI(노란 선) · 교차 점(초록 = 위로 · 빨강 = 아래로) · 큰 점 = 다이버전스. 과열·침체 선 밖에서 나오는 교차가 더 의미 있어요', sd: '웨이브·자금·RSI 한 칸',
+    calc: p => { const [w1, w2] = prWT(p.a, p.b), mf = sma(C.map((c, i) => H[i] > L[i] ? (c - O[i]) / (H[i] - L[i]) * 150 : 0), p.mf), r = rsiA(C, 14);
+      const ux = new Array(N).fill(null), dx = new Array(N).fill(null), bd = new Array(N).fill(null), sd = new Array(N).fill(null);
+      for (let i = 1; i < N; i++) { if (w1[i] == null || w2[i] == null || w1[i - 1] == null || w2[i - 1] == null) continue;
+        if (w1[i - 1] <= w2[i - 1] && w1[i] > w2[i]) ux[i] = w2[i]; else if (w1[i - 1] >= w2[i - 1] && w1[i] < w2[i]) dx[i] = w2[i]; }
+      let pl = null, ph = null;   // 웨이브 꼭짓점끼리 비교 (확정된 꼭짓점만)
+      for (let i = 3; i < N - 2; i++) { if (w1[i] == null) continue;
+        if (w1[i] < w1[i - 1] && w1[i] <= w1[i + 1] && w1[i] < w1[i - 2] && w1[i] <= w1[i + 2] && w1[i] < -20) { if (pl && i - pl.i < 60 && L[i] < pl.p && w1[i] > pl.w) bd[i] = w1[i]; pl = {i, p: L[i], w: w1[i]}; }
+        if (w1[i] > w1[i - 1] && w1[i] >= w1[i + 1] && w1[i] > w1[i - 2] && w1[i] >= w1[i + 2] && w1[i] > 20) { if (ph && i - ph.i < 60 && H[i] > ph.p && w1[i] < ph.w) sd[i] = w1[i]; ph = {i, p: H[i], w: w1[i]}; } }
+      return [{v: w1}, {v: w2}, {h: mf}, {v: r.map(x => x == null ? null : (x - 50) * 1.6)}, {v: ux, dot: 2.5}, {v: dx, dot: 2.5}, {v: bd, dot: 4.5}, {v: sd, dot: 4.5}]; },
+    lab: p => `오실레이터 모음 ${p.a}·${p.b}`},
+  fcr: {nm: '예상 범위 · 평균 회귀선', pro: 1, al: 'forecast range projection cone mean reversion 예상 범위 예측 평균 회귀 콘', cat: 'band', ov: 1,
+    ps: [['k', '앞으로 몇 봉', 10], ['m', '범위 배수 (ATR)', 1], ['n', 'ATR 기간', 14], ['ml', '평균 회귀 기간', 20]], cs: ['#4DD0E1', '#B0BEC5'],
+    desc: '최근 흔들림(ATR)으로 앞으로 k봉 동안 보통 움직일 위·아래 범위를 부채꼴로 그려요 (안쪽 = 1배 · 바깥 = 2배) + 가격이 돌아오려는 평균선. 과거에 이 범위 안에 머문 비율도 보여 줘요', sd: '앞으로 움직일 범위',
+    calc: p => [{v: sma(C, p.ml)}], lab: p => `예상 범위 ${p.k}봉`,
+    draw: (p, inst) => { const a = prA(p.n), k = Math.max(1, Math.round(p.k)), at = prLast(a) || Math.abs(C[N - 1]) * .02, c0 = C[N - 1], col = prCol(inst, 0, '#4DD0E1');
+      const band = m => { const u = [[N - 1, c0]], d = [[N - 1, c0]]; for (let j = 1; j <= k; j++) { u.push([N - 1 + j, c0 + m * p.m * at * Math.sqrt(j)]); d.push([N - 1 + j, c0 - m * p.m * at * Math.sqrt(j)]); } return u.concat(d.reverse()); };
+      let hit = 0, tot = 0; for (let i = Math.max(p.n, N - 500); i < N - k; i++) { if (!a[i]) continue; tot++; if (Math.abs(C[i + k] - C[i]) <= p.m * a[i] * Math.sqrt(k)) hit++; }
+      const up = c0 + p.m * at * Math.sqrt(k), dn = c0 - p.m * at * Math.sqrt(k), mean = prLast(sma(C, p.ml)), E = N - 1 + k;
+      return {bg: [{poly: band(2), c: col, al: .06}, {poly: band(1), c: col, al: .13}],
+        fg: [{seg: [N - 1, c0, E, up], c: col, w: 1.2, dash: [4, 3]}, {seg: [N - 1, c0, E, dn], c: col, w: 1.2, dash: [4, 3]},
+          {pill: {i: E, p: up, dy: -1, txt: `예상 위 ${f(up)}`, c: col, al: 'c', tg: {pts: [[N - 1, c0], [E, up]]}}},
+          {pill: {i: E, p: dn, dy: 1, txt: `예상 아래 ${f(dn)}${tot ? ` · 과거 ${Math.round(hit / tot * 100)}% 범위 안` : ''}`, c: col, al: 'c', tg: {pts: [[N - 1, c0], [E, dn]]}}},
+          ...(mean != null ? [{tag: {p: mean, txt: `평균 회귀선 ${f(mean)}`, c: prCol(inst, 1, '#B0BEC5')}}] : [])]}; }},
+  obx: {nm: '오더블록 정밀 (신뢰도 · 브레이커)', pro: 1, al: 'order block breaker mitigation smc ict 오더블록 브레이커 완화 미완화 신뢰도', cat: 'trend', ov: 1,
+    ps: [['d', '급등락 기준 (ATR 배수)', 1.5], ['n', '최근 몇 봉에서', 300]], cs: ['#00E676', '#FF5252', '#FFB74D'],
+    desc: '크게 오르기(내리기) 직전 마지막 반대 캔들 = 오더블록. 점수(0~100) = 움직인 크기 · 거래량 · 구조 돌파 여부. 미완화 = 아직 안 돌아옴 · 완화 = 한 번 닿음 · 브레이커 = 뚫려서 역할이 바뀜', sd: '점수 붙은 오더블록',
+    calc: () => [], lab: () => '오더블록 정밀',
+    draw: (p, inst) => { const a = prA(14), va = sma(V, 20), E = N - 1 + (MOBILE ? 6 : 12), from = Math.max(12, N - Math.round(p.n)), obs = [];
+      for (let i = from; i < N - 3; i++) { const at = a[i]; if (!at) continue;
+        for (const bull of [1, 0]) { if (bull ? C[i] >= O[i] : C[i] <= O[i]) continue;
+          let mv = 0, vr = 0, end = i; for (let j = i + 1; j <= Math.min(N - 1, i + 3); j++) { const m = bull ? C[j] - H[i] : L[i] - C[j]; if (m > mv) { mv = m; end = j; } vr = Math.max(vr, va[j] ? (V[j] || 0) / va[j] : 1); }
+          if (mv < p.d * at) continue;
+          let bos = false; const lb = Math.max(0, i - 15); if (bull) { let m = -Infinity; for (let j = lb; j < i; j++) m = Math.max(m, H[j]); bos = C[end] > m; } else { let m = Infinity; for (let j = lb; j < i; j++) m = Math.min(m, L[j]); bos = C[end] < m; }
+          const o = {i, bull, lo: L[i], hi: H[i], st: 'fresh', end, sc: Math.min(40, mv / at * 13) + Math.min(30, (vr - 1) * 15) + (bos ? 20 : 0)};
+          for (let j = end + 1; j < N; j++) { if (o.st !== 'brk') { if (bull ? C[j] < o.lo : C[j] > o.hi) { o.st = 'brk'; o.bj = j; continue; } if (bull ? L[j] <= o.hi : H[j] >= o.lo) o.st = 'mit'; }
+            else if (bull ? C[j] > o.hi : C[j] < o.lo) { o.st = 'dead'; break; } }
+          if (o.st === 'fresh') o.sc += 10; o.sc = Math.round(Math.max(5, Math.min(100, o.sc))); obs.push(o); } }
+      const px = C[N - 1], keep = [];
+      obs.filter(o => o.st !== 'dead').sort((x, y) => y.sc - x.sc).forEach(o => { if (!keep.some(k => k.lo <= o.hi && o.lo <= k.hi)) keep.push(o); });
+      const pick = st => keep.filter(st).sort((x, y) => Math.abs((x.lo + x.hi) / 2 - px) - Math.abs((y.lo + y.hi) / 2 - px));
+      const sel = pick(o => o.st !== 'brk' && o.bull).slice(0, MOBILE ? 2 : 3).concat(pick(o => o.st !== 'brk' && !o.bull).slice(0, MOBILE ? 2 : 3), pick(o => o.st === 'brk').slice(0, 2));
+      const bg = [], fg = [];
+      sel.forEach(o => { const brk = o.st === 'brk', c = brk ? prCol(inst, 2, '#FFB74D') : o.bull ? prCol(inst, 0, '#00E676') : prCol(inst, 1, '#FF5252');
+        bg.push({box: [o.i - .4, E, o.lo, o.hi], c, al: o.st === 'fresh' ? .16 : .09, line: 1});
+        const role = brk ? (o.bull ? '브레이커 (이제 저항)' : '브레이커 (이제 지지)') : `${o.bull ? '강세' : '약세'} OB`, below = o.hi < px;
+        fg.push({pill: {i: o.i, p: below ? o.lo : o.hi, dy: below ? 1 : -1, txt: `${role} ${o.sc}점 · ${o.st === 'fresh' ? '미완화' : o.st === 'mit' ? '완화' : '뚫림'}`, c, al: 'c', tg: {box: [o.i - .4, E, o.lo, o.hi]}}}); });
+      return {bg, fg}; }},
+  vprof: {nm: '거래량 프로필 (POC · VAH · VAL)', pro: 1, al: 'volume profile vpvr fixed range session poc vah val value area 거래량 프로필 매물대 가치 영역', cat: 'vol', ov: 1, vis: 1,
+    ps: [['mode', '범위 (1 보이는 화면 · 2 최근 n봉 · 3 구간별)', 1], ['n', '최근 몇 봉 (2번)', 200], ['rows', '가격 칸 수', 24], ['va', '가치 영역 %', 70]], cs: ['#FFAB40', '#4FC3F7', '#9AA0B4'],
+    desc: '가격대별로 거래된 양을 막대로 — POC = 가장 많이 거래된 가격 · VAH/VAL = 거래의 70%가 몰린 위·아래 끝. 보이는 화면 · 고정 범위 · 하루(주)별로 고를 수 있어요', sd: '가격대별 거래량 막대',
+    calc: () => [], lab: p => `거래량 프로필 ${['', '보이는 화면', `최근 ${p.n}봉`, '구간별'][Math.round(p.mode)] || ''}`,
+    draw: (p, inst) => { const rows = Math.max(8, Math.min(60, Math.round(p.rows))), mode = Math.round(p.mode), bg = [], fg = [], cP = prCol(inst, 0, '#FFAB40'), cV = prCol(inst, 1, '#4FC3F7'), cB = prCol(inst, 2, '#9AA0B4'), E = N - 1 + (MOBILE ? 6 : 12);
+      const one = (a, b, x0, len, lab) => { const pr = prProfile(a, b, rows, p.va); if (!pr) return;
+        for (let r = 0; r < rows; r++) { const lo = pr.lo + r * pr.w, hi = lo + pr.w * .92, inVA = lo >= pr.val - 1e-9 && lo < pr.vah - 1e-9, fr = pr.tot[r] / pr.mx;
+          if (len == null) bg.push({hbar: [lo, hi, fr], c: r === pr.poc ? cP : inVA ? cV : cB, al: r === pr.poc ? .55 : inVA ? .32 : .2});
+          else bg.push({box: [x0, x0 + fr * len, lo, hi], c: r === pr.poc ? cP : inVA ? cV : cB, al: r === pr.poc ? .5 : inVA ? .3 : .18}); }
+        const x1 = len == null ? E : x0 + len;
+        fg.push({seg: [a, pr.pocP, x1, pr.pocP], c: cP, w: 1.3}, {seg: [a, pr.vah, x1, pr.vah], c: cV, w: 1, dash: [4, 3]}, {seg: [a, pr.val, x1, pr.val], c: cV, w: 1, dash: [4, 3]});
+        if (lab) { fg.push({tag: {p: pr.pocP, txt: `POC ${f(pr.pocP)}`, c: cP, tg: {hl: pr.pocP}}}, {tag: {p: pr.vah, txt: `VAH ${f(pr.vah)}`, c: cV, tg: {box: [a, x1, pr.val, pr.vah]}}}, {tag: {p: pr.val, txt: `VAL ${f(pr.val)}`, c: cV, tg: {box: [a, x1, pr.val, pr.vah]}}}); } };
+      if (mode === 3) { const key = prPerKey(), segs = []; let s0 = 0; for (let i = 1; i <= N; i++) if (i === N || key(D.t[i]) !== key(D.t[i - 1])) { segs.push([s0, i - 1]); s0 = i; }
+        segs.slice(-(MOBILE ? 4 : 8)).forEach(([a, b], k, arr) => one(a, b, a, Math.max(2, (b - a + 1) * .9), k === arr.length - 1)); }
+      else { let a, b = N - 1; if (mode === 2) a = Math.max(0, N - Math.round(p.n)); else { const vr = main.timeScale().getVisibleLogicalRange(); a = vr ? Math.max(0, Math.floor(vr.from)) : Math.max(0, N - 150); b = vr ? Math.min(N - 1, Math.ceil(vr.to)) : N - 1; }
+        if (b - a >= 5) one(a, b, a, null, true); }
+      return {bg, fg}; }},
+  harm: {nm: '하모닉 패턴 (가틀리 · 배트 · 버터플라이 · 크랩)', pro: 1, al: 'harmonic pattern gartley bat butterfly crab xabcd prz 하모닉 가틀리 배트 버터플라이 크랩', cat: 'trend', ov: 1,
+    ps: [['m', '꼭짓점 크기 (ATR 배수)', 1.5], ['t', '비율 허용 오차', 0.08]], cs: ['#00E676', '#FF5252', '#FFD54F'],
+    desc: '꼭짓점 5개(X·A·B·C·D)의 피보나치 비율로 가틀리 · 배트 · 버터플라이 · 크랩을 찾아요. 완성된 패턴 + 지금 만들어지는 중이면 D 가 올 만한 반전 예상 구간(PRZ)을 노란 상자로', sd: 'XABCD 비율 패턴',
+    calc: () => [], lab: () => '하모닉 패턴',
+    draw: (p, inst) => { const pv = prZig(Math.max(.5, p.m)).filter(q => q.i > N - 600), fg = [], bg = [], t = Math.max(.01, p.t), found = [], up = prCol(inst, 0, '#00E676'), dn = prCol(inst, 1, '#FF5252'), yl = prCol(inst, 2, '#FFD54F');
+      for (let k = 4; k < pv.length; k++) { const [X, A, B, Cc, Dd] = pv.slice(k - 4, k + 1), XA = Math.abs(A.p - X.p), AB = Math.abs(B.p - A.p), BC = Math.abs(Cc.p - B.p), CD = Math.abs(Dd.p - Cc.p);
+        if (!XA || !AB || !BC) continue; const r = [AB / XA, BC / AB, CD / BC, Math.abs(A.p - Dd.p) / XA];
+        HARM.forEach(([nm, ...rg]) => { if (rg.every((g, j) => hIn(r[j], g, t))) found.push({nm, pts: [X, A, B, Cc, Dd], bull: !Dd.hi, live: !!Dd.live, xad: r[3]}); }); }
+      const done = found.filter(h => !h.live).slice(-(MOBILE ? 1 : 2));
+      done.forEach(h => { const c = h.bull ? up : dn, P = h.pts.map(q => [q.i, q.p]);
+        for (let j = 0; j < 4; j++) fg.push({seg: [P[j][0], P[j][1], P[j + 1][0], P[j + 1][1]], c, w: 1.6});
+        fg.push({seg: [P[0][0], P[0][1], P[2][0], P[2][1]], c, w: 1, dash: [4, 3]}, {seg: [P[2][0], P[2][1], P[4][0], P[4][1]], c, w: 1, dash: [4, 3]});
+        bg.push({poly: [P[0], P[1], P[2]], c, al: .08}, {poly: [P[2], P[3], P[4]], c, al: .08});
+        fg.push({pill: {i: P[4][0], p: P[4][1], dy: h.bull ? 1 : -1, txt: `${h.bull ? '강세' : '약세'} ${h.nm} · XAD ${h.xad.toFixed(2)}`, c, al: 'c', tg: {pts: P}}}); });
+      // 만들어지는 중: X·A·B·C 가 맞으면 D 예상 구간
+      if (pv.length >= 4) { const [X, A, B, Cc] = pv.slice(-4), XA = Math.abs(A.p - X.p), AB = Math.abs(B.p - A.p), BC = Math.abs(Cc.p - B.p);
+        if (XA && AB) { const zs = HARM.filter(([, g1, g2]) => hIn(AB / XA, g1, t) && hIn(BC / AB, g2, t)).map(([nm, , , , g4]) => {
+            return {nm, a: A.p + (X.p < A.p ? -1 : 1) * XA * g4[0], b: A.p + (X.p < A.p ? -1 : 1) * XA * g4[1]}; });
+          if (zs.length && Cc.hi === (X.p < A.p ? 1 : 0)) { const lo = Math.min(...zs.map(z => Math.min(z.a, z.b))), hi = Math.max(...zs.map(z => Math.max(z.a, z.b))), pad = (prLast(prA(14)) || 0) * .15, E = N - 1 + (MOBILE ? 6 : 12);
+            bg.push({box: [Cc.i, E, lo - pad, hi + pad], c: yl, al: .12, line: 1});
+            [[X.i, X.p], [A.i, A.p], [B.i, B.p], [Cc.i, Cc.p]].forEach((q, j, arr) => { if (j) fg.push({seg: [arr[j - 1][0], arr[j - 1][1], q[0], q[1]], c: yl, w: 1.2, dash: [5, 3]}); });
+            fg.push({pill: {i: Cc.i, p: X.p < A.p ? lo - pad : hi + pad, dy: X.p < A.p ? 1 : -1, txt: `${zs.map(z => z.nm).join('·')} 만들어지는 중 · D 예상 ${f(lo)}~${f(hi)}`, c: yl, al: 'c', tg: {box: [Cc.i, E, lo - pad, hi + pad]}}}); } } }
+      if (!done.length && !bg.length) fg.push({note: '최근 600봉에 맞는 하모닉 패턴이 없어요 (설정에서 오차를 넓혀 보세요)'});
+      return {bg, fg}; }},
+  gapst: {nm: '갭 메움 통계', pro: 1, al: 'gap fill probability statistics 갭 메움 확률 통계 갭상승 갭하락', cat: 'trend', ov: 1, ps: [['th', '갭 최소 크기 %', 0.5], ['n', '몇 봉 안에 메우나', 20]], cs: ['#00E676', '#FF5252'],
+    desc: '시가가 전날 종가보다 크게 뛴(빠진) 갭이 이 종목에서 n봉 안에 다시 메워진 비율과 걸린 봉 수 + 아직 안 메운 최근 갭 상자. 24시간 거래되는 코인은 갭이 거의 없어요', sd: '갭이 메워질 확률',
+    calc: () => [], lab: p => `갭 통계 ${p.th}%`,
+    draw: (p, inst) => { const n = Math.max(1, Math.round(p.n)), st = {1: [0, 0, 0], [-1]: [0, 0, 0]}, open = [], E = N - 1 + (MOBILE ? 6 : 12), up = prCol(inst, 0, '#00E676'), dn = prCol(inst, 1, '#FF5252');
+      for (let i = 1; i < N; i++) { const g = (O[i] / C[i - 1] - 1) * 100; if (Math.abs(g) < p.th) continue; const d = g > 0 ? 1 : -1, lvl = C[i - 1]; let fj = -1;
+        for (let j = i; j < N; j++) if (d > 0 ? L[j] <= lvl : H[j] >= lvl) { fj = j; break; }
+        if (i + n < N) { st[d][0]++; if (fj >= 0 && fj - i <= n) { st[d][1]++; st[d][2] += fj - i; } }
+        if (fj < 0 && i > N - 250) open.push({i, d, lvl, g}); }
+      const bg = [], fg = [], rows = [];
+      [[1, '▲ 위로 갭', up], [-1, '▼ 아래로 갭', dn]].forEach(([d, nm, c]) => { const [cnt, fl, sb] = st[d];
+        rows.push([nm, cnt ? `${cnt}번 · ${n}봉 안 메움 ${Math.round(fl / cnt * 100)}%` : '없음', fl ? `평균 ${(sb / fl).toFixed(1)}봉` : '', c]); });
+      open.slice(-(MOBILE ? 3 : 5)).forEach(o => { const c = o.d > 0 ? up : dn, lo = Math.min(o.lvl, O[o.i]), hi = Math.max(o.lvl, O[o.i]);
+        bg.push({box: [o.i - .5, E, lo, hi], c, al: .12, line: 1});
+        fg.push({pill: {i: o.i, p: o.d > 0 ? lo : hi, dy: o.d > 0 ? 1 : -1, txt: `안 메운 갭 ${o.g > 0 ? '+' : ''}${o.g.toFixed(1)}%`, c, al: 'c', tg: {box: [o.i - .5, E, lo, hi]}}}); });
+      return {bg, fg, table: {title: `갭 메움 통계 · 갭 ${p.th}% 이상 · 참고용`, rows, pos: 'bl'}}; }},
 });
 // 다른 이름으로도 찾게
 [['lrc', ' 표준편차 채널 standard deviation channel'], ['bbp', ' elder ray 엘더 레이 엘더레이'], ['vol2', ' volume ma 거래량 이평'], ['mom', ' momentum 모멘텀'], ['atr2', ' average true range']]
@@ -325,7 +471,8 @@ class ProLayer {
   update() { if (this._req) this._req(); }
   _items() { const out = [];
     (PREF.ind || []).forEach(inst => { const def = IND[inst.id]; if (!def || !def.draw || inst.hide) return; const p = pOf(inst);
-      const key = JSON.stringify(p) + '|' + (inst.c || []).join(',') + '|' + N + '|' + C[N - 1] + '|' + H[N - 1] + '|' + L[N - 1] + '|' + D.tf + '|' + MOBILE;
+      let vk = ''; if (def.vis) { const vr = main.timeScale().getVisibleLogicalRange(); vk = vr ? Math.round(vr.from) + ':' + Math.round(vr.to) : ''; }
+      const key = JSON.stringify(p) + '|' + (inst.c || []).join(',') + '|' + N + '|' + C[N - 1] + '|' + H[N - 1] + '|' + L[N - 1] + '|' + D.tf + '|' + MOBILE + '|' + vk;
       let c = PR_CACHE[inst.u]; if (!c || c.k !== key) { let v = {}; try { v = def.draw(p, inst) || {}; } catch (e) { v = {}; } c = PR_CACHE[inst.u] = {k: key, v}; }
       out.push(c.v); });
     return out; }
@@ -337,6 +484,8 @@ class ProLayer {
             const x0 = Math.max(-2, Math.min(xa, xb)), x1 = Math.min(sz.width, Math.max(xa, xb)); if (x1 <= x0) return;
             ctx.fillStyle = aAlpha(o.c, o.al || .1); ctx.fillRect(x0, y1, x1 - x0, Math.max(1, y2 - y1));
             if (o.line) { ctx.strokeStyle = aAlpha(o.c, .5); ctx.lineWidth = 1; ctx.strokeRect(Math.round(x0) + .5, Math.round(y1) + .5, Math.round(x1 - x0) - 1, Math.max(1, Math.round(y2 - y1) - 1)); } }
+          else if (o.hbar) { const [lo, hi, fr] = o.hbar, y1 = Y(hi), y2 = Y(lo); if (y1 == null || y2 == null) return; const w = fr * sz.width * (MOBILE ? .3 : .22);
+            ctx.fillStyle = aAlpha(o.c, o.al || .2); ctx.fillRect(sz.width - w - 2, Math.min(y1, y2), w, Math.max(1, Math.abs(y2 - y1))); }
           else if (o.poly) { const pts = o.poly.map(([i, v]) => [X(i), Y(v)]); if (pts.some(q => q[0] == null || q[1] == null)) return;
             ctx.fillStyle = aAlpha(o.c, o.al || .1); ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill(); } }));
         ctx.restore(); return; }
