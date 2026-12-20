@@ -180,7 +180,7 @@ function aPatterns() {
     const top = x.k === 'H' && z.k === 'H', d = Math.abs(x.p - z.p), depth = top ? Math.min(x.p, z.p) - y.p : y.p - Math.max(x.p, z.p);
     if (d <= tolp && depth >= 2 * A) { const neck = y.p, done = top ? px < neck : px > neck, h = top ? (x.p + z.p) / 2 - neck : neck - (x.p + z.p) / 2;
       out.push({nm: top ? '쌍봉' : '쌍바닥', dir: top ? -1 : 1, conf: cf(58 + 22 * (1 - d / tolp) + Math.min(8, depth / A) + (done ? 8 : 0)), done,
-        pts: [x, y, z].map(q => [q.i, q.p]), lines: [[x.i, neck, AEND(), neck]], at: [z.i, z.p], tgt: top ? neck - h : neck + h}); break; } }
+        pts: [x, y, z].map(q => [q.i, q.p]), lines: [[x.i, neck, AEND(), neck]], at: [z.i, z.p], tgt: top ? neck - h : neck + h, neck, nkA: x.i, nkNm: '넥라인'}); break; } }
   // 헤드앤숄더 · 역헤드앤숄더
   for (let e = P.length - 1; e >= Math.max(4, P.length - 2); e--) { const [a, b, c, d, f] = P.slice(e - 4, e + 1);
     if (!recent(f.i)) continue;
@@ -188,7 +188,7 @@ function aPatterns() {
     const head = top ? c.p - Math.max(a.p, f.p) : Math.min(a.p, f.p) - c.p, sh = Math.abs(a.p - f.p);
     if (head >= 0.8 * A && sh <= 1.6 * tolp) { const nk = lineAt(b.i, b.p, d.i, d.p), done = top ? px < nk(N - 1) : px > nk(N - 1), hgt = Math.abs(c.p - nk(c.i));
       out.push({nm: top ? '헤드앤숄더' : '역헤드앤숄더', dir: top ? -1 : 1, conf: cf(60 + 15 * (1 - sh / (1.6 * tolp)) + Math.min(10, head / A * 2) + (done ? 8 : 0)), done,
-        pts: [a, b, c, d, f].map(q => [q.i, q.p]), lines: [[b.i, b.p, AEND(), nk(AEND())]], at: [c.i, c.p], tgt: top ? nk(N - 1) - hgt : nk(N - 1) + hgt}); break; } }
+        pts: [a, b, c, d, f].map(q => [q.i, q.p]), lines: [[b.i, b.p, AEND(), nk(AEND())]], at: [c.i, c.p], tgt: top ? nk(N - 1) - hgt : nk(N - 1) + hgt, neck: nk(N - 1), nkA: b.i, nkNm: '넥라인'}); break; } }
   // 삼각수렴 · 쐐기 (최근 고점 2~3개 · 저점 2~3개로 위·아래 선)
   { const hs = P.filter(q => q.k === 'H').slice(-3), ls = P.filter(q => q.k === 'L').slice(-3);
     if (hs.length >= 2 && ls.length >= 2) { const h1 = hs[0], h2 = hs[hs.length - 1], l1 = ls[0], l2 = ls[ls.length - 1];
@@ -201,7 +201,7 @@ function aPatterns() {
           if (flat(su) && sd > 0) { nm = '상승 삼각형'; dir = 1; } else if (su < 0 && flat(sd)) { nm = '하락 삼각형'; dir = -1; }
           else if (su < 0 && sd > 0) { nm = '대칭 삼각수렴'; dir = 0; } else if (su > 0 && sd > 0) { nm = '상승 쐐기'; dir = -1; } else if (su < 0 && sd < 0) { nm = '하락 쐐기'; dir = 1; }
           if (nm) out.push({nm, dir, conf: cf(52 + 30 * (1 - w1 / w0) + Math.min(10, (hs.length + ls.length - 4) * 5)), done: false,
-            pts: [], lines: [[st, up(st), AEND(), up(AEND())], [st, dn(st), AEND(), dn(AEND())]], at: [h2.i, up(h2.i)], tgt: null}); } } } }
+            pts: [], lines: [[st, up(st), AEND(), up(AEND())], [st, dn(st), AEND(), dn(AEND())]], at: [h2.i, up(h2.i)], tgt: null, neck: dir < 0 ? dn(N - 1) : dir > 0 ? up(N - 1) : null, nkNm: dir < 0 ? '아래 선' : '위 선'}); } } } }
   // 깃발: 짧고 강한 기둥 뒤 작은 되돌림
   for (let e = P.length - 1; e >= Math.max(1, P.length - 3); e--) { const u = P[e - 1], v = P[e];
     if (!v || v.open || v.i - u.i > 20 || Math.abs(v.p - u.p) < 5 * A) continue;
@@ -210,7 +210,7 @@ function aPatterns() {
     const pole = Math.abs(v.p - u.p), rng = hi - lo, back = bull ? v.p - lo : hi - v.p;
     if (rng <= pole * 0.5 && back <= pole * 0.5 && (bull ? lo > u.p : hi < u.p)) {
       out.push({nm: bull ? '상승 깃발' : '하락 깃발', dir: bull ? 1 : -1, conf: cf(55 + 30 * (1 - rng / (pole * 0.5)) * 0.6 + 10), done: bull ? px > hi : px < lo,
-        pts: [[u.i, u.p], [v.i, v.p]], lines: [[v.i, hi, AEND(), hi], [v.i, lo, AEND(), lo]], at: [v.i, v.p], tgt: bull ? px + pole : px - pole}); break; } }
+        pts: [[u.i, u.p], [v.i, v.p]], lines: [[v.i, hi, AEND(), hi], [v.i, lo, AEND(), lo]], at: [v.i, v.p], tgt: bull ? px + pole : px - pole, neck: bull ? hi : lo, nkA: v.i, nkNm: bull ? '깃발 위' : '깃발 아래'}); break; } }
   return out.sort((a, b) => b.conf - a.conf).slice(0, MOBILE ? 2 : 3);
 }
 
@@ -258,7 +258,9 @@ function bubDraw(ctx, sz, X, Y, list) {
     const w = Math.ceil(ctx.measureText(b.txt).width) + pad * 2; let ax, x, y;
     if (b.mode === 'r') { x = sz.width - w - 4; ax = b.i != null && X(b.i) != null ? Math.min(X(b.i), x - 10) : x - 10; if (ax < 0) ax = x - 10; y = ay - h / 2; }
     else { ax = X(b.i); if (ax == null || ax < -2 || ax > sz.width + 2) return;
-      x = b.mode === 'l' ? ax + 6 : ax - w / 2; y = b.dir > 0 ? ay + 9 : ay - 9 - h; }
+      x = b.mode === 'l' ? ax + 6 : ax - w / 2; y = b.dir > 0 ? ay + 9 : ay - 9 - h;
+      if (b.mode === 'l' && x + w > sz.width - 2) x = ax - 6 - w;   // 오른쪽 끝을 넘으면 꼬리 왼쪽으로 뒤집기
+      if (y < 1) y = ay + 9; else if (y + h > sz.height - 1) y = ay - 9 - h; }   // 위 · 아래 경계도 반대쪽으로
     x = Math.max(2, Math.min(x, sz.width - w - 2));
     items.push({b, ax, ay, w, x, y}); });
   // 겹치면 위아래로 비켜 놓기 (먼저 놓인 다른 층 말풍선도 피함)
@@ -300,12 +302,16 @@ class BubHL {
     tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => { const ts = main.timeScale(), X = i => ts.logicalToCoordinate(i), Y = p => candle.priceToCoordinate(p), b = it.b, col = b.c || '#9AA0B4', t = b.tg || {};
       ctx.save(); ctx.fillStyle = `rgba(11,14,20,${(.2 * k).toFixed(3)})`; ctx.fillRect(0, 0, sz.width, sz.height);   // 다른 그림은 살짝만 (약 80% 유지)
       ctx.strokeStyle = aAlpha(col, .85 * k); ctx.fillStyle = aAlpha(col, .12 * k); ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
-      if (t.box) { const [a, e, lo, hi] = t.box, x0 = X(a), x1 = X(e), y0 = Y(hi), y1 = Y(lo); if ([x0, x1, y0, y1].every(v => v != null)) { const xa = Math.max(0, Math.min(x0, x1)), xb = Math.min(sz.width, Math.max(x0, x1)); ctx.fillRect(xa, y0, xb - xa, y1 - y0); ctx.strokeRect(xa, y0, xb - xa, y1 - y0); } }
+      if (t.box) { const [a, e, lo, hi] = t.box, x0 = X(a), x1 = X(e), y0 = Y(hi), y1 = Y(lo); if ([x0, x1, y0, y1].every(v => v != null)) { const xa = Math.max(0, Math.min(x0, x1)), xb = Math.max(a, e) > N - 1 ? sz.width : Math.min(sz.width, Math.max(x0, x1)); ctx.fillRect(xa, y0, xb - xa, y1 - y0); ctx.strokeRect(xa, y0, xb - xa, y1 - y0); } }
       else if (t.seg) { const [a, pa, e, pb] = t.seg, p1 = [X(a), Y(pa)], p2 = [X(e), Y(pb)]; if (p1.concat(p2).every(v => v != null)) { ctx.beginPath(); ctx.moveTo(...p1); ctx.lineTo(...p2); ctx.stroke(); } }
       else if (t.pts) { ctx.beginPath(); let st = false; t.pts.forEach(([i, v]) => { const x = X(i), y = Y(v); if (x == null || y == null) return; st ? ctx.lineTo(x, y) : ctx.moveTo(x, y); st = true; }); ctx.stroke(); }
       else if (t.hl != null || b.mode === 'r') { const y = Y(t.hl ?? b.p); if (y != null) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(sz.width, y); ctx.stroke(); } }
       ctx.setLineDash([]); ctx.restore();
-      bubOne(ctx, b, it.x, it.y, it.w, it.h, it.ax, it.ay, MOBILE ? 10 : 11, 5, Math.max(.35, k), true); }); }
+      bubOne(ctx, b, it.x, it.y, it.w, it.h, it.ax, it.ay, MOBILE ? 10 : 11, 5, Math.max(.35, k), true);
+      if (b.tip) { ctx.save(); ctx.globalAlpha = k; ctx.font = `600 ${MOBILE ? 10.5 : 11.5}px Pretendard, sans-serif`; const tw = ctx.measureText(b.tip).width + 14, th = MOBILE ? 20 : 22;   // 자세한 설명 한 줄
+        let tx = Math.max(2, Math.min(it.x, sz.width - tw - 2)), ty = it.y + it.h + 4; if (ty + th > sz.height - 2) ty = it.y - th - 4;
+        ctx.fillStyle = 'rgba(19,23,34,.94)'; aRR(ctx, tx, ty, tw, th, 6); ctx.fill(); ctx.strokeStyle = aAlpha(col, .6); ctx.lineWidth = 1; aRR(ctx, tx + .5, ty + .5, tw - 1, th - 1, 6); ctx.stroke();
+        ctx.fillStyle = '#E6E8EE'; ctx.textBaseline = 'middle'; ctx.fillText(b.tip, tx + 7, ty + th / 2 + .5); ctx.restore(); } }); }
 }
 const bubHL = new BubHL();
 function bubSet(id) { if (id === BUB_HL) return; BUB_HL = id; BUB_T0 = performance.now(); try { autoLayer.update(); } catch (e) {} try { proLayer.update(); } catch (e) {} bubHL.update(); }
@@ -332,7 +338,7 @@ class AutoLayer {
         const pts = [[c.a, c.reg(c.a) + c.up], [c.b, c.reg(c.b) + c.up], [c.b, c.reg(c.b) + c.dn], [c.a, c.reg(c.a) + c.dn]].map(([i, p]) => [X(i), Y(p)]);
         if (pts.every(q => q[1] != null)) { ctx.fillStyle = aAlpha(c.c, 0.06); ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill(); } } }
       R.boxes.forEach(b => { const xa = X(b.a), xb0 = X(b.b), y1 = Y(b.hi), y2 = Y(b.lo); if (xa == null || xb0 == null || y1 == null || y2 == null) return;
-        const xb = Math.min(xb0, sz.width), x0 = Math.max(xa, -2); if (xb <= x0) return; const h = Math.max(2, y2 - y1);
+        const xb = b.b > N - 1 ? sz.width : Math.min(xb0, sz.width), x0 = Math.max(xa, -2); if (xb <= x0) return; const h = Math.max(2, y2 - y1);   // 살아 있는 OB · FVG 는 오른쪽 끝까지
         ctx.fillStyle = aAlpha(b.c, b.kind === 'fvg' ? 0.14 : 0.1); ctx.fillRect(x0, y1, xb - x0, h);
         if (b.kind === 'ob') { ctx.fillStyle = aPat(ctx, aAlpha(b.c, 0.35)); ctx.fillRect(x0, y1, xb - x0, h); }
         ctx.strokeStyle = aAlpha(b.c, 0.55); ctx.lineWidth = 1; ctx.strokeRect(Math.round(x0) + 0.5, Math.round(y1) + 0.5, Math.round(xb - x0) - 1, Math.round(h) - 1); }); }); }
@@ -363,8 +369,15 @@ class AutoLayer {
           p.pts.forEach(([i, v]) => { const x = X(i), y = Y(v); if (x == null || y == null) return; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); }); }
         p.lines.forEach(([a, pa, b, pb]) => seg(a, pa, b, pb, aAlpha(col, 0.75), 1.4, [6, 4]));
         const lp = p.pts.length ? p.pts[p.pts.length - 1] : p.at;
-        const txt = `AI ${p.nm} · ${p.conf}%${p.done ? ' · 완성' : ' · 형성 중'}${p.tgt != null ? ' · 목표 ' + f(p.tgt) : ''}`;
-        BL.push({txt, c: col, i: lp[0], p: lp[1], dir: p.dir < 0 || lp[1] >= C[N - 1] ? -1 : 1, tg: {pts: p.pts.length ? p.pts : [p.at]}}); });
+        // 넥라인(기준선) 이름표 · 목표가 옅은 점선
+        ctx.font = '600 10.5px Pretendard, sans-serif'; ctx.textBaseline = 'bottom';
+        if (p.neck != null && p.nkA != null) { const x = X(p.nkA), y = Y(p.neck); if (x != null && y != null) { ctx.fillStyle = aAlpha(col, .9); ctx.fillText(`${p.nkNm} ${f(p.neck)}`, Math.max(2, x + 2), y - 2); } }
+        if (p.tgt != null) { const ia = lp[0], xa = X(ia), xb = X(AEND()), y = Y(p.tgt);
+          if (xa != null && xb != null && y != null) { ctx.strokeStyle = aAlpha(col, .45); ctx.lineWidth = 1; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(xa, y); ctx.lineTo(xb, y); ctx.stroke(); ctx.setLineDash([]);
+            ctx.fillStyle = aAlpha(col, .7); ctx.fillText(patTgt(p), Math.max(2, Math.min(xa + 2, sz.width - ctx.measureText(patTgt(p)).width - 4)), y - 2); } }
+        ctx.textBaseline = 'alphabetic';
+        const txt = `AI ${p.nm} ${p.conf}% · ${p.done ? '완성' : '형성 중'}${p.tgt != null ? ' · ' + (p.dir < 0 ? '하락 시' : '상승 시') + ' 목표 ' + f(p.tgt) : ''}`;
+        BL.push({txt, tip: [patCond(p), '참고용' + (p.done ? '' : ' · 확정 전')].filter(Boolean).join(' · '), c: col, i: lp[0], p: lp[1], dir: p.dir < 0 || lp[1] >= C[N - 1] ? -1 : 1, tg: {pts: p.pts.length ? p.pts : [p.at]}}); });
       // 오른쪽 이름표 (겹치지 않게 위아래로 밀어 줌)
       R.tags.forEach(t => BL.push({txt: t.txt, c: t.bg, fg: t.fg || '#0E1117', p: t.p, mode: 'r', tg: {hl: t.p}}));
       if (R.brk) BL.push({txt: R.brk.txt, c: R.brk.dir < 0 ? '#FF5252' : '#00C853', fg: '#fff', i: N - 1, p: R.brk.dir < 0 ? L[N - 1] : H[N - 1], dir: R.brk.dir < 0 ? 1 : -1});
@@ -401,6 +414,9 @@ autom.querySelector('[data-close]').onclick = () => autom.classList.remove('show
 
 // ================= AI 차트 해설 — 앱 안 계산 결과로 쉬운 문장을 만든다 (외부 AI · 인터넷 요청 없음) =================
 Object.assign(ICON, {ai: '<path d="M12 2.5l2.2 6.3 6.3 2.2-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-2.2z" fill="currentColor" stroke="none"/><path d="M19 15.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z" fill="currentColor" stroke="none"/>'});
+// 패턴 문장: 방향이 드러나게 ("하락 시 예상 목표" · "넥라인 아래로 마감하면 유효")
+const patTgt = p => p.tgt == null ? '' : `${p.dir < 0 ? '하락 시' : '상승 시'} 예상 목표 ${f(p.tgt)}`;
+const patCond = p => p.neck == null ? '' : p.done ? `${p.nkNm} ${f(p.neck)} ${p.dir < 0 ? '아래로 내려가 유효해졌어요' : '위로 올라가 유효해졌어요'}` : `${p.nkNm} ${f(p.neck)} ${p.dir < 0 ? '아래로' : '위로'} 마감하면 유효`;
 const PAT_MEAN = {
   '쌍바닥': '비슷한 높이의 바닥을 두 번 찍은 모양이에요. 가운데 봉우리(목선)를 위로 넘으면 오름으로 바뀌는 신호로 많이 봐요.',
   '쌍봉': '비슷한 높이의 꼭대기를 두 번 찍은 모양이에요. 가운데 골짜기(목선) 아래로 내려가면 내림으로 바뀌는 신호로 많이 봐요.',
@@ -439,7 +455,7 @@ function aiExplain() {
   h += `<div class="aic"><h4>지지 · 저항 <i>가격이 자주 멈춘 곳</i></h4>${lvRow(res, 'R')}${lvRow(sup, 'S')}${!sup && !res ? '<p>뚜렷하게 여러 번 멈춘 가격이 아직 없어요.</p>' : ''}
     ${R.brk ? `<p><b class="${R.brk.dir < 0 ? 'aidn' : 'aiup'}">${R.brk.dir < 0 ? '이탈' : '돌파'}</b> — 최근 ${R.brk.dir < 0 ? '받침 가격 아래로 내려갔어요' : '천장 가격 위로 올라갔어요'} (${R.brk.txt.split(' ')[1]}).</p>` : ''}</div>`;
   const ps = R.pats || [];
-  h += `<div class="aic"><h4>차트 모양 (패턴) <i>과거에 자주 나온 모양</i></h4>` + (ps.length ? ps.map(p => `<div class="big ${p.dir > 0 ? 'aiup' : p.dir < 0 ? 'aidn' : 'aisd'}">${p.nm} <small style="font-size:13px;color:#8C92A6;font-weight:700">· 닮은 정도 ${p.conf}% · ${p.done ? '완성' : '아직 만드는 중'}</small></div><p>${PAT_MEAN[p.nm] || ''}</p>`).join('')
+  h += `<div class="aic"><h4>차트 모양 (패턴) <i>과거에 자주 나온 모양</i></h4>` + (ps.length ? ps.map(p => `<div class="big ${p.dir > 0 ? 'aiup' : p.dir < 0 ? 'aidn' : 'aisd'}">${p.nm} <small style="font-size:13px;color:#8C92A6;font-weight:700">· 닮은 정도 ${p.conf}% · ${p.done ? '완성' : '아직 만드는 중'} · 참고용${p.done ? '' : ' · 확정 전'}</small></div><p>${PAT_MEAN[p.nm] || ''}</p>${p.neck != null || p.tgt != null ? `<p style="font-size:13.5px">${[patCond(p), patTgt(p)].filter(Boolean).join(' · ')}</p>` : ''}`).join('')
     : '<p>지금은 뚜렷한 모양이 보이지 않아요.</p>') + `</div>`;
   const ob = I.obs.filter(o => !o.broken).sort((a, b) => Math.abs((a.lo + a.hi) / 2 - px) - Math.abs((b.lo + b.hi) / 2 - px))[0];
   const fv = (I.fvgs || []).slice().sort((a, b) => Math.abs((a.lo + a.hi) / 2 - px) - Math.abs((b.lo + b.hi) / 2 - px))[0];

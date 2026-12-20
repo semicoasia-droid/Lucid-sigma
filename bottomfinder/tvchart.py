@@ -240,7 +240,7 @@ const base = {
   grid: {vertLines: {color: '#1A1E2A'}, horzLines: {color: '#1A1E2A'}},
   crosshair: {mode: LC.CrosshairMode.Normal, vertLine: {color: '#5D6378', labelBackgroundColor: '#2A2E39'}, horzLine: {color: '#5D6378', labelBackgroundColor: '#2A2E39'}},
   rightPriceScale: {borderColor: '#2A2E39', minimumWidth: 64},
-  timeScale: {borderColor: '#2A2E39', timeVisible: D.intraday, secondsVisible: false, rightOffset: 6, barSpacing: 7},
+  timeScale: {borderColor: '#2A2E39', timeVisible: D.intraday, secondsVisible: false, rightOffset: MOBILE ? 7 : 12, barSpacing: 7},
   handleScroll: {mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false},
   handleScale: {mouseWheel: true, pinch: true, axisPressedMouseMove: {time: true, price: true}, axisDoubleClickReset: true},
   autoSize: true, localization: {locale: 'ko-KR', ...(KOFF.length ? {timeFormatter: t => dstr(t)} : {})},
@@ -522,13 +522,13 @@ class Overlay {
         ctx.font = '600 10.5px Pretendard, sans-serif'; const ZB = [], useB = typeof bubDraw === 'function', vr0 = ts.getVisibleLogicalRange() || {from: 0};
         z.list.forEach(r => { const y1 = s.priceToCoordinate(r.hi), y2 = s.priceToCoordinate(r.lo); if (y1 == null || y2 == null) return;
           ctx.fillStyle = r.kind === 'S' ? 'rgba(118,255,122,.10)' : r.kind === 'R' ? 'rgba(255,235,59,.13)' : 'rgba(255,171,64,.13)';
-          const xa = ts.logicalToCoordinate(r.a ?? 0), xe = ts.logicalToCoordinate(N - 1 + (MOBILE ? 4 : 8));   // 시작 봉부터 현재 봉 + 여백까지
-          const x0 = xa == null ? 0 : Math.max(0, xa), x1 = xe == null ? sz.width : Math.min(sz.width, xe); if (x1 <= x0) return;
+          const xa = ts.logicalToCoordinate(r.a ?? 0);   // 시작 봉부터 차트 오른쪽 끝(가격 칸 바로 앞)까지
+          const x0 = xa == null ? 0 : Math.max(0, xa), x1 = sz.width; if (x1 <= x0) return;
           ctx.fillRect(x0, y1, x1 - x0, Math.max(2, y2 - y1));
           ctx.fillStyle = r.kind === 'S' ? 'rgba(118,255,122,.6)' : r.kind === 'R' ? 'rgba(255,235,59,.65)' : 'rgba(255,171,64,.65)';
           if (xa != null && xa >= 0) ctx.fillRect(x0, y1, 2, Math.max(2, y2 - y1));   // 시작 표시 (화면 안에 있을 때만)
           const zt = `${r.kind === 'S' ? '지지 매물대' : r.kind === 'R' ? '저항 매물대' : '현재가 매물대'} ${(r.share * 100).toFixed(0)}%`;
-          if (useB) ZB.push({txt: zt, c: r.kind === 'S' ? '#76FF7A' : r.kind === 'R' ? '#FFEB3B' : '#FFAB40', i: Math.min(N - 1, Math.max(r.a ?? 0, Math.ceil(vr0.from) + 1)), p: r.hi, dir: -1, mode: 'l', tg: {box: [r.a ?? vr0.from, N - 1 + (MOBILE ? 4 : 8), r.lo, r.hi]}});
+          if (useB) ZB.push({txt: zt, c: r.kind === 'S' ? '#76FF7A' : r.kind === 'R' ? '#FFEB3B' : '#FFAB40', i: Math.min(N - 1, Math.max(r.a ?? 0, Math.ceil(vr0.from) + 1)), p: r.hi, dir: -1, mode: 'l', tg: {box: [r.a ?? vr0.from, N + 400, r.lo, r.hi]}});
           else ctx.fillText(zt, 8, Math.min(y2 - 3, y1 + 12)); });
         // 오른쪽 매물 분포 막대 (가격대별 거래량)
         const maxv = Math.max(...z.bins) || 1, W = sz.width * 0.16;
@@ -830,7 +830,7 @@ const sep = p => { const s = document.createElement('span'); s.className = 'sep'
 // 기간
 const span = (D.t[N - 1] - D.t[0]) / 86400;
 const RANGES = [['1일', 1], ['5일', 5], ['1개월', 31], ['3개월', 92], ['6개월', 183], ['1년', 366], ['3년', 1096], ['5년', 1827], ['전체', 0]];
-const RPAD = () => PREF.ov.ichi ? 28 : 5;
+const RPAD = () => PREF.ov.ichi ? 28 : MOBILE ? 7 : 12;   // 오른쪽 빈 봉 (존 이름표 자리)
 function range(days) { if (!days) { main.timeScale().setVisibleLogicalRange({from: 0, to: N + RPAD()}); return; }
   const from = D.t[N - 1] - days * 86400; let i = D.t.findIndex(t => t >= from); if (i < 0) i = 0;
   main.timeScale().setVisibleLogicalRange({from: Math.max(0, i - 0.5), to: N + RPAD()}); }

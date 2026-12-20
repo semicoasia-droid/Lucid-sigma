@@ -282,7 +282,7 @@ Object.assign(IND, {
       const E = N - 1 + (MOBILE ? 6 : 12), bg = [], fg = [];
       sup.concat(res).forEach(z => { const isS = z.hi < px, c = isS ? prCol(inst, 0, '#00E676') : prCol(inst, 1, '#FF5252'), st = Math.max(1, Math.min(5, Math.round(z.n + z.w / 2 - 1)));
         const h = Math.max(z.hi - z.lo, a * .25), mid = (z.lo + z.hi) / 2; bg.push({box: [z.a, E, mid - h / 2, mid + h / 2], c, al: .05 + st * .035});   // 처음 닿은 봉부터
-        fg.push({tag: {p: mid, txt: `${isS ? '지지' : '저항'} 존 ${'★'.repeat(st)} (${z.n}번)`, c, tg: {box: [z.a, E, mid - h / 2, mid + h / 2]}}}); });
+        fg.push({tag: {p: mid, txt: `${isS ? '지지' : '저항'} 존 ★${st} · ${z.n}번`, c, tg: {box: [z.a, E, mid - h / 2, mid + h / 2]}}}); });
       return {bg, fg}; }},
   bt: {nm: '신호 성적표 (과거 검증)', pro: 1, al: 'backtest win rate 백테스트 승률 성적 과거 검증', cat: 'trend', ov: 1, ps: [['h', '몇 봉 뒤 결과', 10], ['th', '신호 합의 기준', 4], ['flt', '횡보장 거르기 (1 켬 · 0 끔)', 1], ['k', '최근 신호 몇 개 보기', 5]], cs: ['#00E676', '#FF5252'],
     desc: "이 종목에서 '신호 합의'가 과거에 나온 뒤 h봉 뒤 결과 — 횟수 · 맞은 비율 · 평균 (과거일 뿐 미래를 보장하지 않아요)", sd: '이 종목에서 신호가 맞았나',
@@ -403,7 +403,7 @@ Object.assign(IND, {
       const one = (a, b, x0, len, lab) => { const pr = prProfile(a, b, rows, p.va); if (!pr) return;
         for (let r = 0; r < rows; r++) { const lo = pr.lo + r * pr.w, hi = lo + pr.w * .92, inVA = lo >= pr.val - 1e-9 && lo < pr.vah - 1e-9, fr = pr.tot[r] / pr.mx;
           if (len == null) bg.push({hbar: [lo, hi, fr], c: r === pr.poc ? cP : inVA ? cV : cB, al: r === pr.poc ? .55 : inVA ? .32 : .2});
-          else bg.push({box: [x0, x0 + fr * len, lo, hi], c: r === pr.poc ? cP : inVA ? cV : cB, al: r === pr.poc ? .5 : inVA ? .3 : .18}); }
+          else bg.push({noext: 1, box: [x0, x0 + fr * len, lo, hi], c: r === pr.poc ? cP : inVA ? cV : cB, al: r === pr.poc ? .5 : inVA ? .3 : .18}); }
         const x1 = len == null ? E : x0 + len;
         fg.push({seg: [a, pr.pocP, x1, pr.pocP], c: cP, w: 1.3}, {seg: [a, pr.vah, x1, pr.vah], c: cV, w: 1, dash: [4, 3]}, {seg: [a, pr.val, x1, pr.val], c: cV, w: 1, dash: [4, 3]});
         if (lab) { fg.push({tag: {p: pr.pocP, txt: `POC ${f(pr.pocP)}`, c: cP, tg: {hl: pr.pocP}}}, {tag: {p: pr.vah, txt: `VAH ${f(pr.vah)}`, c: cV, tg: {box: [a, x1, pr.val, pr.vah]}}}, {tag: {p: pr.val, txt: `VAL ${f(pr.val)}`, c: cV, tg: {box: [a, x1, pr.val, pr.vah]}}}); } };
@@ -493,7 +493,7 @@ class ProLayer {
       ctx.save();
       if (back) { its.forEach(R => (R.bg || []).forEach(o => {
           if (o.box) { const [a, b, lo, hi] = o.box, xa = X(a), xb = X(b), y1 = Y(hi), y2 = Y(lo); if ([xa, xb, y1, y2].some(v => v == null)) return;
-            const x0 = Math.max(-2, Math.min(xa, xb)), x1 = Math.min(sz.width, Math.max(xa, xb)); if (x1 <= x0) return;
+            const live = !o.noext && Math.max(a, b) > N - 1, x0 = Math.max(-2, Math.min(xa, xb)), x1 = live ? sz.width : Math.min(sz.width, Math.max(xa, xb)); if (x1 <= x0) return;   // 살아 있는 존은 오른쪽 끝까지
             ctx.fillStyle = aAlpha(o.c, o.al || .1); ctx.fillRect(x0, y1, x1 - x0, Math.max(1, y2 - y1));
             if (o.line) { ctx.strokeStyle = aAlpha(o.c, .5); ctx.lineWidth = 1; ctx.strokeRect(Math.round(x0) + .5, Math.round(y1) + .5, Math.round(x1 - x0) - 1, Math.max(1, Math.round(y2 - y1) - 1)); } }
           else if (o.hbar) { const [lo, hi, fr] = o.hbar, y1 = Y(hi), y2 = Y(lo); if (y1 == null || y2 == null) return; const w = fr * sz.width * (MOBILE ? .3 : .22);
