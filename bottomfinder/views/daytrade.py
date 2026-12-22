@@ -2267,7 +2267,7 @@ def scorecard_body():
             from .. import kr_gapdn as KG
             from .. import us_gap as UG
             from .. import us_orb as UO
-            M, rt_, how = {"kr": (KG, KG.rt(), "전 종목 중 09:00 시가가 변동폭 1배 넘게 하락 출발 · 어제도 하락 · 가장 깊게 빠진 1종목 · 목표 +1.5 ATR · 손절 −1.5 ATR · 아니면 종가 매도"),
+            M, rt_, how = {"kr": (KG, KG.rt(), "전 종목 중 09:00 시가가 변동폭 1배 넘게 하락 출발 · 어제도 하락 · 가장 깊게 빠진 1종목 (하한가 근처는 제외) · 목표 +1.5 ATR · 손절 −1.5 ATR · 아니면 종가 매도"),
                            "us": (UG, UO.my_rt(), "2% 넘게 갭 상승 · 10:30까지 계속 오름 · SPY 상승 날 1종목 · 손절 1 ATR · 목표 2 ATR · 최대 3거래일"),
                            "crypto": (CM, CM.rt(), "한국 새벽 1시에 오늘 변동폭 1배 넘게 오른 코인 · 50일선 위 · 최대 3개 · 목표 1 ATR 또는 8시간")}[mk]
             gt = M.load().get("trades") or []

@@ -411,6 +411,16 @@ _kt2 = KG.trade("AAA.KS", _kdaily(92, 95, 94), _kd, 400.0)
 check("목표 · 손절 둘 다 아니면 종가 매도", _kt2["out"] == "TIME" and _kt2["sell"] == 9400, str(_kt2))
 _kt3 = KG.trade("AAA.KS", _kdaily(92, 95, 94), _kd, 400.0, done=False)
 check("장중이면 보유 중", _kt3["out"] == "OPEN", str(_kt3))
+_kl = _kdaily(75, 76, 67.95)                                                         # 종가 = 저가 = 어제보다 −30% → 하한가에 묶임
+_kl.loc[_kd, "low"] = 6795.0
+_klx = {**KG.trade("AAA.KS", _kl, _kd, 1000.0), "out": "TIME", "sell": 6795.0}
+check("하한가에 묶이고 아직 안 풀렸으면 보유 중", KG.unlock(_klx, _kl)["out"] == "OPEN")
+_kl.loc[_kd + pd.Timedelta(days=1)] = [4757.0, 4757.0, 4757.0, 4757.0, 1e4]          # 다음 날도 종일 하한가
+_kl.loc[_kd + pd.Timedelta(days=2)] = [4000.0, 4500.0, 3900.0, 4400.0, 1e6]          # 풀림 → 시가 4000
+_ku = KG.unlock(_klx, _kl)
+check("하한가가 풀린 첫날 시가에 매도", _ku["sell"] == 4000.0 and _ku["sell_ts"][:10] == "2026-11-18" and _ku["late"], str(_ku))
+check("보통 날 종가 매도는 그대로", KG.unlock(_kt2, _kfr["AAA.KS"]) == _kt2)
+check("하한가 근처에서 시작하면 안 사고 다음 종목", [p["t"] for p in KG.pick_day(_kd, {**_kfr, "LLL.KS": _kdaily(68.5, 70, 69)})["picks"]] == ["AAA.KS"])
 check("모의 투자 행: 손절은 STOP", KG.sim_row(_kts)["out"] == "STOP" and KG.sim_row(_kt)["out"] == "T1")
 
 # ── 코인 새벽 상승 (cr_mom) — 가짜 5분봉 ──

@@ -30,11 +30,41 @@ NAME = "갭 상승 이어가기"
 _CACHE: dict = {"mtime": None, "v": {}}
 
 
+def read_results(p: Path) -> dict:
+    """성적 파일 읽기 — 깨졌으면 예비 파일(.bak). 둘 다 깨졌으면 오류 (빈 기록으로 덮어쓰지 않게)."""
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except ValueError:
+        return json.loads(p.with_name(p.name + ".bak").read_text(encoding="utf-8"))
+
+
+def write_results(p: Path, js: dict) -> None:
+    """임시 파일에 다 쓴 뒤 바꿔 끼움 + 예비 파일 → 도중에 꺼져도 기록이 사라지지 않게."""
+    import os
+    import time
+    txt = json.dumps(js, ensure_ascii=False, separators=(",", ":"))
+    for q in (p, p.with_name(p.name + ".bak")):
+        tmp = q.with_name(f"{q.name}.{os.getpid()}.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(txt)
+            f.flush()
+            os.fsync(f.fileno())
+        for i in range(20):
+            try:
+                tmp.replace(q)
+                break
+            except PermissionError:               # OneDrive · 사이트가 잠깐 잡고 있음
+                if i == 19:
+                    tmp.unlink(missing_ok=True)
+                    raise
+                time.sleep(0.3)
+
+
 def load() -> dict:
     try:
         m = OUT.stat().st_mtime
         if _CACHE["mtime"] != m:
-            _CACHE.update(mtime=m, v=json.loads(OUT.read_text(encoding="utf-8")))
+            _CACHE.update(mtime=m, v=read_results(OUT))
     except Exception:  # noqa: BLE001
         return {}
     return _CACHE["v"]
@@ -244,6 +274,8 @@ def update(days: int = 8, log=print) -> int:
     """data/us_gap.json 에 최근 거래 이어 붙이기 + 💰 모의 투자 미국 행을 이 규칙으로 교체 (보유 중은 모의 투자에서 뺌)."""
     new = replay(days, log)
     js = load() or {"rule": RULE, "trades": []}
+    if not js.get("trades") and OUT.exists() and OUT.stat().st_size > 10:
+        raise RuntimeError("과거 성적 파일을 읽을 수 없어 덮어쓰지 않음")
     js = {**js, "trades": list(js.get("trades", []))}
     bt_end = js.get("bt_end") or max((t["d"] for t in js["trades"] if not t.get("live")), default="")
     new = [t for t in new if t["d"] > bt_end]                  # 11년 재현이 끝난 다음 날부터만 실시간 기록
@@ -252,7 +284,7 @@ def update(days: int = 8, log=print) -> int:
         js["trades"] = sorted([t for t in js["trades"] if not (t.get("live") and t["d"] >= cut)] + new, key=lambda t: (t["d"], t["t"]))
         js["live_from"] = js.get("live_from") or cut
     js["asof"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-    OUT.write_text(json.dumps(js, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    write_results(OUT, js)
     _CACHE["mtime"] = None
     try:
         from . import dt_sim as SIM
