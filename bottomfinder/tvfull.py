@@ -484,7 +484,7 @@ const freeze = on => main.applyOptions(on ? {handleScroll: false, handleScale: f
   {handleScroll: {mouseWheel: true, pressedMouseMove: TOOL === 'cursor', horzTouchDrag: TOOL === 'cursor', vertTouchDrag: OVL && TOOL === 'cursor'},
    handleScale: {mouseWheel: true, pinch: true, axisPressedMouseMove: {time: true, price: true}, axisDoubleClickReset: true}});
 let OVL = false;   // 화면 가득 (차트 메뉴 안에 그대로 있을 때는 false)
-const touchMode = () => { mainEl.style.touchAction = FULL && (OVL || TOOL !== 'cursor') ? 'none' : ''; };
+const touchMode = () => { mainEl.style.touchAction = FULL && (OVL || TOOL !== 'cursor') ? 'none' : ''; col.style.touchAction = FULL && OVL ? 'none' : ''; };   // 화면 가득일 땐 아래 칸에서도 브라우저가 끌기 · 확대를 가로채지 않게
 // ---------- 그리기: TradingView 처럼 — 도구를 고르면 점선 십자선, 클릭 → 클릭 ----------
 // 마우스: 십자선이 마우스를 따라다니고 클릭할 때마다 점이 찍힘 (누른 채 끌어도 됨)
 // 손가락: 화면을 끌면 십자선이 따라 움직이고(손가락에 가리지 않게), 톡 누르면 그 자리에 점이 찍힘

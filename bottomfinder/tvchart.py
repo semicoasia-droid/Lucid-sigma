@@ -257,6 +257,10 @@ if (KOFF.length) base.timeScale.tickMarkFormatter = (t, type) => { const d = new
   if (type === 0) return String(d.getUTCFullYear()); if (type === 1) return `${d.getUTCMonth() + 1}월`;
   if (type === 2) return mid || !KCOIN ? `${d.getUTCDate()}일` : hm; return mid ? `${d.getUTCDate()}일` : hm; };
 const mainEl = document.getElementById('main');
+// 화면 범위가 자리 잡기 전에는 차트를 숨겨 둔다 — 다시 그려질 때마다 엉뚱하게 확대된 화면이 먼저 보였다가 돌아오던 문제
+let VREADY = false;
+const reveal = () => { VREADY = true; document.getElementById('col').style.opacity = ''; };
+document.getElementById('col').style.opacity = '0'; setTimeout(reveal, 2500);   // 무슨 일이 있어도 2.5초 뒤에는 보임
 const main = LC.createChart(mainEl, base);
 // 휴대폰: 오른쪽 가격 숫자 칸을 누르고 위아래로 끌면 세로 크기 조절 (차트 본문에서 위아래로 밀면 지금처럼 화면 스크롤)
 function axisTouch(chart, el) {
@@ -777,7 +781,8 @@ col.addEventListener('wheel', e => { ACT = chartOf(e.target); ACT_T = performanc
 ['pointerup', 'pointercancel'].forEach(ev => window.addEventListener(ev, e => { PIDS.delete(e.pointerId); PDOWN = PIDS.size; ACT_T = performance.now(); }, true));
 window.addEventListener('blur', () => { PIDS.clear(); PDOWN = 0; });   // 손가락 · 마우스를 창 밖에서 뗐을 때 '누르는 중'이 남지 않게
 const driver = () => (ACT && (PDOWN || performance.now() - ACT_T < 1500)) ? ACT : main;
-const okR = (ch, r) => { try { return r && r.to - r.from >= 2 && ch.timeScale().width() > 40; } catch (e) { return false; } };
+// 아래 칸은 시간축을 숨겨 두어 width() 가 늘 0 → 칸 너비로 봄 (예전엔 아래 칸에서 밀면 그 칸만 움직이고 위 차트는 그대로였다)
+const okR = (ch, r) => { try { return r && r.to - r.from >= 2 && (ch === main ? ch.timeScale().width() : Object.values(panes).find(p => p.ch === ch).el.clientWidth) > 40; } catch (e) { return false; } };
 function syncFrom(src, r) { if (lock || !r || src !== driver() || !okR(src, r)) return; lock = true; charts.forEach(c => { if (c !== src) c.timeScale().setVisibleLogicalRange(r); }); lock = false; }
 main.timeScale().subscribeVisibleLogicalRangeChange(r => syncFrom(main, r));
 function crossFrom(src, p) {
@@ -862,7 +867,11 @@ function range(days) { if (!days) { setView({from: 0, to: N + RPAD()}); return; 
   const from = D.t[N - 1] - days * 86400; let i = D.t.findIndex(t => t >= from); if (i < 0) i = 0;
   setView({from: Math.max(0, i - 0.5), to: N + RPAD()}); }
 // 크기 변경(주소창 숨김 · 전체화면 · 칸 높이)은 범위를 바꾸지 않고 폭만 — 직전 범위를 그대로 다시 적용
-main.timeScale().subscribeVisibleLogicalRangeChange(r => { if (okR(main, r) && performance.now() - RZ_T > 400) LASTV = {from: r.from, to: r.to}; });
+let PLOTW = 0;
+main.timeScale().subscribeVisibleLogicalRangeChange(r => { if (!VREADY || !okR(main, r) || performance.now() - RZ_T <= 400) return;
+  const w = main.timeScale().width(), wch = PLOTW && w !== PLOTW; PLOTW = w;
+  if (wch && !RANIM && !PDOWN && performance.now() - ACT_T > 1500) { const v = LASTV; requestAnimationFrame(() => setView(v)); return; }   // 가격 숫자 칸 너비만 바뀜 → 보던 구간 그대로
+  LASTV = {from: r.from, to: r.to}; });
 { let w0 = 0, h0 = 0, raf = 0;
   try { new ResizeObserver(() => { const w = mainEl.clientWidth, h = mainEl.clientHeight; if (w === w0 && h === h0) return;
     const wch = w !== w0; w0 = w; h0 = h; if (!wch) return;   // 높이만 바뀜 → 가로 범위는 그대로라 할 일 없음
@@ -913,15 +922,16 @@ legends();
     if (v && Date.now() - v.at < 180000) {
       let i = D.t.findIndex(t => t >= v.t0); if (i < 0) i = 0;
       const tr = Math.min(+v.tr || 0, RPAD() + 1), fr = i + (v.f0 || 0);   // 미래 쪽으로 너무 밀린 화면은 되살리지 않음
+      if (v.vz > 0) { VZ = Math.max(0.25, Math.min(3, +v.vz)); VOFF = +v.vo || 0; if (vzOn()) applyVZ(); }   // 세로 확대도 그대로
       if ((N - 1) - fr >= 15 && tr <= ((N - 1) - fr + tr) * 0.5 + RPAD()) setView({from: fr, to: (N - 1) + tr});   // 실제 캔들 15개 이상 · 빈 미래 1/4 이하일 때만
     }
   } catch (e) {}
+  // 미는 도중에도 0.15초마다 + 차트가 바뀌기 직전에 적어 둔다 (예전엔 멈춘 뒤에만 적어서, 미는 도중 다시 그려지면 처음 자리로 돌아갔다)
   let tm = null;
-  main.timeScale().subscribeVisibleLogicalRangeChange(r => {
-    if (!okR(main, r) || performance.now() - RZ_T < 400) return; clearTimeout(tm);
-    tm = setTimeout(() => { try { const i = Math.max(0, Math.min(N - 1, Math.round(r.from)));
-      SS.setItem(VK, JSON.stringify({t0: D.t[i], f0: r.from - i, tr: r.to - (N - 1), at: Date.now()})); } catch (e) {} }, 250);
-  });
+  const saveV = () => { tm = null; if (!VREADY || !LASTV) return; try { const r = LASTV, i = Math.max(0, Math.min(N - 1, Math.round(r.from)));
+    SS.setItem(VK, JSON.stringify({t0: D.t[i], f0: r.from - i, tr: r.to - (N - 1), vz: VZ, vo: VOFF, at: Date.now()})); } catch (e) {} };
+  main.timeScale().subscribeVisibleLogicalRangeChange(() => { if (!tm) tm = setTimeout(saveV, 150); });
+  window.addEventListener('pagehide', saveV);
 })();
 // 화면 범위는 늘 '실제 마지막 캔들 + 오른쪽 여백(PC 12봉 · 휴대폰 7봉)' 기준.
 // 빈 미래 쪽은 화면의 절반 (최소 여백+2봉) 까지 자유롭게 — 더 밀면 손을 뗀 뒤 되돌림 (캔들이 왼쪽 끝에 몰리고 빈 칸만 보이는 일 방지)
@@ -941,6 +951,15 @@ function clampRight() { RCLAMP = 0; if (PDOWN) return; const r = main.timeScale(
   setTimeout(() => { if (!done && !PDOWN) { put(1); end(); } }, 320); }   // 화면 갱신이 느린 때(백그라운드 등)에도 끝에는 꼭 제자리
 main.timeScale().subscribeVisibleLogicalRangeChange(r => { if (!r || RANIM) return; clearTimeout(RCLAMP); RCLAMP = setTimeout(clampRight, 220); });   // 마지막 움직임 0.22초 뒤
 window.addEventListener('pointerup', () => { if (!RANIM) { clearTimeout(RCLAMP); RCLAMP = setTimeout(clampRight, 220); } }, true);
+// 범위가 제대로 들어간 것을 확인한 뒤에 차트를 보여 줌 (보통 0.1~0.2초 · 길어도 2.5초)
+{ let ok = 0, same = 0, w = 0, f0 = 0, fr = 0;   // fr: 실제로 화면이 그려진 횟수 (느린 기기에서 그려지기도 전에 숨김이 풀리지 않게 시간 대신 셈)
+  const cnt = () => { fr++; if (!VREADY) requestAnimationFrame(cnt); }; requestAnimationFrame(cnt);
+  const chk = () => { if (VREADY) return; const r = main.timeScale().getVisibleLogicalRange(), W = main.timeScale().width();
+    const st = r && W === w && W > 40; ok = st && LASTV && Math.abs(r.from - LASTV.from) < 1 && Math.abs(r.to - LASTV.to) < 1 ? ok + 1 : 0;
+    same = st && Math.abs(r.from - f0) < 0.01 ? same + 1 : 0; w = W; f0 = r ? r.from : 0;
+    if (fr >= 2 && ok >= 2 || fr >= 8 && same >= 6 || fr >= 50) return reveal();
+    if (!ok) setView(LASTV); setTimeout(chk, 40); };
+  chk(); }
 // 두 번 톡톡 / 두 번 클릭 (빈 곳) = 처음 화면으로 — 이름표(색칠 강조) · 그림(설정) 위에서는 그쪽이 먼저
 let HOME_T = 0;
 function homeView() { if (Date.now() - HOME_T < 400) return; HOME_T = Date.now();
