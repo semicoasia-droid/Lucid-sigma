@@ -177,6 +177,9 @@ def history(ticker: str, period: str = "5y", interval: str = "1d") -> pd.DataFra
         return pd.DataFrame()
     df = df.rename(columns=str.lower)[["open", "high", "low", "close", "volume"]].dropna(subset=["close"])
     df.index = pd.to_datetime(df.index).tz_localize(None)
+    if interval == "1d":                                # 야후가 종가를 비워 보낸 날을 메움 (안 메우면 '어제'가 그저께가 됨)
+        from . import daygap as DG
+        df = DG.repair(ticker, df)
     return df
 
 

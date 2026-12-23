@@ -176,7 +176,8 @@ def _download(tickers: list[str], period: str, chunk: int, quiet: bool = False) 
                     out[t] = df
             except Exception:
                 pass
-    return out
+    from . import daygap as DG
+    return DG.repair_many(out)                          # 야후가 종가를 비워 보낸 날을 메움
 
 
 def load_prices(tickers: list[str], chunk: int = 120, quiet: bool = False) -> dict[str, pd.DataFrame]:

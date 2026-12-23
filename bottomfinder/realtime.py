@@ -62,21 +62,10 @@ def quotes(tickers: list[str]) -> dict:
             out.update({k: v for k, v in ex.map(one, others) if v})
     if yh:
         try:
-            import pandas as pd
-            import yfinance as yf
-            m1 = yf.download(yh, period="1d", interval="1m", group_by="ticker", progress=False, threads=True, auto_adjust=False)
-            for t in yh:
-                try:
-                    c = (m1[t] if isinstance(m1.columns, pd.MultiIndex) else m1)["Close"].dropna()
-                    if len(c):
-                        s = snap(t)
-                        # 일봉 마지막 줄이 오늘이면 그 전날 종가, 아직 어제까지면 마지막 종가가 '전일 종가'
-                        prev = (s.get("prev") if s.get("date") == str(c.index[-1].date()) else s.get("price")) if s else None
-                        out[t] = (float(c.iloc[-1]), (float(c.iloc[-1]) / prev - 1) * 100 if prev else None)
-                except Exception:  # noqa: BLE001
-                    pass
+            from . import daygap as DG
+            out.update({t: (q["price"], q["chg"]) for t, q in DG.quotes(yh).items()})
         except Exception as e:  # noqa: BLE001
-            EL.note("실시간 감시 · 야후 1분봉", e)
+            EL.note("실시간 감시 · 야후 시세", e)
     return out
 
 

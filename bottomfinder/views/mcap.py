@@ -505,10 +505,11 @@ def _download_hist(tickers: list[str]) -> dict[str, pd.DataFrame]:
             df = df[["Close", "High", "Low"]].dropna(subset=["Close"])
             if len(df) >= 5:
                 df.index = pd.to_datetime(df.index).tz_localize(None)
-                out[t] = df
+                out[t] = df.rename(columns=str.lower)
         except Exception:
             pass
-    return out
+    from .. import daygap as DG                         # 야후가 종가를 비워 보낸 날을 메움
+    return {t: d.rename(columns=str.capitalize) for t, d in DG.repair_many(out).items()}
 
 
 def _history(tickers: tuple) -> dict[str, pd.DataFrame]:

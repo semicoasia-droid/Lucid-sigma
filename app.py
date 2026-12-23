@@ -667,6 +667,7 @@ def live_on() -> bool:
     return bool(st.session_state.get("live", True))
 
 
+WATCH_SEC = 60                 # 관심종목 등수 · 가격 칸을 다시 계산하는 간격 (바닥 · 고점 점수는 5분 — watchscores.FULL_SEC)
 PRICE_SEC, SCORE_SEC = 2, 10   # 시세는 2초마다, 점수는 10초마다 (선택 상자 없이 늘 실시간)
 
 
@@ -1463,6 +1464,10 @@ def live_quote(tk: str) -> dict:
         if K.is_korean(tk):
             b = K.basic(K.code_of(tk))
             return {"가격": K._n(b.get("closePrice")), "등락%": K._n(b.get("fluctuationsRatio")), "출처": f"네이버 {b.get('marketStatus', '')}"}
+        from bottomfinder import daygap as DG
+        q = DG.quotes([tk]).get(tk)
+        if q:
+            return {"가격": q["price"], "등락%": q["chg"], "출처": "Yahoo"}
         h = D.intraday(tk, "1m", "1d")
         if not h.empty:
             d = D.history(tk, period="5d")
@@ -1489,7 +1494,7 @@ def live_quotes(tickers: tuple, block: bool = True) -> dict:
 
 
 def _live_quotes_raw(tickers: tuple) -> dict:
-    """여러 종목 실시간 시세를 한 번에: 미국·일본·중국·홍콩은 야후 1분봉 한 번의 묶음 요청, 코인·한국은 병렬 요청."""
+    """여러 종목 실시간 시세를 한 번에: 미국·일본·중국·홍콩은 야후 묶음 시세 한 번, 코인·한국은 병렬 요청."""
     from concurrent.futures import ThreadPoolExecutor
     out: dict = {}
     yh = [t for t in tickers if D.market_of(t) in ("us", "jp", "cn", "hk")]
@@ -1497,25 +1502,10 @@ def _live_quotes_raw(tickers: tuple) -> dict:
     if others:
         with ThreadPoolExecutor(max_workers=8) as ex:
             out.update(dict(zip(others, ex.map(live_quote, others))))
-    if yh:
-        try:
-            import yfinance as yf
-            m1 = yf.download(list(yh), period="1d", interval="1m", group_by="ticker", progress=False, threads=True, auto_adjust=False)
-            d5 = yf.download(list(yh), period="5d", interval="1d", group_by="ticker", progress=False, threads=True, auto_adjust=False)
-            for t in yh:
-                try:
-                    c1 = (m1[t] if isinstance(m1.columns, pd.MultiIndex) else m1)["Close"].dropna()
-                    cd = (d5[t] if isinstance(d5.columns, pd.MultiIndex) else d5)["Close"].dropna()
-                    if c1.empty:
-                        continue
-                    last = float(c1.iloc[-1])
-                    same_day = len(cd) > 1 and cd.index[-1].date() == c1.index[-1].date()
-                    prev = float(cd.iloc[-2]) if same_day else float(cd.iloc[-1])
-                    out[t] = {"가격": last, "등락%": (last / prev - 1) * 100, "출처": f"Yahoo {c1.index[-1]:%H:%M}"}
-                except Exception:
-                    pass
-        except Exception:
-            pass
+    if yh:                                              # 가벼운 한 번의 요청 · 등락률은 거래소 공식 전일 종가 기준 (예전엔 4초마다 분봉 · 일봉을 통째로 받아 서버가 늘 바빴음)
+        from bottomfinder import daygap as DG
+        for t, q in DG.quotes(yh).items():
+            out[t] = {"가격": q["price"], "등락%": q["chg"], "출처": "Yahoo"}
     return out
 
 
@@ -1625,7 +1615,7 @@ def page_live():
     @st.fragment(run_every=price_every())
     def board():
         # 점수: 저장된 값으로 즉시 표시, 오래된 것은 백그라운드에서 다시 계산 (화면을 막지 않음)
-        sc, pending = WS.get(list(tickers), max_age_sec=recalc_every())
+        sc, pending = WS.get(list(tickers), max_age_sec=WATCH_SEC)
         quotes = live_quotes(tickers, block=False) if live_on() else {}
         earn = _watch_earnings(tickers)
         care: list = []                                 # (중요도, 이름, 짧은 말, 색, 설명)
@@ -1711,7 +1701,9 @@ def page_live():
         trows = [{**r, "_t": r["티커"], "_star": True} for r in rows]
         res = UI.stock_table("watch_tbl", cols, trows, height=min(640, 60 + 44 * len(trows)),
                              hint="더블클릭 = 상세 분석 · ★ 누르면 관심종목에서 빠짐 · 머리글 클릭 = 정렬")
-        gr = WN.groups(sc, tickers) if len(tickers) >= 3 else []
+        from bottomfinder import swr as SWR             # 묶음 계산은 뒤에서 10분에 한 번 (2초마다 다시 하면 화면이 무거워짐)
+        ready = sum(1 for t in tickers if (sc.get(t) or {}).get("ret3m"))
+        gr = (SWR.get(("watch_grp", tickers, ready), lambda: WN.groups(dict(sc), tickers), 600, 3600, block=False) or []) if ready >= 3 else []
         if gr:
             nm_ = lambda t: UI.short_name((sc.get(t) or {}).get("name") or by[t].get("name") or t, 18) if t.endswith((".KS", ".KQ")) else t  # noqa: E731
             st.markdown("<div class='small' style='margin:6px 0;line-height:1.7'><b>같이 움직이는 종목</b> (최근 3개월) — "

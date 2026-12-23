@@ -14,6 +14,9 @@ FILE = Path(__file__).resolve().parent.parent / "watch_scores.json"
 _lock = threading.Lock()
 _mem: dict[str, dict] = {}
 _running = {"on": False, "pending": set()}
+FULL_SEC = 300                       # 무거운 전체 분석(바닥 · 고점 점수 · 종합 판단)은 종목마다 5분에 한 번 — 등수 · 가격 칸은 1단계(_quick)에서 자주
+GAP_SEC = 45                         # 다시 계산을 시작하는 최소 간격
+_cpu = threading.Semaphore(1)        # 1단계 계산은 한 번에 하나씩 — 여러 개가 겹치면 그동안 모든 화면이 느려짐
 
 
 def _load():
@@ -126,7 +129,7 @@ def price_stats(px, p: float, a=None) -> dict:
             out["per"] = _f(info.get("trailingPE"))
         from . import tvrating as TVR
         df = px[[k for k in ("open", "high", "low", "close", "volume") if k in px]].tail(1500)
-        tech = (TVR.multi(df).get("일봉") or {}).get("all")
+        tech = (TVR.rating(df.tail(400)) or {}).get("all")   # 일봉만 필요 (주봉까지 계산하지 않음)
         out["vd"], out["vdc"], _ = TVR.verdict(tech, a.total, a.top_total)
     except Exception:  # noqa: BLE001
         pass
@@ -142,11 +145,27 @@ def _quick(t: str) -> None:
             return
         if len(px) < 60:                                # 갓 상장 — 전체 분석도 안 되는 종목: 가격과 '자료 부족' 표시만
             with _lock:
-                _mem[t] = {**(_mem.get(t) or {}), "close": float(px["close"].dropna().iloc[-1]), "buy": {"mk": D.market_of(t), "short": True},
+                _mem[t] = {**(_mem.get(t) or {}), "na": True, "close": float(px["close"].dropna().iloc[-1]), "buy": {"mk": D.market_of(t), "short": True},
                            "qs": time.time(), "ks": 2}
             return
+        last = px.iloc[-1]
+        sign = [len(px), str(px.index[-1])[:10], *(round(float(last[k]), 6) if last[k] == last[k] else None for k in ("open", "high", "low", "close"))]
+        old = _mem.get(t) or {}
+        if old.get("sign") == sign and old.get("buy") and "ret3m" in old:   # 장이 닫혀 값이 그대로 → 다시 계산할 것이 없음
+            with _lock:
+                old["qs"] = time.time()
+            return
+        with _cpu:
+            _quick_calc(t, px, sign)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _quick_calc(t: str, px, sign: list) -> None:
+    try:
         q = price_stats(px, float(px["close"].dropna().iloc[-1]))
         q["close"] = float(px["close"].dropna().iloc[-1])
+        q["sign"] = sign
         try:                                            # 🏅 등수는 가격만으로 정해지므로 무거운 분석을 기다리지 않고 바로
             from . import technical as T, watchrank as WR
             m = D.market_of(t)
@@ -174,12 +193,17 @@ def _quick_many(tickers: list[str]) -> None:
 
 def _refresh(tickers: list[str]):
     try:
+        # 1단계: 가격 칸 · 등수 (가벼움). 처음 보는 종목이 있으면 동시에 8개, 평소 갱신은 3개씩 천천히
+        first = any(not (_mem.get(t) or {}).get("buy") for t in tickers)
+        with ThreadPoolExecutor(max_workers=8 if first else 3) as ex:
+            list(ex.map(_quick, tickers))
+        # 2단계: 무거운 전체 분석 — 5분이 지난 종목만
         now = time.time()
-        new = [t for t in tickers if not (_mem.get(t) or {}).get("buy") or ("ret3m" not in _mem[t] and not _mem[t].get("na")) or _mem[t].get("ks", 0) < 2
-               or now - max(_mem[t].get("ts", 0), _mem[t].get("qs", 0)) > 300]
-        if new:                                         # 처음 보거나 5분 넘게 묵은 종목은 가격 칸 · 등수부터 바로 (동시에 8개, 받은 일봉은 2단계가 다시 씀)
-            with ThreadPoolExecutor(max_workers=8) as ex:
-                list(ex.map(_quick, new))
+        with _lock:
+            tickers = [t for t in tickers if now - (_mem.get(t) or {}).get("ts", 0) > FULL_SEC or (_mem.get(t) or {}).get("ks", 0) < 2]
+            _running["pending"] = set(tickers)
+        if not tickers:
+            return
         regime = S.get_regime()
         markets = {D.market_of(t) for t in tickers}
         sents = {"us": S.market_sentiment_block()}
@@ -195,13 +219,14 @@ def _refresh(tickers: list[str]):
                 r = None
             with _lock:
                 if r:
-                    _mem[t] = r
+                    _mem[t] = {**r, "qs": time.time(), "sign": (_mem.get(t) or {}).get("sign")}
                 elif "bottom" not in (_mem.get(t) or {}):   # 점수를 낼 수 없는 종목(갓 상장 등) — 표시해 두지 않으면 쉬지 않고 전 종목을 다시 계산함
                     _mem[t] = {**(_mem.get(t) or {}), "ts": time.time(), "na": True}
                 _running["pending"].discard(t)
 
         order = sorted(tickers, key=lambda t: "bottom" in (_mem.get(t) or {}))   # 점수가 아직 없는 종목부터
-        with ThreadPoolExecutor(max_workers=4) as ex:   # 동시에 4종목까지 (대부분 자료 받기 대기라 서버 부담은 작음)
+        empty = any("bottom" not in (_mem.get(t) or {}) and not (_mem.get(t) or {}).get("na") for t in tickers)
+        with ThreadPoolExecutor(max_workers=4 if empty else 2) as ex:   # 빈 점수가 있을 때만 4종목씩, 평소 갱신은 2종목씩
             list(ex.map(one, order))
         with _lock:
             _save()
@@ -215,15 +240,15 @@ def get(tickers: list[str], max_age_sec: float = 180) -> tuple[dict, set]:
     with _lock:
         _load()
         now = time.time()
-        stale = [t for t in tickers if t not in _mem or now - _mem[t].get("ts", 0) > max_age_sec
+        stale = [t for t in tickers if t not in _mem or now - max(_mem[t].get("ts", 0), _mem[t].get("qs", 0)) > max_age_sec
                  or _mem[t].get("ks", 0) < 2]   # 예전 형식(새 항목 없음)으로 저장된 것도 한 번 다시 계산
         fresh = [t for t in tickers if t not in _mem and t not in _quick_busy]
         if fresh:                                       # 방금 추가한 종목: 다른 계산을 기다리지 않고 가격 칸부터 바로
             _quick_busy.update(fresh)
             threading.Thread(target=_quick_many, args=(fresh,), daemon=True).start()
-        if stale and not _running["on"] and (now - _running.get("last", 0) > 30 or any(t not in _mem or ("bottom" not in _mem[t] and not _mem[t].get("na")) for t in stale)):   # 다시 계산은 최소 30초 간격 (서버 과부하 방지)
+        if stale and not _running["on"] and (now - _running.get("last", 0) > GAP_SEC or any(t not in _mem or ("bottom" not in _mem[t] and not _mem[t].get("na")) for t in stale)):   # 서버 과부하 방지
             _running["last"] = now
             _running["on"] = True
-            _running["pending"] = set(stale)
+            _running["pending"] = {t for t in stale if "bottom" not in (_mem.get(t) or {}) and not (_mem.get(t) or {}).get("na")}
             threading.Thread(target=_refresh, args=(stale,), daemon=True).start()
         return {t: _mem.get(t) for t in tickers}, set(_running["pending"])

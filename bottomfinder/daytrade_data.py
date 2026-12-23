@@ -352,6 +352,9 @@ def _yahoo_chart(ticker: str, interval: str, rng: str, prepost: bool = False, ti
     df = df.dropna(subset=["close"])
     df = df[~df.index.duplicated(keep="last")].sort_index()
     df["volume"] = df["volume"].fillna(0.0)
+    if interval == "1d":                                # 야후가 종가를 비워 보낸 날을 메움
+        from . import daygap as DG
+        df = DG.repair(ticker, df)
     return {"meta": meta, "df": df}
 
 
