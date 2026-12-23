@@ -411,7 +411,7 @@ def _today(lights: dict):
     else:
         try:
             from .. import watchscores as WS
-            sc, _ = WS.get([d["ticker"] for d in wl], max_age_sec=6 * 3600)
+            sc, _ = WS.get([d["ticker"] for d in wl], max_age_sec=600)   # 홈을 보는 동안 미리 새로 계산 → 관심종목 화면이 바로 최신
         except Exception:
             sc = {}
         flagged, calm, wait = [], 0, 0

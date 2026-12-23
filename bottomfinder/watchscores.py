@@ -34,6 +34,35 @@ def _save():
         pass
 
 
+_bench: dict[str, tuple[float, object]] = {}
+
+
+def _bench_close(m: str):
+    """지수 종가 (6개월 상대 강도용) — 10분 동안 다시 씀. 못 받으면 직전 값, 그것도 없으면 None."""
+    sym = {"us": "SPY", "kr": "^KS11"}.get(m)
+    if not sym:
+        return None
+    hit = _bench.get(m)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    try:
+        c = D.history(sym, period="2y")["close"].dropna()
+        if len(c) > 130:
+            _bench[m] = (time.time(), c)
+            return c
+    except Exception:  # noqa: BLE001
+        pass
+    return hit[1] if hit else None
+
+
+def _buy(a, m: str) -> dict:
+    from . import watchrank as WR
+    try:
+        return WR.conditions(a.px, a.bf, _bench_close(m), m)
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def _score(t: str, sents: dict, regime) -> dict | None:
     m = D.market_of(t)
     a = S.analyze(t, sentiment_cache=sents.get(m), light=True, regime=regime)
@@ -45,7 +74,7 @@ def _score(t: str, sents: dict, regime) -> dict | None:
             "sig": " · ".join(x for x in (("바닥" if tech["signal_recent"] else ""), ("고점" if a.blocks["top"].extra["top_signal_recent"] else "")) if x),
             "alerts": " / ".join(x for x in a.alerts if not x.startswith(("🟢", "🔴"))),
             "close": float(a.price), "dd52": float((a.price / a.px["close"].iloc[-252:].max() - 1) * 100), "ts": time.time(),
-            **key_stats(a)}
+            "buy": _buy(a, m), **key_stats(a)}
 
 
 def _f(x):
@@ -88,6 +117,8 @@ def price_stats(px, p: float, a=None) -> dict:
         tr = (px["high"] - px["low"]).combine((px["high"] - c.shift()).abs(), max).combine((px["low"] - c.shift()).abs(), max)
         out["atrp"] = _f(tr.iloc[-14:].mean() / p * 100)
         out["spark"] = [round(float(x), 6) for x in c.iloc[-30:]]
+        r = c.pct_change().iloc[-63:].dropna()                                  # 같이 움직이는 종목 찾기용 (날짜별 하루 수익률)
+        out["ret3m"] = {str(k)[:10]: round(float(x), 4) for k, x in r.items()}
         if a is None:
             return out
         info = (a.blocks.get("valuation").extra or {}).get("info") if a.blocks.get("valuation") else None
@@ -107,10 +138,22 @@ def _quick(t: str) -> None:
     점수(바닥 · 고점 · 종합 판단)는 2단계 전체 분석에서 채워짐. 저장 시각(ts)은 건드리지 않아 2단계는 그대로 돎."""
     try:
         px = D.history(t, period="max" if D.market_of(t) == "crypto" else "10y")
-        if px is None or px.empty or len(px) < 60:
+        if px is None or px.empty:
+            return
+        if len(px) < 60:                                # 갓 상장 — 전체 분석도 안 되는 종목: 가격과 '자료 부족' 표시만
+            with _lock:
+                _mem[t] = {**(_mem.get(t) or {}), "close": float(px["close"].dropna().iloc[-1]), "buy": {"mk": D.market_of(t), "short": True},
+                           "qs": time.time(), "ks": 2}
             return
         q = price_stats(px, float(px["close"].dropna().iloc[-1]))
         q["close"] = float(px["close"].dropna().iloc[-1])
+        try:                                            # 🏅 등수는 가격만으로 정해지므로 무거운 분석을 기다리지 않고 바로
+            from . import technical as T, watchrank as WR
+            m = D.market_of(t)
+            q["buy"] = WR.conditions(px, T.bottom_finder(px), _bench_close(m), m)
+        except Exception:  # noqa: BLE001
+            pass
+        q["qs"] = time.time()
         with _lock:
             old = _mem.get(t) or {}
             _mem[t] = {**old, **{k: v for k, v in q.items() if v is not None}, "ts": old.get("ts", 0), "ks": old.get("ks", 0)}
@@ -131,9 +174,11 @@ def _quick_many(tickers: list[str]) -> None:
 
 def _refresh(tickers: list[str]):
     try:
-        new = [t for t in tickers if "spark" not in (_mem.get(t) or {}) or _mem[t].get("ks", 0) < 2]
-        if new:                                         # 처음 보는 종목은 가격 칸부터 바로 (동시에 6개)
-            with ThreadPoolExecutor(max_workers=6) as ex:
+        now = time.time()
+        new = [t for t in tickers if not (_mem.get(t) or {}).get("buy") or ("ret3m" not in _mem[t] and not _mem[t].get("na")) or _mem[t].get("ks", 0) < 2
+               or now - max(_mem[t].get("ts", 0), _mem[t].get("qs", 0)) > 300]
+        if new:                                         # 처음 보거나 5분 넘게 묵은 종목은 가격 칸 · 등수부터 바로 (동시에 8개, 받은 일봉은 2단계가 다시 씀)
+            with ThreadPoolExecutor(max_workers=8) as ex:
                 list(ex.map(_quick, new))
         regime = S.get_regime()
         markets = {D.market_of(t) for t in tickers}
@@ -151,6 +196,8 @@ def _refresh(tickers: list[str]):
             with _lock:
                 if r:
                     _mem[t] = r
+                elif "bottom" not in (_mem.get(t) or {}):   # 점수를 낼 수 없는 종목(갓 상장 등) — 표시해 두지 않으면 쉬지 않고 전 종목을 다시 계산함
+                    _mem[t] = {**(_mem.get(t) or {}), "ts": time.time(), "na": True}
                 _running["pending"].discard(t)
 
         order = sorted(tickers, key=lambda t: "bottom" in (_mem.get(t) or {}))   # 점수가 아직 없는 종목부터
@@ -174,7 +221,7 @@ def get(tickers: list[str], max_age_sec: float = 180) -> tuple[dict, set]:
         if fresh:                                       # 방금 추가한 종목: 다른 계산을 기다리지 않고 가격 칸부터 바로
             _quick_busy.update(fresh)
             threading.Thread(target=_quick_many, args=(fresh,), daemon=True).start()
-        if stale and not _running["on"] and (now - _running.get("last", 0) > 30 or any(t not in _mem or "bottom" not in _mem[t] for t in stale)):   # 다시 계산은 최소 30초 간격 (서버 과부하 방지)
+        if stale and not _running["on"] and (now - _running.get("last", 0) > 30 or any(t not in _mem or ("bottom" not in _mem[t] and not _mem[t].get("na")) for t in stale)):   # 다시 계산은 최소 30초 간격 (서버 과부하 방지)
             _running["last"] = now
             _running["on"] = True
             _running["pending"] = set(stale)

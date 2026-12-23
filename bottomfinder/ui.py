@@ -581,7 +581,7 @@ def nav_channel(key: str = "bf_nav"):
 
 _TABLE_CSS = f"""
 :host {{ display:block; font-family:{_FONT}; }}
-.wrap {{ border:1px solid #23283A; border-radius:12px; overflow:auto; background:#131722; }}
+.wrap {{ overflow-anchor:none; border:1px solid #23283A; border-radius:12px; overflow:auto; background:#131722; }}
 table {{ border-collapse:separate; border-spacing:0; width:100%; font-size:13px; color:#D1D4DC; }}
 th {{ position:sticky; top:0; z-index:2; background:#161A23; color:#8C92A6; font-weight:700; font-size:12px; text-align:right;
       padding:9px 10px; border-bottom:1px solid #23283A; white-space:nowrap; cursor:pointer; user-select:none; }}
@@ -653,6 +653,7 @@ export default function (component) {
           case 'price': return `<td>${num(v, pdec(v))}</td>`;
           case 'pct': return `<td class="${v == null ? '' : v >= 0 ? 'up' : 'dn'}">${v == null ? '-' : (v >= 0 ? '+' : '') + num(v, c.d ?? 2) + '%'}</td>`;
           case 'num': return `<td>${num(v, c.d ?? 1)}</td>`;
+          case 'rank': return `<td class="c">${v == null ? '<span class="tk">-</span>' : `<b style="color:${v <= 3 ? '#FFD600' : '#D1D4DC'}">${v}위</b>`}</td>`;
           case 'score': return `<td>${v == null ? '<span class="tk">-</span>' : `<span class="bar"><i style="width:${Math.min(100, v)}%;background:${scol(v)}"></i></span><b style="color:${scol(v)}">${num(v, 0)}</b>`}</td>`;
           case 'top': return `<td>${v == null ? '-' : `<b style="color:${tcol(v)}">${num(v, 0)}</b>`}</td>`;
           case 'spark': return `<td class="c">${spark(v)}</td>`;
@@ -663,7 +664,7 @@ export default function (component) {
           default: return `<td class="${c.a || 'l'}">${esc(v)}</td>`;
         } };
       const ar = k => root.__sort && root.__sort[0] === k ? `<span class="ar">${root.__sort[1] > 0 ? ' ▲' : ' ▼'}</span>` : '';
-      root.querySelector('thead').innerHTML = '<tr>' + cols.map(c => `<th class="${['star','logo','spark'].includes(c.t) ? 'c' : ['name','tk','text'].includes(c.t) && !c.a ? 'l' : ''}"
+      root.querySelector('thead').innerHTML = '<tr>' + cols.map(c => `<th class="${['star','logo','spark','rank'].includes(c.t) ? 'c' : ['name','tk','text'].includes(c.t) && !c.a ? 'l' : ''}"
          data-k="${['star','logo','spark'].includes(c.t) ? '' : c.k}" data-num="${['price','pct','num','score','top','range','x'].includes(c.t) || c.sk ? 1 : 0}"${c.tip ? ` title="${esc(c.tip)}"` : ''}>${esc(c.l)}${ar(c.k)}</th>`).join('') + '</tr>';
       root.querySelector('tbody').innerHTML = rows.map(r => `<tr data-t="${esc(r._t)}">${cols.map(c => cell(c, r)).join('')}</tr>`).join('');
       root.querySelector('.hint').textContent = D.hint || '';
@@ -684,7 +685,7 @@ _table = st.components.v2.component("bf_table", css=_TABLE_CSS, js=_TABLE_JS)
 
 
 def stock_table(key: str, columns: list[dict], rows: list[dict], height: int = 640, hint: str = ""):
-    """columns: [{"k": 키, "l": 머리글, "t": star|logo|name|tk|price|pct|num|score|top|spark|text, "d": 소수점}]
+    """columns: [{"k": 키, "l": 머리글, "t": star|logo|name|tk|price|pct|num|rank|score|top|spark|text, "d": 소수점}]
     rows: 각 행 dict (+ "_t": 티커, "_star": bool). 반환값 .star / .open 은 '티커|시각' 문자열."""
     return _table(key=key, data=_clean({"columns": columns, "rows": rows, "height": height, "hint": hint}),
                   on_star_change=lambda: None, on_open_change=lambda: None)

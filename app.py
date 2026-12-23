@@ -149,6 +149,8 @@ from bottomfinder import korea as K
 from bottomfinder import macro as M
 from bottomfinder import momentum as MO
 from bottomfinder import watchscores as WS
+from bottomfinder import watchrank as WR
+from bottomfinder import watchnotes as WN
 from bottomfinder import scoring as S
 from bottomfinder import search as SR
 from bottomfinder import technical as T
@@ -1560,8 +1562,38 @@ def _ntfy_bar():
                    "받을 소식은 ⚙️ 설정 › 🔔 알림에서 고를 수 있어요.")
 
 
+def _watch_earnings(tickers: tuple) -> dict:
+    """관심종목의 다음 실적 발표일 {티커: {"days", ...}} — 뒤에서 받아 두고 화면은 기다리지 않는다 (한 시간마다 새로)."""
+    from bottomfinder import swr as SWR
+    from bottomfinder.views import financials as F
+    tk = tuple(sorted(t for t in tickers if D.market_of(t) != "crypto"))
+    raw = SWR.get(("watch_earn", tk), lambda: F.next_earnings_bulk(tk), 3600, 6 * 3600, block=False) if tk else {}
+    return {t: F._with_days(r) for t, r in (raw or {}).items()}   # noqa: SLF001
+
+
+def _warm_watch():
+    """관심종목 화면이 읽는 저장값(목록 · 최근 뺀 종목)을 동시에 받아 둔다 — 하나씩 차례로 기다리지 않게."""
+    u = W.current_user()
+    if W.backend() != "supabase":
+        return
+    import threading
+
+    def go(fn):
+        W._ctx.user = u                                 # noqa: SLF001  새 스레드에는 사용자 정보가 없어 직접 넣어 줌
+        try:
+            fn()
+        except Exception:  # noqa: BLE001
+            pass
+    ths = [threading.Thread(target=go, args=(f,), daemon=True) for f in (W.load, lambda: US.get("watchlist_trash", []), lambda: US.get("settings", {}))]
+    for th in ths:
+        th.start()
+    for th in ths:
+        th.join(6)
+
+
 def page_live():
     st.markdown("## :material/star: 관심종목")
+    _warm_watch()
     symbol_search("watch_search", mode="add",
                   placeholder="관심종목 추가 — 종목을 검색해서 클릭하면 바로 추가됩니다 (예: 테슬라, 005930, BTC)")
     _ntfy_bar()
@@ -1595,16 +1627,30 @@ def page_live():
         # 점수: 저장된 값으로 즉시 표시, 오래된 것은 백그라운드에서 다시 계산 (화면을 막지 않음)
         sc, pending = WS.get(list(tickers), max_age_sec=recalc_every())
         quotes = live_quotes(tickers, block=False) if live_on() else {}
+        earn = _watch_earnings(tickers)
+        care: list = []                                 # (중요도, 이름, 짧은 말, 색, 설명)
+        rk = WR.rank(sc, tickers)                       # 🏅 등수 — 점수가 바뀔 때마다 다시 매기고, 표도 등수 순으로
+        by = {d["ticker"]: d for d in items}
         rows = []
-        for d in items:
-            t = d["ticker"]
+        for t, no in rk.items():
+            d = by[t]
             q = quotes.get(t) or {}
             s = sc.get(t) or {}
             px = q.get("가격") or s.get("close")
             below, above = d.get("alert_below"), d.get("alert_above")
             hit = ("🔔↓ " if below and px and px <= below else "") + ("🔔↑" if above and px and px >= above else "")
+            nm = s.get("name") or d.get("name") or t
+            sp = s.get("spark") or []
+            chg = q.get("등락%") if q.get("등락%") is not None else (sp[-1] / sp[-2] - 1) * 100 if len(sp) > 1 and sp[-2] else None
+            nts = WN.notes(s, chg, earn.get(t))
+            care += [(n[0], nm, *n[1:]) for n in nts]
+            pull = WR.pull_price(s)
+            ed = (earn.get(t) or {}).get("days")
             label = s.get("label") or ("계산 중…" if t in pending else "-")
-            rows.append({"종목": s.get("name") or d.get("name") or t, "티커": t, "현재가": px, "등락%": q.get("등락%"),
+            rows.append({"주의": " · ".join(n[1] for n in nts), "주의_c": nts[0][2] if nts else None,
+                         "실적": ("오늘" if ed == 0 else f"{ed}일 뒤") if ed is not None else "", "실적_n": ed,
+                         "눌림가": pull, "눌림까지": (pull / px - 1) * 100 if pull and px else None,
+                         "등수": no, "살때": WR.chip(s)[0] or ("계산 중…" if t in pending else ""), "살때_c": WR.chip(s)[1] or None, "종목": s.get("name") or d.get("name") or t, "티커": t, "현재가": px, "등락%": q.get("등락%"),
                          "바닥": s.get("bottom"), "고점": s.get("top"), "등급": label, "신호": s.get("sig", ""),
                          "가격알림": hit, "RSI": s.get("rsi"), "고점대비%": s.get("dd52"), "추세 보유형": s.get("trend", ""),
                          "특수 신호": s.get("alerts", ""), "spark": s.get("spark"), "r1w": s.get("r1w"), "r1m": s.get("r1m"),
@@ -1614,9 +1660,35 @@ def page_live():
         live = f"<span class='live-dot'></span>LIVE {_kst_now():%H:%M:%S}" if live_on() else "실시간 꺼짐"
         busy = f" · 점수 갱신 중 {len(pending)}종목 (백그라운드)" if pending else ""
         st.markdown(f"<div class='small' style='text-align:right'>{live}{busy}</div>", unsafe_allow_html=True)
+        if not live_on() and st.button(":material/play_arrow: 실시간 켜기 (등수 · 시세가 저절로 바뀜)", key="watch_live_on"):
+            st.session_state["_live_want"] = True       # 옆 메뉴 스위치를 그리기 직전에 켬 (여기서 바로 바꾸면 스위치만 꺼진 채 남아 다시 꺼짐)
+            st.rerun(scope="app")
+        from html import escape as _esc
+        met = [r["종목"] for r in rows if WR.group(sc.get(r["티커"])) in WR.OK]
+        if any(no for no in rk.values()):
+            st.markdown("<div class='small' style='margin-bottom:6px'>" + (
+                f"<b style='color:#00E676'>지금 살 조건에 맞는 종목 {len(met)}개</b> · {_esc(', '.join(met))}" if met else
+                "<b style='color:#FFD54F'>지금 살 조건에 맞는 종목이 없어요</b> · 아래 등수는 조건에 가까운 순서일 뿐이에요") + "</div>",
+                unsafe_allow_html=True)
+        care.sort(key=lambda x: x[0])                   # 같은 중요도면 등수 순 그대로
+        big = [x for x in care if x[0] <= 2][:5]
+        if big:
+            st.markdown("<div class='small' style='margin:0 0 8px;padding:8px 10px;border:1px solid #2A2E39;border-radius:10px;line-height:1.7'>"
+                        "<b>오늘 챙겨 볼 것</b><br>" + "<br>".join(
+                            f"<b style='color:{c}'>{_esc(k)}</b> {_esc(UI.short_name(n, 22))} · {_esc(tx)}" for _, n, k, c, tx in big) + "</div>",
+                        unsafe_allow_html=True)
+        elif any(r["등수"] for r in rows):
+            st.markdown("<div class='small' style='margin:0 0 8px'>오늘 급하게 챙겨 볼 것은 없어요 (실적 발표 · 급등락 · 상승 흐름 꺾임 기준)</div>", unsafe_allow_html=True)
         easy = US.setting("easy_mode", False)
-        cols = [{"k": "s", "l": "", "t": "star"}, {"k": "종목", "l": "종목", "t": "nm2", "sub": "티커"},
+        cols = [{"k": "s", "l": "", "t": "star"},
+                {"k": "등수", "l": "등수", "t": "rank", "tip": "과거에 산 뒤 성적이 평균보다 나았던 조건에 맞는 · 가까운 순서 (참고용 · 매수 추천 아님)"},
+                {"k": "살때", "l": "살 조건", "t": "chip", "tip": "초록 = 과거에 산 뒤 성적이 평균보다 나았던 조건에 지금 맞음"},
+                {"k": "종목", "l": "종목", "t": "nm2", "sub": "티커"},
                 {"k": "현재가", "l": "현재가", "t": "price"}, {"k": "등락%", "l": "오늘", "t": "pct"},
+                {"k": "주의", "l": "챙겨 볼 것", "t": "chip", "tip": "실적 발표 7일 전부터 · 평소보다 2배 넘는 움직임 · 고점 신호 · 거래량 2배 이상 · 상승 흐름 꺾임"},
+                {"k": "실적", "l": "다음 실적", "t": "text", "sk": "실적_n", "tip": "다음 실적 발표까지 남은 날 (예상 날짜라 바뀔 수 있음 · ETF · 코인은 없음)"},
+                {"k": "눌림가", "l": "눌림 기준가", "t": "price", "tip": "강하게 오르는 종목이 오늘 이 가격쯤까지 내려오면 '깊은 눌림' 조건에 가까워져요 (미국은 그날 저가 근처 마감까지 필요)"},
+                {"k": "눌림까지", "l": "거기까지", "t": "pct", "d": 1, "tip": "현재가에서 눌림 기준가까지 남은 거리"},
                 {"k": "spark", "l": "30일", "t": "spark"},
                 {"k": "vd", "l": "종합 판단", "t": "chip", "tip": "추세(기술 등급) + 바닥/고점 점수를 묶은 한 줄 — 참고용"},
                 {"k": "r1w", "l": "1주", "t": "pct", "d": 1}, {"k": "r1m", "l": "1개월", "t": "pct", "d": 1},
@@ -1632,11 +1704,28 @@ def page_live():
                 {"k": "per", "l": "PER", "t": "num", "d": 1, "tip": "주가 ÷ 1년 이익 (미국 주식만)"},
                 {"k": "신호", "l": "신호", "t": "text"}, {"k": "가격알림", "l": "알림", "t": "text"},
                 {"k": "추세 보유형", "l": "추세 보유형", "t": "text"}, {"k": "특수 신호", "l": "특수 신호", "t": "text"}]
+        if not any(r["눌림가"] for r in rows):            # 해당 종목이 하나도 없으면 빈 칸을 만들지 않음
+            cols = [c for c in cols if c["k"] not in ("눌림가", "눌림까지")]
         if easy:   # 🙂 쉬운 화면: 꼭 볼 것만
-            cols = [c for c in cols if c["k"] in ("s", "종목", "현재가", "등락%", "spark", "vd", "r1m", "ddall", "ma200", "pos52", "가격알림")]
+            cols = [c for c in cols if c["k"] in ("s", "등수", "종목", "살때", "현재가", "등락%", "주의", "실적", "spark", "vd", "r1m", "ddall", "ma200", "pos52", "가격알림")]
         trows = [{**r, "_t": r["티커"], "_star": True} for r in rows]
         res = UI.stock_table("watch_tbl", cols, trows, height=min(640, 60 + 44 * len(trows)),
                              hint="더블클릭 = 상세 분석 · ★ 누르면 관심종목에서 빠짐 · 머리글 클릭 = 정렬")
+        gr = WN.groups(sc, tickers) if len(tickers) >= 3 else []
+        if gr:
+            nm_ = lambda t: UI.short_name((sc.get(t) or {}).get("name") or by[t].get("name") or t, 18) if t.endswith((".KS", ".KQ")) else t  # noqa: E731
+            st.markdown("<div class='small' style='margin:6px 0;line-height:1.7'><b>같이 움직이는 종목</b> (최근 3개월) — "
+                        "한 묶음에서 여러 개를 사면 한 종목에 몰아 산 것처럼 함께 떨어질 수 있어요<br>"
+                        + "<br>".join("· " + _esc(", ".join(nm_(t) for t in g)) for g in gr[:3]) + "</div>", unsafe_allow_html=True)
+        with st.expander("등수는 어떻게 정하나요? (참고용 · 매수 추천 아님)"):
+            st.markdown("""
+- **초록 '살 조건'** 두 가지만 과거에 산 뒤 성적이 평균보다 나았어요.
+  - **깊은 눌림**: 지수보다 강하게 오르던 종목이 평소보다 크게 쉬어 갈 때
+  - **바닥 신호**: 1년 최고가보다 25% 이상 떨어진 뒤 반등 신호가 나왔을 때
+- 과거 9년(미국 125 · 한국 153종목)에서 신호 다음 날 사서 20거래일 뒤, 지수보다 평균 1~4% 더 나았어요 (아무 날이나 샀을 때는 0.5~1%쯤, 수수료 빼기 전). 그래도 **10번 중 4~5번은 손해**였어요.
+- 초록이 아닌 종목의 등수는 조건에 **가까운 순서**일 뿐이에요. 과거에 그 순서대로 성적이 더 좋지는 않았어요.
+- 장이 열려 있는 동안은 등수가 계속 바뀌고, **장이 끝난 뒤** 값이 가장 믿을 만해요.
+- 코인과 상장 1년이 안 된 종목은 과거에 확인한 적이 없어 초록을 붙이지 않아요.""")
         if getattr(res, "star", None):
             t = res.star.split("|")[0]
             W.remove(t)
@@ -2132,6 +2221,8 @@ def render_sidebar():
     # 실시간 설정
     st.markdown("<div class='sb-sec'>실시간</div>", unsafe_allow_html=True)
     st.session_state.setdefault("live", True)
+    if st.session_state.pop("_live_want", False):
+        st.session_state["live"] = True
     st.toggle("실시간 자동 갱신", key="live", help="켜 두면 시세·순위·점수·리포트가 저절로 새로 고쳐집니다.")
 
     # 아래(시세 · 시장 심리 · 스캔 요약)는 자리만 잡아 두고, 본문 화면을 먼저 그린 뒤 채운다 (render_sidebar_rest)
