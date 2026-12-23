@@ -395,16 +395,19 @@ def _kdaily(o, h, c, y_close=97.0, trend=100.0):
     return d * [100, 100, 100, 100, 1]          # 가격 ×100 (1,000원 이상 조건)
 
 
-# 어제 종가 97 (그제 ~100 → 어제 -3% ≈ -0.75 ATR) · 오늘 시가 92 (-5.2% ≈ -1.23 ATR) → 깊은 하락 출발
-_kfr = {"AAA.KS": _kdaily(92, 99, 96), "BBB.KS": _kdaily(96.5, 97, 96),            # BBB: 시가 -0.5% → 탈락
+# 어제 종가 97 (그제 ~100 → 어제 -3% ≈ -0.75 ATR) · 오늘 시가 91 (-6.2% ≈ -1.46 ATR) → 깊은 하락 출발
+_kfr = {"AAA.KS": _kdaily(91, 99, 96), "BBB.KS": _kdaily(96.5, 97, 96),            # BBB: 시가 -0.5% → 탈락
         "DDD.KS": _kdaily(95, 97, 96)}                                               # DDD: 시가 -2% (≈ -0.5 ATR) → 1 ATR 안 넘어 탈락
 _ks = KG.pick_day(_kd, _kfr)
-check("시가가 1 ATR 넘게 하락 출발 · 어제도 하락한 종목만 (AAA)", [p["t"] for p in _ks["picks"]] == ["AAA.KS"], str(_ks["cands"]))
+check("시가가 1.25 ATR 넘게 하락 출발 · 어제도 하락한 종목만 (AAA)", [p["t"] for p in _ks["picks"]] == ["AAA.KS"], str(_ks["cands"]))
+_kbz = _kdaily(90, 99, 96)
+_kbz.iloc[-2, _kbz.columns.get_loc("volume")] = 4e6                                   # 어제 거래가 평소의 몇 배 → 더 깊어도 안 삼
+check("어제 거래가 평소의 1.2배를 넘으면 안 삼", [p["t"] for p in KG.pick_day(_kd, {**_kfr, "ZZZ.KS": _kbz})["picks"]] == ["AAA.KS"])
 _kfr2 = {**_kfr, "CCC.KS": _kdaily(88, 95, 93, trend=120.0)}                         # CCC: 200일선 아래지만 더 깊게(-1.3 ATR) 빠짐
 _ks2 = KG.pick_day(_kd, _kfr2)
 check("200일선 상관없이 가장 깊게 빠진 1종목 (CCC)", [p["t"] for p in _ks2["picks"]] == ["CCC.KS"], str(_ks2["cands"]))
 _kt = KG.trade("AAA.KS", _kfr["AAA.KS"], _kd, 400.0)
-check("고가가 시가 + 1.5 ATR 넘으면 목표가 매도", _kt["out"] == "TARGET" and abs(_kt["sell"] - 9800) < 1e-6, str(_kt))
+check("고가가 시가 + 1.5 ATR 넘으면 목표가 매도", _kt["out"] == "TARGET" and abs(_kt["sell"] - 9700) < 1e-6, str(_kt))
 _kts = KG.trade("AAA.KS", _kdaily(92, 99, 85), _kd, 400.0)
 check("저가가 시가 − 1.5 ATR 아래면 손절 (목표도 닿았어도 손절 먼저)", _kts["out"] == "STOP" and abs(_kts["sell"] - 8600) < 1e-6, str(_kts))
 _kt2 = KG.trade("AAA.KS", _kdaily(92, 95, 94), _kd, 400.0)
