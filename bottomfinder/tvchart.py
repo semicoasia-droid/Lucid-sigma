@@ -815,7 +815,7 @@ window.addEventListener('touchmove', e => { smTouch(300); if (FL.many) { pinchMo
 window.addEventListener('mousemove', () => { if (PDOWN) { smTouch(300); syncNow(); } });
 window.addEventListener('wheel', () => { if (performance.now() - ACT_T < 100) { smTouch(300); syncNow(); } }, {passive: true});
 // 손가락으로 튕기면 놓은 순간의 빠르기로 짧게 미끄러짐 — 닿으면 바로 멈춤 · 양 끝을 넘지 않음 · 확대(두 손가락)나 십자선 보기 뒤에는 안 움직임
-const FL = {id: 0, s: [], r0: null, many: false}, FL_TAU = 170;
+const FL = {id: 0, s: [], r0: null, many: false}, FL_TAU = 250;
 const flStop = () => { FL.id++; };
 // 두 손가락: 손가락 사이 거리만큼 그대로 확대 · 축소하고, 잡은 봉이 손가락을 따라감 (기본 동작은 벌릴 때 너무 크고 오므릴 때 너무 작아 제자리로 안 돌아왔다)
 const pinchPt = e => { const a = e.touches[0].clientX, b = e.touches[1].clientX, c = e.touches[0].clientY, d = e.touches[1].clientY, x = mainEl.getBoundingClientRect().left + (main.priceScale('left').width() || 0);
@@ -832,7 +832,7 @@ window.addEventListener('touchend', e => { if (e.touches.length) return; const S
   const a = S[0], z = S[S.length - 1], dt = z[1] - a[1]; if (now - z[1] > 60 || dt < 8) return;
   const r = driver().timeScale().getVisibleLogicalRange(), W = main.timeScale().width(); if (!r || W < 40 || Math.abs(r.from - FL.r0.from) < 0.5) return;
   const v = (z[0] - a[0]) / dt, w = r.to - r.from; if (Math.abs(v) < 0.2) return;
-  let d = -Math.max(-0.8 * W, Math.min(0.8 * W, v * FL_TAU)) * w / W;   // 갈 거리(봉) — 한 화면의 80% 까지
+  let d = -Math.max(-1.2 * W, Math.min(1.2 * W, v * FL_TAU)) * w / W;   // 갈 거리(봉) — 한 화면의 1.2배까지
   const L = limits(w); if (d > 0) d = Math.max(0, Math.min(d, L.hi - r.to)); else d = Math.min(0, Math.max(d, L.lo - r.from)); if (Math.abs(d) < 0.3) return;
   const id = ++FL.id, t0 = performance.now();
   const step = () => { if (id !== FL.id || PDOWN) return; const t = performance.now() - t0, k = t > FL_TAU * 5 ? 1 : 1 - Math.exp(-t / FL_TAU);
