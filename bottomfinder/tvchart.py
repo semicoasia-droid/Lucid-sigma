@@ -815,7 +815,7 @@ window.addEventListener('touchmove', e => { smTouch(300); if (FL.many) { pinchMo
 window.addEventListener('mousemove', () => { if (PDOWN) { smTouch(300); syncNow(); } });
 window.addEventListener('wheel', () => { if (performance.now() - ACT_T < 100) { smTouch(300); syncNow(); } }, {passive: true});
 // 손가락으로 튕기면 놓은 순간의 빠르기로 짧게 미끄러짐 — 닿으면 바로 멈춤 · 양 끝을 넘지 않음 · 확대(두 손가락)나 십자선 보기 뒤에는 안 움직임
-const FL = {id: 0, s: [], r0: null, many: false}, FL_GO = 200, FL_END = 300;   // 손을 떼도 같은 빠르기로 FL_GO(ms) 더 옮겨지고, FL_END(ms) 동안 고르게 느려져 멈춤
+const FL = {id: 0, s: [], r0: null, many: false}, FL_MAX = 1.5, FL_MIN = 0.25;   // 손을 떼도 누를 때까지 계속 옮겨짐. FL_MAX: 가장 빠를 때 1초에 몇 화면, FL_MIN(px/ms): 이보다 천천히 밀면 그 자리에 섬
 const flStop = () => { FL.id++; };
 // 두 손가락: 손가락 사이 거리만큼 그대로 확대 · 축소하고, 잡은 봉이 손가락을 따라감 (기본 동작은 벌릴 때 너무 크고 오므릴 때 너무 작아 제자리로 안 돌아왔다)
 const pinchPt = e => { const a = e.touches[0].clientX, b = e.touches[1].clientX, c = e.touches[0].clientY, d = e.touches[1].clientY, x = mainEl.getBoundingClientRect().left + (main.priceScale('left').width() || 0);
@@ -826,18 +826,20 @@ function pinchMove(e) { if (e.touches.length !== 2 || !FL.p || !main.options().h
   const w = Math.max(10, Math.min(N * 1.1 + RPAD(), FL.p.w * FL.p.d / q.d)), L = limits(w); let f0 = FL.p.a - q.x / W * w; f0 = Math.max(L.lo, Math.min(L.hi - w, f0));
   const nr = {from: f0, to: f0 + w}; lock = true; charts.forEach(c => { try { c.timeScale().setVisibleLogicalRange(nr); } catch (x) {} }); lock = false; }
 col.addEventListener('touchstart', e => { flStop(); if (e.touches.length > 1) { FL.many = true; pinchStart(e); return; } FL.many = false; const t = e.touches[0]; FL.s = [[t.clientX, performance.now()]]; FL.r0 = main.timeScale().getVisibleLogicalRange(); }, {capture: true, passive: true});
-col.addEventListener('mousedown', flStop, true); col.addEventListener('wheel', flStop, {capture: true, passive: true});
+window.addEventListener('touchstart', flStop, {capture: true, passive: true}); window.addEventListener('mousedown', flStop, true); col.addEventListener('wheel', flStop, {capture: true, passive: true});
 function flMove(e) { if (e.touches.length !== 1 || !FL.s.length) return; const now = performance.now(); FL.s.push([e.touches[0].clientX, now]); while (FL.s.length > 2 && now - FL.s[0][1] > 90) FL.s.shift(); }
 window.addEventListener('touchend', e => { if (e.touches.length) return; const S = FL.s, now = performance.now(); FL.s = []; if (FL.many || S.length < 2 || !FL.r0) return;
   const a = S[0], z = S[S.length - 1], dt = z[1] - a[1]; if (now - z[1] > 60 || dt < 8) return;
   const r = driver().timeScale().getVisibleLogicalRange(), W = main.timeScale().width(); if (!r || W < 40 || Math.abs(r.from - FL.r0.from) < 0.5) return;
-  const v = (z[0] - a[0]) / dt, w = r.to - r.from; if (Math.abs(v) < 0.2) return;
-  const eq = FL_GO + FL_END / 2, d0 = -Math.max(-1.5 * W, Math.min(1.5 * W, v * eq)) * w / W; let d = d0;   // 갈 거리(봉) — 한 화면의 1.5배까지
-  const L = limits(w); if (d > 0) d = Math.max(0, Math.min(d, L.hi - r.to)); else d = Math.min(0, Math.max(d, L.lo - r.from)); if (Math.abs(d) < 0.3) return;
-  const id = ++FL.id, t0 = performance.now(), q = d / d0, T1 = FL_GO * q, T2 = FL_END * q;   // 끝에 걸려 짧아지면 빠르기는 그대로 두고 시간만 줄임
-  const step = () => { if (id !== FL.id || PDOWN) return; const t = performance.now() - t0, u = t - T1, k = u >= T2 ? 1 : (u <= 0 ? t : T1 + u - u * u / (2 * T2)) / (T1 + T2 / 2);
-    ACT_T = performance.now(); smTouch(300); const nr = {from: r.from + d * k, to: r.to + d * k}; lock = true; charts.forEach(c => { try { c.timeScale().setVisibleLogicalRange(nr); } catch (x) {} }); lock = false;
-    if (k < 1) requestAnimationFrame(step); };
+  const v = (z[0] - a[0]) / dt, w = r.to - r.from; if (Math.abs(v) < FL_MIN) return;
+  const dir = v > 0 ? -1 : 1, v0 = Math.abs(v) * w / W, vc = Math.min(v0, FL_MAX * w / 1000), L = limits(w), end = dir > 0 ? L.hi - w : L.lo; if (w >= N) return;   // 봉/ms. 전체가 다 보이는 중이면 더 갈 곳이 없음
+  const id = ++FL.id, t0 = performance.now(); let tp = t0, f0 = r.from;
+  const step = () => { if (id !== FL.id || PDOWN) return; const t = performance.now(), dt = Math.min(50, t - tp); tp = t;
+    const rem = (end - f0) * dir; if (!(rem > 0)) return;
+    const sp = vc + (v0 - vc) * Math.exp(-(t - t0) / 200), done = rem < 0.3;   // 끝이 가까우면 부드럽게 느려져 거기서 멈춤
+    f0 = done ? end : f0 + dir * Math.min(sp * dt, rem * (1 - Math.exp(-dt / 150)));
+    ACT_T = performance.now(); smTouch(300); const nr = {from: f0, to: f0 + w}; lock = true; charts.forEach(c => { try { c.timeScale().setVisibleLogicalRange(nr); } catch (x) {} }); lock = false;
+    if (!done) requestAnimationFrame(step); };
   requestAnimationFrame(step); }, {passive: true});
 function crossFrom(src, p) {
   const i = p && p.time != null ? IDX.get(p.time) : null;
@@ -992,7 +994,7 @@ legends();
 // 끄는 중 · 관성으로 미끄러지는 중에는 건드리지 않고, 손을 떼고 멈춘 뒤 한 번만 부드럽게 (0.2초) 제자리로
 // (왼쪽도 같음: 첫 봉보다 앞은 화면의 10% 까지만 — 예전엔 빈 화면까지 계속 밀렸다)
 let RCLAMP = 0, RANIM = 0;
-function limits(w) { const lo = -Math.max(3, w * 0.1); return {lo: w >= N ? -Infinity : lo, hi: (N - 1) + Math.max(RPAD() + 2, w * 0.5)}; }
+function limits(w) { const lo = -Math.max(3, w * 0.1); return {lo: w >= N ? Math.min(lo, N + 1 + RPAD() - w - 3) : lo, hi: (N - 1) + Math.max(RPAD() + 2, w * 0.5)}; }
 function clampRight() { RCLAMP = 0; if (PDOWN) return; const r = main.timeScale().getVisibleLogicalRange(); if (!r) return;
   if (!okR(main, r)) return;
   const w = r.to - r.from, L = limits(w), d = r.to > L.hi ? r.to - L.hi : Math.min(0, r.from - L.lo);   // 마지막 캔들이 화면 가운데까지는 자유롭게
