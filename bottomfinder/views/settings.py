@@ -168,6 +168,9 @@ def _link_section():
             n_saved, err = -1, f"{type(e).__name__}: {str(e)[:160]}"
         st.caption(f"기기 ID: {u.split(':', 1)[-1][:8]}… · 저장 방식: {kind} · 화면의 관심종목 {len(W.load())}개 · 저장소에서 읽은 관심종목 "
                    f"{n_saved if n_saved >= 0 else '읽기 실패'}개" + (f" · {err}" if err else ""))
+        if W.backend() == "userfile":
+            st.caption("사이트 서버가 새로 만들어지면 서버 파일은 지워질 수 있어요. 그래서 관심종목 · 설정 · 알림 규칙 · 보유 종목의 복사본을 "
+                       "이 브라우저에도 두고, 서버가 비어 있으면 자동으로 되살려요 (브라우저 기록까지 지우면 되살릴 수 없어요).")
 
 
 def _friendly_err(e: str) -> str:

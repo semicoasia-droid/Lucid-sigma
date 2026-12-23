@@ -351,6 +351,36 @@ def sync_settings(server: dict, key: str = "bf_lsync") -> dict | None:
         return None
 
 
+# 1-2c. 관심종목 · 설정 복사본 — 서버 파일로 저장하는 사이트에서 서버가 새로 만들어져도 되살릴 수 있게 이 브라우저에 둔다.
+_BK_JS = r"""
+export default function (component) {
+  const { data, setTriggerValue } = component;
+  if (!data.dev) return;
+  const K = 'bf_backup:' + data.dev;
+  try {
+    if (data.need) {
+      if (window.__bfBkAsked === data.dev) return;
+      window.__bfBkAsked = data.dev;
+      setTriggerValue('bk', JSON.stringify({dev: data.dev, v: localStorage.getItem(K) || ''}));
+    } else if (data.save && localStorage.getItem(K) !== data.save) localStorage.setItem(K, data.save);
+  } catch (e) {}
+}
+"""
+_bk = st.components.v2.component("bf_backup", js=_BK_JS)
+
+
+def backup_channel(dev: str, save: str, need: bool, key: str = "bf_backup") -> dict | None:
+    """need=True 면 브라우저에 둔 복사본을 물어본다 → {"dev", "v"} · 아니면 save 를 복사본으로 저장."""
+    import json as _json
+    with _hidden(key):
+        res = _bk(key=key, data={"dev": dev, "save": "" if need else save, "need": need}, on_bk_change=lambda: None)
+    try:
+        d = _json.loads(getattr(res, "bk", None) or "null")
+        return d if isinstance(d, dict) and d.get("dev") == dev else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 # 1-3. 브라우저 번역 — 서버가 번역하지 못한 영어 뉴스(.bf-tr)를 사용자 브라우저에서 번역해 바꿔 끼운다.
 #      (클라우드 서버에서는 번역 서비스가 느리거나 막히는 일이 많다) 번역 결과는 기기에 저장해 다시 요청하지 않는다.
 _TR_JS = r"""

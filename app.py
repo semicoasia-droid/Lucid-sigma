@@ -2117,12 +2117,12 @@ if not _is_local() or os.environ.get("BF_WARM") == "1":   # 내 PC 에서는 끔
 
 @st.cache_resource(show_spinner=False)
 def _start_realtime() -> bool:
-    """⚡ 실시간 알림 감시 (1분마다 · 서버당 1개). 사용자 저장소(Supabase)가 있을 때만."""
+    """⚡ 실시간 알림 감시 (1분마다 · 서버당 1개). Supabase 가 없으면 서버 파일에 적힌 알림 켠 기기들을 감시."""
     from bottomfinder import realtime as RT
     return RT.start()
 
 
-if (not _is_local() and W._cfg) or os.environ.get("BF_RT") == "1":   # noqa: SLF001 — 내 PC 는 monitor.bat 이 대신 (켜려면 BF_RT=1)
+if not _is_local() or os.environ.get("BF_RT") == "1":   # noqa: SLF001 — 내 PC 는 monitor.bat 이 대신 (켜려면 BF_RT=1)
     try:
         _start_realtime()
     except Exception as e:  # noqa: BLE001
@@ -2378,7 +2378,7 @@ def mobile_nav():
 
 auth_gate()
 if st.session_state.pop("_wipe_local", False):   # '새로 시작' · '모두 지우기' → 이 기기 브라우저에 남은 차트 설정·그림도 지움
-    components.html("<script>try{const L=window.parent.localStorage||localStorage;Object.keys(L).filter(k=>k.startsWith('ls_chart')||k.startsWith('bf_sync_snap:')||k.startsWith('bf_draw_'))"
+    components.html("<script>try{const L=window.parent.localStorage||localStorage;Object.keys(L).filter(k=>k.startsWith('ls_chart')||k.startsWith('bf_sync_snap:')||k.startsWith('bf_backup:')||k.startsWith('bf_draw_'))"
                     ".forEach(k=>L.removeItem(k));}catch(e){}</script>", height=0)
     st.session_state["_skip_sync"] = 2
 try:   # 화면에서 장식용 이모지 숨기기 (전문가 화면)
@@ -2395,6 +2395,24 @@ try:   # 차트 설정 등 브라우저에만 있던 설정을 서버(내 설정
         US.set_setting("ls_sync", {**(_ls if isinstance(_ls, dict) else {}), _push["k"]: _push["v"]})
 except Exception:  # noqa: BLE001
     pass
+try:   # 서버 파일로 저장하는 사이트: 이 브라우저에 복사본을 두고, 서버가 비어 있으면 되살림 + 알림 켠 기기를 감시 목록에
+    _bu = W.current_user()
+    if W.backend() == "userfile" and _bu.startswith("dev:") and not _bu.startswith("dev:tmp-"):
+        US.register(bool((US.get("settings", {}) or {}).get("ntfy_topic")))
+        _ok, _dump = US.backup_dump()
+        _got = UI.backup_channel(_bu, _dump, need=not _ok)
+        if _got and not _ok:
+            st.session_state["_bk_asked"] = _bu
+            if _got.get("v"):
+                _n = US.backup_restore(_got["v"])
+                if _n:
+                    st.toast(f"서버에서 사라진 관심종목 {_n}개와 설정을 이 기기에 있던 복사본으로 되살렸어요")
+                st.session_state["_prefs_loaded"] = False
+                _ok = True
+        if not _ok and _dump and st.session_state.get("_bk_asked") == _bu:   # 복사본이 없던 기기 → 지금 내용이 첫 복사본
+            US.set_setting("_bk", 1)
+except Exception as _e:  # noqa: BLE001
+    EL.note("이 기기 복사본", _e)
 _star_hit = UI.star_channel()   # 어느 화면의 ☆ 이든 — 화면 계산을 기다리지 않고 바로 저장
 if _star_hit and st.session_state.get("_star_last") != _star_hit.get("ts"):
     st.session_state["_star_last"] = _star_hit.get("ts")

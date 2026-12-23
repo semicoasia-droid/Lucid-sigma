@@ -183,9 +183,76 @@ def all_users(strict: bool = False) -> list[dict]:
             if strict:
                 raise
             return []
+    ids = _ids()
+    if ids:                                             # 사이트 · Supabase 없음: 알림을 켠 기기들 (register 로 적어 둔 것)
+        return [{"email": u, "watchlist": W._read(u), **{f: _read(u, f, d) for f, d in (("portfolio", []), ("alert_rules", []), ("settings", {}))}}   # noqa: SLF001
+                for u in ids]
     W.set_user(None)
     return [{"email": W.LOCAL, "watchlist": W.load(), "portfolio": get("portfolio", []), "alert_rules": get("alert_rules", []),
              "settings": get("settings", {})}]
+
+
+def _ids() -> list[str]:
+    try:
+        v = json.loads((ROOT / "users" / "_ids.json").read_text(encoding="utf-8"))
+        return [u for u in v if isinstance(u, str) and u.startswith("dev:")]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def register(on: bool):
+    """서버 파일로 저장하는 사이트에서, 휴대폰 알림을 켠 기기를 적어 둔다 → 앱을 닫아도 서버가 알림을 보냄 (파일 이름은 되돌릴 수 없는 값이라 따로 필요)."""
+    u = W.current_user()
+    if _sb() or not u.startswith("dev:") or u.startswith("dev:tmp-"):
+        return
+    with _lock:
+        ids = _ids()
+        if (u in ids) == bool(on):
+            return
+        ids = [x for x in ids if x != u] + ([u] if on else [])
+        p = ROOT / "users" / "_ids.json"
+        p.parent.mkdir(exist_ok=True)
+        t = p.with_suffix(".tmp")
+        t.write_text(json.dumps(ids), encoding="utf-8")
+        t.replace(p)
+
+
+# ---------------------------------------------------------------------------
+# 이 기기(브라우저)에 두는 복사본 — 서버 파일은 사이트 서버가 새로 만들어지면 사라지므로, 비어 있으면 되살린다
+#   settings["_bk"] = 이 서버가 복사본을 이미 확인했다는 표시 (이 표시가 있으면 절대 되살리지 않음 → 지운 종목이 살아나지 않음)
+# ---------------------------------------------------------------------------
+
+def backup_dump() -> tuple[bool, str]:
+    """(확인 표시가 있나, 복사본 글자)."""
+    s = get("settings", {}) or {}
+    d = {"watchlist": W.load(), "portfolio": get("portfolio", []) or [], "alert_rules": get("alert_rules", []) or [],
+         "settings": {k: v for k, v in s.items() if k not in ("ls_sync", "_bk")}}
+    return bool(s.get("_bk")), json.dumps(d, ensure_ascii=False, default=str) if any(d.values()) else ""
+
+
+def backup_restore(text: str) -> int:
+    """복사본에서 서버에 없는 것만 되살린다. 되살린 관심종목 수."""
+    try:
+        d = json.loads(text) if text else {}
+        d = d if isinstance(d, dict) else {}
+    except Exception:  # noqa: BLE001
+        d = {}
+    u, n = W.current_user(), 0
+    old = [x for x in d.get("watchlist") or [] if isinstance(x, dict) and x.get("ticker")]
+    if old:
+        cur = W._read_sure(u)  # noqa: SLF001
+        have = {x["ticker"].upper() for x in cur}
+        add = [x for x in old if x["ticker"].upper() not in have]
+        if add:
+            W._write(u, add + cur)  # noqa: SLF001
+            W._cache.pop(u, None)  # noqa: SLF001
+            n = len(add)
+    for f in ("portfolio", "alert_rules"):
+        if isinstance(d.get(f), list) and d[f] and not get(f, [], max_age=0):
+            put(f, d[f])
+    bs = d.get("settings") if isinstance(d.get("settings"), dict) else {}
+    put("settings", {**bs, **(get("settings", {}, max_age=0) or {}), "_bk": 1})
+    return n
 
 
 def wipe_current() -> bool:
@@ -198,6 +265,9 @@ def wipe_current() -> bool:
             if _sb():
                 r = requests.delete(f"{_sb()['url']}/rest/v1/user_data", params={"email": f"eq.{u}"}, headers=W._headers(), timeout=10)  # noqa: SLF001
                 r.raise_for_status()
+            ids = _ids()
+            if u in ids:
+                (ROOT / "users" / "_ids.json").write_text(json.dumps([x for x in ids if x != u]), encoding="utf-8")
             h = hashlib.sha256(u.encode()).hexdigest()[:24]
             for f in (ROOT / "users").glob(f"{h}*.json"):
                 f.unlink(missing_ok=True)
