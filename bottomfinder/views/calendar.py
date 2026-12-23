@@ -144,7 +144,17 @@ def all_events(start: dt.date, end: dt.date, earnings: list[dict] | None = None)
     return ev
 
 
-def upcoming_events(days: int = 7, tickers: list[str] | None = None) -> list[dict]:
+def earnings_lazy(name: str) -> tuple[list[dict], bool]:
+    """지금 사용자의 실적일 → (목록, 아직 받는 중?). 화면을 막지 않고, 사람마다 따로 기억한다."""
+    from .. import lazy as LZ
+    items = tuple(_user_tickers())          # 뒤에서 도는 일은 누가 보고 있는지 모르므로 여기서 정해 넘긴다
+    if not items:
+        return [], False
+    got, pending = LZ.gather(name, {"e": (f"earn|{hash(items)}", lambda: {"v": earnings_events(list(items))}, 3600, 6 * 3600)}, wait=0.6)
+    return [dict(x) for x in (got["e"] or {}).get("v") or []], bool(pending)
+
+
+def upcoming_events(days: int = 7, tickers: list[str] | None = None, earnings: list[dict] | None = None) -> list[dict]:
     """오늘부터 days 일 안의 경제·실적 일정 (알림 작업용).
 
     tickers 를 주면 그 종목들의 실적일을, 없으면 현재 사용자(watchlist.set_user)의 관심·보유 종목을 쓴다.
@@ -155,7 +165,7 @@ def upcoming_events(days: int = 7, tickers: list[str] | None = None) -> list[dic
         end = today + dt.timedelta(days=max(0, int(days)))
         items = [(t, t, "watchlist") for t in tickers] if tickers is not None else None
         out = []
-        for e in all_events(today, end, earnings_events(items)):
+        for e in all_events(today, end, earnings if earnings is not None else earnings_events(items)):
             d = dt.date.fromisoformat(e["date"])
             r = {"date": e["date"], "title": e["title"], "kind": e["kind"], "importance": e.get("importance", "중"),
                  "days": (d - today).days, "time_kst": e.get("time_kst", "")}
@@ -356,9 +366,10 @@ def _render_econ():
         imps = st.pills("중요도", ["상", "중", "하"], selection_mode="multi", default=["상", "중", "하"], key="cal_imps") or []
 
     try:
-        with st.spinner("관심·보유 종목 실적일 확인 중…"):
-            items = _user_tickers()
-            earn = earnings_events(items)
+        items = _user_tickers()
+        earn, _wait = earnings_lazy("cal_earn")
+        if _wait:
+            st.caption("⏳ 관심·보유 종목의 실적 발표일을 받는 중이에요. 다 되면 저절로 채워져요.")
     except Exception:
         items, earn = [], []
 

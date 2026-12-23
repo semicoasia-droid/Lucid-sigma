@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 _store: dict = {}                 # key → (시각, 값)
 _busy: set = set()
 _lock = threading.Lock()
-_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="swr")
+_pool8 = ThreadPoolExecutor(max_workers=8, thread_name_prefix="swr")
 _last_use = [time.time()]
 
 
@@ -67,7 +67,7 @@ def get(key, fn, fresh: float, stale: float, block: bool = True):
             if go:
                 _busy.add(key)
         if go:
-            _pool.submit(_refresh, key, fn)
+            _pool8.submit(_refresh, key, fn)
         return hit[1] if hit and age < stale else None
     v = fn()
     if not _empty(v):

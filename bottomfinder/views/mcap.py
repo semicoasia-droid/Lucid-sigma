@@ -1040,6 +1040,12 @@ def _live_on() -> bool:
     return bool(st.session_state.get("live", True))
 
 
+def _dataset_ok(market: str, kr_sub: str = "통합"):
+    """dataset 과 같음 · 하나도 못 받았으면 None (실패를 기억하지 않게)."""
+    df, err = dataset(market, kr_sub)
+    return None if err or not len(df) else (df, None)
+
+
 def render(live_quotes=None):  # noqa: ARG001  (app.py 호환용 인자)
     st.markdown("## :material/emoji_events: 시가총액 TOP 100")
     mk = st.segmented_control("시장", list(MARKETS), default="한국", key="mc2_market") or "한국"
@@ -1057,8 +1063,12 @@ def render(live_quotes=None):  # noqa: ARG001  (app.py 호환용 인자)
 
     @st.fragment(run_every=60 if _live_on() else None)
     def _body():
-        with st.spinner(f"{mk} 시가총액 순위 불러오는 중…"):
-            df, err = dataset(market, kr_sub)
+        from .. import lazy as LZ
+        got, pending = LZ.gather(f"mc|{market}|{kr_sub}", {"d": (f"mcap|{market}|{kr_sub}", lambda: _dataset_ok(market, kr_sub), 60, 1800)}, wait=1.0)
+        if pending:       # 처음 한 번만 — 지난 결과가 있으면 그걸 바로 보여 주고 뒤에서 새로 받음
+            st.info(f"{mk} 시가총액 순위를 받는 중이에요. 다 되면 저절로 보여요. (보통 10초 안)")
+            return
+        df, err = (got["d"][0].copy(), None) if got["d"] else dataset(market, kr_sub)
         if err:
             st.warning(f"⚠️ {mk}: {err} 잠시 후 다시 시도하거나 다른 시장을 먼저 보세요.")
             return

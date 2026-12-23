@@ -13,6 +13,9 @@ import subprocess
 import sys
 import time
 _T_SCRIPT = time.time()
+if os.environ.get("TZ") != "Asia/Seoul" and hasattr(time, "tzset"):      # 사이트 서버 시계는 UTC → 한국 시각으로 (0~9시에 날짜가 하루 전으로 나오던 것 방지)
+    os.environ["TZ"] = "Asia/Seoul"
+    time.tzset()
 from datetime import datetime
 
 import numpy as np
@@ -1677,20 +1680,30 @@ ASIA_SUB = {"jp": [("토픽스(ETF)", "1306.T"), ("닛케이225", "^N225"), ("�
             "hk": [("항셍", "^HSI"), ("항셍테크", "HSTECH.HK"), ("홍콩달러", "HKD=X")]}
 
 
+def _macro_data() -> tuple:
+    """매크로 화면에 필요한 자료를 한꺼번에 (화면을 막지 않게 뒤에서도 부름)."""
+    # 필요한 데이터를 한꺼번에 병렬로 (하나씩 받으면 처음 열 때 20초 넘게 걸림)
+    from concurrent.futures import ThreadPoolExecutor
+    pre = [(S.ASIA_INDEX[m][0], "2y") for m in ("jp", "cn", "hk")] + [(S.ASIA_INDEX[m][2], "2y") for m in ("jp", "cn", "hk")]
+    pre += [(tk, "3mo") for tk in list(MACRO_TICKERS.values()) + [t for v in ASIA_SUB.values() for _, t in v]]
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        f_reg, f_us, f_kr, f_cfg = ex.submit(cached_regime), ex.submit(cached_us_sent), ex.submit(cached_kr_sent), ex.submit(D.crypto_fear_greed)
+        f_asia = {m: ex.submit(cached_asia_sent, m) for m in ("jp", "cn", "hk")}
+        f_pre = ex.submit(D.prefetch, pre)
+        reg, us, kr, cfg = f_reg.result(), f_us.result(), f_kr.result(), f_cfg.result()
+        asia = {m: f.result() for m, f in f_asia.items()}
+        f_pre.result()
+    return reg, us, kr, cfg, asia
+
+
 def page_market():
     st.markdown("## :material/thermostat: 시장 분위기 · 심리")
-    with st.spinner("시장 지표를 모으는 중…"):
-        # 필요한 데이터를 한꺼번에 병렬로 (하나씩 받으면 처음 열 때 20초 넘게 걸림)
-        from concurrent.futures import ThreadPoolExecutor
-        pre = [(S.ASIA_INDEX[m][0], "2y") for m in ("jp", "cn", "hk")] + [(S.ASIA_INDEX[m][2], "2y") for m in ("jp", "cn", "hk")]
-        pre += [(tk, "3mo") for tk in list(MACRO_TICKERS.values()) + [t for v in ASIA_SUB.values() for _, t in v]]
-        with ThreadPoolExecutor(max_workers=8) as ex:
-            f_reg, f_us, f_kr, f_cfg = ex.submit(cached_regime), ex.submit(cached_us_sent), ex.submit(cached_kr_sent), ex.submit(D.crypto_fear_greed)
-            f_asia = {m: ex.submit(cached_asia_sent, m) for m in ("jp", "cn", "hk")}
-            f_pre = ex.submit(D.prefetch, pre)
-            reg, us, kr, cfg = f_reg.result(), f_us.result(), f_kr.result(), f_cfg.result()
-            asia = {m: f.result() for m, f in f_asia.items()}
-            f_pre.result()
+    from bottomfinder import lazy as LZ
+    got, pending = LZ.gather("macro", {"d": ("macro", _macro_data, 600, 7200)}, wait=2.0)
+    if pending:
+        st.info("시장 환경 자료를 모으는 중이에요. 다 되면 저절로 보여요. (보통 10초 안)")
+        return
+    reg, us, kr, cfg, asia = got["d"] or _macro_data()
     mood = ("돈이 풀리는 쪽 — 바닥 매수에 유리한 환경" if reg.multiplier > 1.01 else
             "돈이 마르는 쪽 — 매수는 조심, 금액을 줄이세요" if reg.multiplier < 0.99 else "특별히 좋지도 나쁘지도 않음")
     st.markdown(f"### 시장 분위기: <span class='badge' style='color:{reg.color};border-color:{reg.color}'>{reg.label}</span>",
@@ -2331,8 +2344,9 @@ try:   # 서버가 켜져 있고 누가 쓰고 있는 동안 단타 추천을 �
     for _k, _f in (("sent_us", cached_us_sent), ("sent_kr", cached_kr_sent), ("regime", cached_regime)):      # 모든 종목 분석이 같이 쓰는 시장 심리
         _jobs[_k] = ((lambda _f=_f: _f() and 1), 901, 3600)
     # 시장 지도 · 수급도 미리 (처음 누르면 10초 안팎 걸리던 화면)
-    _jobs["mcap_kr"] = ((lambda: len(_il.import_module("bottomfinder.views.mcap").dataset("kr")[0]) or None), 280, 3600)
-    _jobs["mcap_us"] = ((lambda: len(_il.import_module("bottomfinder.views.mcap").dataset("us")[0]) or None), 280, 3600)
+    for _m in ("kr", "us"):
+        _jobs[f"mcap|{_m}|통합"] = ((lambda _m=_m: _il.import_module("bottomfinder.views.mcap")._dataset_ok(_m)), 280, 1800)   # noqa: SLF001
+    _jobs["macro"] = (_macro_data, 600, 7200)
     _jobs["smart_data"] = ((lambda: _il.import_module("bottomfinder.views.smartmoney")._collect_new()), 300, 900)   # noqa: SLF001
     _jobs["swing"] = ((lambda: _il.import_module("bottomfinder.multiday").k1_scan_ok()), 1200, 7200)       # 트레이딩 > 스윙 시그널
     # 공모주 · 신규 상장도 뒤에서 미리 (📅 일정 화면을 처음 열 때 기다리지 않게)

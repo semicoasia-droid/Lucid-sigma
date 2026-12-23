@@ -721,7 +721,7 @@ _mk_cache: list = [0.0, []]
 _mk_job: list = [None]
 
 
-def market_strip(ttl: int = 60, deadline: float = 5.0) -> list[dict]:
+def market_strip(ttl: int = 60, deadline: float = 1.5) -> list[dict]:
     """시장 지표. deadline 안에 못 받으면 직전 값(없으면 빈 목록)을 돌려주고 뒤에서 계속 받는다."""
     if time.time() - _mk_cache[0] < ttl and _mk_cache[1]:
         return _mk_cache[1]

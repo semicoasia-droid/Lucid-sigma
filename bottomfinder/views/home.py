@@ -174,9 +174,10 @@ def _news(watch: tuple = ()):
 
 @st.cache_data(ttl=1800, show_spinner=False, max_entries=16)
 def _events():
+    """경제 일정만 (파일에서 바로). 실적일은 사람마다 달라서 render 에서 따로 더한다."""
     try:
         from . import calendar as CAL
-        return CAL.upcoming_events(7)[:8]
+        return CAL.upcoming_events(7, earnings=[])[:8]
     except Exception:
         return []
 
@@ -488,7 +489,7 @@ def _today(lights: dict):
 def _home_jobs(watch: tuple) -> dict:
     """홈에 필요한 바깥 자료: 이름 → (저장 이름, 받는 함수, 새것으로 치는 시간, 지난 것이라도 보여 주는 시간)."""
     return {"strip": ("home|strip", _strip, 60, 600), "news": (f"home|news|{hash(watch)}", lambda: _news(watch), 120, 3600),
-            "events": ("home|events", _events, 1800, 6 * 3600), "lights": ("home|lights", _lights, 1800, 3 * 3600)}
+            "lights": ("home|lights", _lights, 1800, 3 * 3600)}
 
 
 def render():
@@ -498,7 +499,13 @@ def render():
     _hero()          # 장 상태는 기다릴 것이 없으니 가장 먼저
     from .. import lazy as LZ      # 받아 둔 것은 바로, 없는 것은 도착하는 대로 (예전엔 다 올 때까지 최대 10초 동안 빈 화면이었다)
     got, pending = LZ.gather("home", _home_jobs(tuple((d["ticker"], d.get("name") or "") for d in W.load())))
-    strip, news, events = got["strip"] or [], got["news"] or [], got["events"] or []
+    strip, news = got["strip"] or [], got["news"] or []
+    try:
+        from . import calendar as CAL
+        earn, wait_e = CAL.earnings_lazy("home_earn")
+        events = CAL.upcoming_events(7, earnings=earn)[:8]
+    except Exception:  # noqa: BLE001
+        events, wait_e = _events(), False
     try:
         from . import alerts_center as _AC
         _AC.health_banner()
@@ -506,8 +513,8 @@ def render():
         pass
 
     if pending:
-        st.caption("⏳ " + " · ".join({"strip": "지수", "news": "뉴스", "events": "일정", "lights": "시장 신호등"}[k] for k in pending)
-                   + " 를 불러오는 중입니다. 잠시 후 자동으로 채워집니다.")
+        st.caption("⏳ " + " · ".join({"strip": "지수", "news": "뉴스", "lights": "시장 신호등"}[k] for k in pending)
+                   + " 불러오는 중이에요. 잠시 뒤 저절로 채워져요.")
     _today(got["lights"] or {})
     if strip:
         cells = ""
@@ -530,7 +537,7 @@ def render():
     eh = "".join(
         f"<div class='hm-row'><span class='n'>{'📊' if e.get('kind') == 'earnings' else '🏛'} {html.escape(str(e.get('title', '')))}</span>"
         f"<span class='r'>{'오늘' if e.get('days') == 0 else 'D-' + str(e.get('days'))}</span></div>"
-        for e in events) or f"<div class='small'>{'일정을 불러오는 중이에요…' if 'events' in pending else '7일 안에 주요 일정이 없습니다.'}</div>"
+        for e in events) or f"<div class='small'>{'일정을 불러오는 중이에요…' if wait_e else '7일 안에 주요 일정이 없습니다.'}</div>"
     wl = W.load()[:8]
     try:
         from .. import watchscores as WS

@@ -12,12 +12,14 @@ next_earnings(tk)  : {"date": "YYYY-MM-DD", "days": int, "eps_est": float|None} 
 from __future__ import annotations
 
 import datetime as dt
+import time
 from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+import requests
 import streamlit as st
 import yfinance as yf
 from plotly.subplots import make_subplots
@@ -234,14 +236,43 @@ def income(ticker: str, period: str) -> tuple[pd.DataFrame, str]:
 # 실적 발표일 · 서프라이즈
 # ---------------------------------------------------------------------------
 
+_NQ_DOWN = [0.0]      # 나스닥 서버가 응답이 없던 시각 — 10분 동안은 묻지 않음 (종목마다 12초씩 기다리지 않게)
+
+
+def _yahoo_earnings_dates(tickers) -> dict:
+    """{ticker: {date, eps_est, when, guess}} — 야후에 한 번에 물어봄. 날짜는 그 나라(거래소) 기준."""
+    out = {}
+    tks = [t for t in dict.fromkeys(tickers) if D.market_of(t) != "crypto"]
+    for i in range(0, len(tks), 50):
+        try:
+            from yfinance.data import YfData
+            js = YfData().get_raw_json("https://query1.finance.yahoo.com/v7/finance/quote", params={"symbols": ",".join(tks[i:i + 50])}, timeout=10)
+            for q in (js.get("quoteResponse") or {}).get("result") or []:
+                z = ZoneInfo(q.get("exchangeTimezoneName") or "UTC")
+                ds = sorted({dt.datetime.fromtimestamp(q[k], z) for k in ("earningsTimestamp", "earningsTimestampStart") if q.get(k)})
+                fut = [d for d in ds if d.date() >= dt.datetime.now(z).date()]
+                if fut:
+                    us = D.market_of(q["symbol"]) == "us"
+                    out[q["symbol"]] = {"date": fut[0].date().isoformat(), "eps_est": None, "guess": bool(q.get("isEarningsDateEstimate")),
+                                        "when": "" if not us else "after" if fut[0].hour >= 16 else "before" if 6 <= fut[0].hour < 10 else ""}
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
 def _nasdaq_earnings(ticker: str) -> dict | None:
     """나스닥(Zacks) 실적 예정일 — 미국 종목용. 클라우드에서도 잘 막히지 않는다."""
     import re
     sym = ticker.upper().replace("-", ".")
+    if time.time() - _NQ_DOWN[0] < 600:
+        return None
     try:
         r = D._SESSION.get(f"https://api.nasdaq.com/api/analyst/{sym}/earnings-date",  # noqa: SLF001
-                           headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"}, timeout=12)
+                           headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"}, timeout=5)
         txt = ((r.json() or {}).get("data") or {}).get("reportText") or ""
+    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
+        _NQ_DOWN[0] = time.time()
+        return None
     except Exception:
         return None
     m = re.search(r"(\d{2})/(\d{2})/(\d{4})", txt)
@@ -269,6 +300,13 @@ def _next_earnings_raw(ticker: str) -> dict | None:
         r = _nasdaq_earnings(ticker)
         if r:
             return r
+    y = _yahoo_earnings_dates([ticker]).get(ticker)
+    if y:
+        try:
+            y["eps_est"] = _f((yf.Ticker(ticker).calendar or {}).get("Earnings Average"))
+        except Exception:
+            pass
+        return y
     today = dt.date.today()
     date, eps = None, None
     try:
@@ -286,7 +324,7 @@ def _next_earnings_raw(ticker: str) -> dict | None:
         try:
             ts = _f(D.info(ticker).get("earningsTimestamp"))
             if ts:
-                d = dt.datetime.fromtimestamp(ts).date()
+                d = dt.datetime.fromtimestamp(ts, ZoneInfo(MARKET_TZ.get(mk, MARKET_TZ["us"])[0])).date()      # 발표하는 나라의 날짜
                 if d >= today:
                     date = d
         except Exception:
@@ -332,13 +370,15 @@ def _earnings_bulk_cached(tickers: tuple[str, ...]) -> dict:
     tks = [t for t in dict.fromkeys(tickers) if t]
     if not tks:
         return out
-    with ThreadPoolExecutor(max_workers=4) as ex:
-        for t, r in zip(tks, ex.map(lambda x: _safe(_next_earnings_raw, x), tks)):
-            out[t] = r
-    miss = [t for t, r in out.items() if r is None]
-    if miss and len(miss) < len(tks):  # 일부만 실패 — 막혔을 수 있으니 한 번 더
-        for t in miss:
-            out[t] = _safe(_next_earnings_raw, t)
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        fy = ex.submit(_yahoo_earnings_dates, tks)
+        nq = dict(zip(tks, ex.map(lambda x: _safe(_nasdaq_earnings, x) if D.market_of(x) == "us" else None, tks)))
+        ya = _safe(fy.result) or {}
+        for t in tks:
+            out[t] = nq.get(t) or ya.get(t)
+        if not ya:            # 한 번에 받기가 막혔을 때만 종목마다 따로
+            rest = [t for t in tks if out[t] is None]
+            out.update(zip(rest, ex.map(lambda x: _safe(_next_earnings_raw, x), rest)))
     if tks and all(r is None for r in out.values()):
         raise _NoEarnings
     return out

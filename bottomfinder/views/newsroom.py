@@ -187,6 +187,7 @@ def _feed():
     live_ph = c1.empty()
     if c2.button(":material/refresh: 새로고침", key="nr_refresh", width="stretch"):
         NF.clear_cache()
+        __import__("bottomfinder.swr", fromlist=["x"])._store.pop("news|" + str(hash(tuple(d.get("ticker") for d in _watch()))), None)      # noqa: SLF001
 
     cat = st.pills("분류", [k for k, _ in NF.CATEGORIES], default="all", format_func=lambda k: NF.CAT_LABEL.get(k, k),
                    key="nr_cat", label_visibility="collapsed") or "all"
@@ -198,8 +199,13 @@ def _feed():
     watch = _watch()
     watch_names = {d.get("ticker"): d.get("name") or d.get("ticker") for d in watch}
     try:
-        with st.spinner("뉴스를 모으고 번역하는 중…"):
-            feed = NF.get_feed(watch, translate_limit=60)
+        from .. import lazy as LZ
+        got, pending = LZ.gather("news", {"d": ("news|" + str(hash(tuple(d.get("ticker") for d in watch))),
+                                                lambda: NF.get_feed(watch, translate_limit=60), 50, 1800)}, wait=1.5)
+        if pending:       # 지난 뉴스가 있으면 바로 보여 주고, 없을 때만 기다림 (수집 · 번역에 10초쯤)
+            st.info("뉴스를 모으고 번역하는 중이에요. 다 되면 저절로 보여요. (보통 10초 안)")
+            return
+        feed = got["d"] or NF.get_feed(watch, translate_limit=60)
     except Exception as e:  # noqa: BLE001
         st.error(f"뉴스를 불러오지 못했습니다: {e}")
         return
