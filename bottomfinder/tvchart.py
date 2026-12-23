@@ -815,7 +815,8 @@ window.addEventListener('touchmove', e => { smTouch(300); if (FL.many) { pinchMo
 window.addEventListener('mousemove', () => { if (PDOWN) { smTouch(300); syncNow(); } });
 window.addEventListener('wheel', () => { if (performance.now() - ACT_T < 100) { smTouch(300); syncNow(); } }, {passive: true});
 // 손가락으로 튕기면 놓은 순간의 빠르기로 짧게 미끄러짐 — 닿으면 바로 멈춤 · 양 끝을 넘지 않음 · 확대(두 손가락)나 십자선 보기 뒤에는 안 움직임
-const FL = {id: 0, s: [], r0: null, many: false}, KN = {min: 0.2, max: 7, damp: 0.997, move: 15, wait: 50};   // 손을 뗀 뒤 움직임 = 트레이딩뷰와 같은 계산(lightweight-charts kinetic-animation · 속도 px/ms). 직접 하는 까닭: 아래 칸을 같은 순간에 움직이고 빈 화면 앞에서 세우려고
+const FL = {id: 0, s: [], r0: null, many: false}, KN = {min: 0.2, max: 7, damp: 0.997, move: 15, wait: 50}, GO = {far: 0.45, avg: 0.3, wait: 120, lo: 1.2, hi: 2.5};   // GO: 화면 너비의 45% 넘게 쭉 밀면(평균 0.3px/ms 이상) 누르거나 끝에 닿을 때까지 1초에 1.2~2.5 화면으로 계속 감. 짧게 밀면 KN
+// KN: 손을 뗀 뒤 움직임 = 트레이딩뷰와 같은 계산(lightweight-charts kinetic-animation · 속도 px/ms). 직접 하는 까닭: 아래 칸을 같은 순간에 움직이고 빈 화면 앞에서 세우려고
 const flStop = () => { FL.id++; };
 // 두 손가락: 손가락 사이 거리만큼 그대로 확대 · 축소하고, 잡은 봉이 손가락을 따라감 (기본 동작은 벌릴 때 너무 크고 오므릴 때 너무 작아 제자리로 안 돌아왔다)
 const pinchPt = e => { const a = e.touches[0].clientX, b = e.touches[1].clientX, c = e.touches[0].clientY, d = e.touches[1].clientY, x = mainEl.getBoundingClientRect().left + (main.priceScale('left').width() || 0);
@@ -825,9 +826,9 @@ function pinchStart(e) { FL.p = null; if (e.touches.length !== 2) return; const 
 function pinchMove(e) { if (e.touches.length !== 2 || !FL.p || !main.options().handleScale.mouseWheel) return; const W = main.timeScale().width(), q = pinchPt(e);
   const w = Math.max(10, Math.min(N * 1.1 + RPAD(), FL.p.w * FL.p.d / q.d)), L = limits(w); let f0 = FL.p.a - q.x / W * w; f0 = Math.max(L.lo, Math.min(L.hi - w, f0));
   const nr = {from: f0, to: f0 + w}; lock = true; charts.forEach(c => { try { c.timeScale().setVisibleLogicalRange(nr); } catch (x) {} }); lock = false; }
-col.addEventListener('touchstart', e => { flStop(); if (e.touches.length > 1) { FL.many = true; pinchStart(e); return; } FL.many = false; const t = e.touches[0]; FL.s = []; FL.o = [t.clientX, t.clientY]; FL.f = null; FL.r0 = main.timeScale().getVisibleLogicalRange(); }, {capture: true, passive: true});
+col.addEventListener('touchstart', e => { flStop(); if (e.touches.length > 1) { FL.many = true; pinchStart(e); return; } FL.many = false; const t = e.touches[0]; FL.s = []; FL.o = [t.clientX, t.clientY, performance.now()]; FL.l = null; FL.f = null; FL.r0 = main.timeScale().getVisibleLogicalRange(); }, {capture: true, passive: true});
 window.addEventListener('touchstart', flStop, {capture: true, passive: true}); window.addEventListener('mousedown', flStop, true); col.addEventListener('wheel', flStop, {capture: true, passive: true});
-function flMove(e) { if (e.touches.length !== 1 || FL.many || !FL.o) return; const x = e.touches[0].clientX, y = e.touches[0].clientY, now = performance.now(), S = FL.s;
+function flMove(e) { if (e.touches.length !== 1 || FL.many || !FL.o) return; const x = e.touches[0].clientX, y = e.touches[0].clientY, now = performance.now(), S = FL.s; if (!FL.l || Math.abs(x - FL.l[0]) >= 2) FL.l = [x, now];
   if (!FL.f) { if (Math.abs(x - FL.o[0]) + Math.abs(y - FL.o[1]) >= 5) FL.f = [x, now]; return; }   // 5px 움직인 때부터 시각을 재고
   if (!S.length) { if (x !== FL.f[0]) S.push([x, FL.f[1]]); return; }                               // 거리는 그다음 자리부터 (원래 부품과 같은 순서)
   if (Math.abs(x - S[S.length - 1][0]) < KN.move) return; S.push([x, now]); if (S.length > 4) S.shift(); }   // 15px 넘게 움직인 자리만, 최근 4개
@@ -835,12 +836,15 @@ function flSpeed(S) { let sum = 0, tot = 0, sg = 0;   // 최근 세 구간의 �
   for (let i = S.length - 1; i > 0; i--) { const d = S[i][0] - S[i - 1][0], q = d / Math.max(1, S[i][1] - S[i - 1][1]), g = Math.sign(d); if (sg && g !== sg) break; sg = g;
     sum += d * g * Math.min(KN.max, Math.abs(q)); tot += d * g; }
   return tot ? sg * sum / tot : 0; }
-window.addEventListener('touchend', e => { if (e.touches.length) return; const S = FL.s; FL.s = []; FL.o = null; if (FL.many || S.length < 2 || !FL.r0 || performance.now() - S[S.length - 1][1] > KN.wait) return;
+window.addEventListener('touchend', e => { if (e.touches.length) return; const S = FL.s, o = FL.o, l = FL.l, now = performance.now(); FL.s = []; FL.o = null; if (FL.many || S.length < 2 || !FL.r0 || !o || !l) return;
   const r = driver().timeScale().getVisibleLogicalRange(), W = main.timeScale().width(); if (!r || W < 40 || Math.abs(r.from - FL.r0.from) < 0.5) return;
-  const v = flSpeed(S), w = r.to - r.from, px = w / W; if (Math.abs(v) < KN.min) return;
-  const dir = v > 0 ? -1 : 1, L = limits(w), end = dir > 0 ? L.hi - w : L.lo, ln = Math.log(KN.damp), dur = Math.log(ln / -Math.abs(v)) / ln, X = t => Math.abs(v) * px * (Math.pow(KN.damp, t) - 1) / ln;   // 봉
+  const far = l[0] - o[0], av = far / Math.max(1, l[1] - o[2]), go = Math.abs(far) >= W * GO.far && Math.abs(av) >= GO.avg && now - l[1] <= GO.wait && (S[S.length - 1][0] - S[S.length - 2][0]) * far > 0;
+  if (!go && now - S[S.length - 1][1] > KN.wait) return;
+  const v = go ? Math.sign(far) * Math.max(Math.abs(flSpeed(S)), Math.abs(av)) : flSpeed(S), w = r.to - r.from, px = w / W; if (Math.abs(v) < KN.min) return;
+  const dir = v > 0 ? -1 : 1, L = limits(w), end = dir > 0 ? L.hi - w : L.lo, ln = Math.log(KN.damp), dur = go ? Infinity : Math.log(ln / -Math.abs(v)) / ln, vc = Math.max(GO.lo, Math.min(GO.hi, Math.abs(v) * 1000 / W)) * w / 1000, v0 = Math.abs(v) * px,
+    X = go ? t => vc * t + (v0 - vc) * 200 * (1 - Math.exp(-t / 200)) : t => v0 * (Math.pow(KN.damp, t) - 1) / ln;   // 봉
   const id = ++FL.id, t0 = performance.now(); let tp = 0, f0 = r.from;
-  const step = () => { if (id !== FL.id || PDOWN) return; const t = Math.min(dur, performance.now() - t0), rem = (end - f0) * dir; if (!(rem > 0)) return;
+  const step = () => { if (id !== FL.id || PDOWN) return; const t = Math.min(dur, performance.now() - t0), rem = (end - f0) * dir; if (!(rem > 0.05)) return;
     f0 += dir * Math.min(X(t) - X(tp), rem * (1 - Math.exp(-(t - tp) / 60))); tp = t;   // 끝이 가까우면 짧게 느려져 거기서 멈춤
     ACT_T = performance.now(); smTouch(300); const nr = {from: f0, to: f0 + w}; lock = true; charts.forEach(c => { try { c.timeScale().setVisibleLogicalRange(nr); } catch (x) {} }); lock = false;
     if (t < dur) requestAnimationFrame(step); };
