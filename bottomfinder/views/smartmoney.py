@@ -244,6 +244,12 @@ def _collect(timeout: float = 8) -> dict:
     return M.gather(jobs, timeout)
 
 
+def _collect_new() -> dict:
+    """하나라도 받았을 때만 저장 (전부 실패한 빈 결과를 15분 동안 보여 주지 않게)."""
+    d = _collect(8)
+    return d if any(v is not None for v in d.values()) else {}
+
+
 def _kr_fresh(now: dict | None, estimated: bool = False) -> tuple[str, str]:
     ses = M.kr_session()
     if ses == "장중":
@@ -753,6 +759,8 @@ def _refresh():
             fn.cache_clear()
         except Exception:  # noqa: BLE001
             pass
+    from .. import swr as SWR
+    SWR._store.pop("smart_data", None)      # noqa: SLF001 — 누른 사람은 새로 받은 값을 봐야 함
 
 
 def render():
@@ -765,8 +773,12 @@ def render():
     if h2.button(":material/refresh: 새로고침", key="sm_refresh", width="stretch"):
         _refresh()
 
-    with st.spinner("수급 데이터 모으는 중…"):
-        data = _collect(timeout=8)
+    from .. import lazy as LZ
+    got, pending = LZ.gather("smart", {"d": ("smart_data", _collect_new, 55, 900)}, wait=1.0)     # 지난 결과(최대 15분)는 바로 · 없으면 뒤에서
+    if pending:
+        st.info("수급 자료를 모으는 중이에요. 다 되면 저절로 보여요. (보통 10초 안)")
+        return
+    data = got["d"] or {}
     try:
         summary(data)
     except Exception as e:  # noqa: BLE001  — 요약 카드 오류가 아래 탭까지 막지 않게

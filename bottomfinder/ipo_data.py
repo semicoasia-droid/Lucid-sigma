@@ -39,20 +39,42 @@ _ALIAS = {"하나금융투자": "하나증권", "신한금융투자": "신한투
           "DB투자증권": "DB금융투자", "NH농협증권": "NH투자증권", "KB투자증권": "KB증권"}
 
 
-def _ttl(key: str, sec: int, fn):
+_failed: dict = {}                 # key → (실패한 시각, 오류) — 사이트가 답이 없을 때 화면을 열 때마다 20초씩 다시 기다리지 않게
+FAIL_KEEP = 180
+
+
+def _quiet(key: str, sec: int, fn) -> None:
+    try:
+        _ttl(key, sec, fn, _bg=True)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _ttl(key: str, sec: int, fn, _bg: bool = False):
     """프로세스 공용 캐시. 같은 것을 여러 사람(스레드)이 동시에 찾으면 한 번만 받고 나머지는 기다렸다 같이 쓴다."""
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < sec:
         return hit[1]
     with _locks_guard:
         lk = _locks.setdefault(key, threading.Lock())
+    if hit and not _bg and datetime.fromtimestamp(hit[0], KST).date() == datetime.now(KST).date():     # 같은 날 받은 것이 있으면 그걸 바로 보여 주고 뒤에서 새로 받음
+        if not lk.locked():
+            threading.Thread(target=lambda: _quiet(key, sec, fn), daemon=True).start()
+        return hit[1]
     with lk:
         hit = _cache.get(key)
         if hit and time.time() - hit[0] < sec:
             return hit[1]
+        bad = _failed.get(key)
+        if bad and time.time() - bad[0] < FAIL_KEEP:
+            if hit:
+                return hit[1]
+            raise bad[1]
         try:
             val = fn()
-        except Exception:  # noqa: BLE001
+            _failed.pop(key, None)
+        except Exception as e:  # noqa: BLE001
+            _failed[key] = (time.time(), e)
             if hit:
                 return hit[1]
             raise

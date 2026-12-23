@@ -95,6 +95,9 @@ def _market_cards(now) -> list[dict]:
             left = MH.countdown(pre).replace("개장까지 ", "")
             sub, on = f"프리장 {_when(nx.astimezone(MH.KST), now)} 시작" + ("" if far else f" · {left} 뒤"), ""
             day = nx.date()
+            if s_reg == "pre" and s_pre == "post":                      # 한국 08:50~09:00 — 프리장은 끝났고 정규장이 곧 열림
+                ro = MH.next_open(reg)
+                sub, day = f"정규장 {_when(ro.astimezone(MH.KST), now)} 시작 · {MH.countdown(reg).replace('개장까지 ', '')} 뒤", ro.date()
         k = lambda t: _dt.combine(day, t, tz).astimezone(MH.KST)  # noqa: E731
         sched = f"프리 {k(p_op):%H:%M} · 정규 {k(r_op):%H:%M}~{k(r_cl):%H:%M}"
         out.append({"flag": flag, "name": name, "status": st_, "sub": sub, "on": on, "sched": sched})
@@ -104,13 +107,18 @@ def _market_cards(now) -> list[dict]:
 
 
 _IPO_POOL = ThreadPoolExecutor(max_workers=1)
+_IPO_JOB: list = []
 
 
 def _ipo_today():
     """④ 공모주 — 오늘 청약 중이거나 내일 시작하는 한국 공모주가 있을 때만 보인다 (불러오기가 늦으면 이번엔 건너뜀)."""
     try:
         from .. import ipo_data as I
-        rows = _IPO_POOL.submit(I.kr_schedule).result(timeout=4)
+        if "kr_sched" not in I._cache:              # noqa: SLF001 — 아직 못 받았으면 화면을 붙잡지 않고 뒤에서 받아 다음에 보여 줌
+            if not (_IPO_JOB and not _IPO_JOB[0].done()):
+                _IPO_JOB[:] = [_IPO_POOL.submit(I.kr_schedule)]
+            return
+        rows = I.kr_schedule()
     except Exception:  # noqa: BLE001
         return
     mine = US.setting("ipo_brokers", []) or []
@@ -192,6 +200,8 @@ def _lights():
             out[mk] = SG.light(mk)
         except Exception:
             out[mk] = None
+    if not any(out.values()):
+        raise RuntimeError("시장 신호등을 하나도 못 받음")      # 실패를 30분 동안 기억하지 않게 (곧 다시 받음)
     return out
 
 
@@ -475,26 +485,20 @@ def _today(lights: dict):
     st.markdown("<div class='td-h' style='margin-top:22px'>📰 시장 정보</div>", unsafe_allow_html=True)
 
 
+def _home_jobs(watch: tuple) -> dict:
+    """홈에 필요한 바깥 자료: 이름 → (저장 이름, 받는 함수, 새것으로 치는 시간, 지난 것이라도 보여 주는 시간)."""
+    return {"strip": ("home|strip", _strip, 60, 600), "news": (f"home|news|{hash(watch)}", lambda: _news(watch), 120, 3600),
+            "events": ("home|events", _events, 1800, 6 * 3600), "lights": ("home|lights", _lights, 1800, 3 * 3600)}
+
+
 def render():
     st.markdown(CSS, unsafe_allow_html=True)
     UI.browser_translate()
     now = datetime.now(KST)
-    # 지수 · 뉴스 · 일정을 동시에 받되, 오래 걸리는 것은 기다리지 않고 먼저 화면을 보여 준 뒤 다음 갱신 때 채운다
-    # (서버가 막 깨어난 직후엔 뉴스 수집·번역이 1분 넘게 걸릴 수 있음)
-    ex = ThreadPoolExecutor(max_workers=4)
-    futs = {"strip": ex.submit(_strip), "news": ex.submit(_news, tuple((d["ticker"], d.get("name") or "") for d in W.load())), "events": ex.submit(_events),
-            "lights": ex.submit(_lights)}
-    got, pending = {}, []
-    with st.spinner("오늘의 시장 정보를 불러오는 중…"):
-        for k, f in futs.items():
-            try:
-                got[k] = f.result(timeout={"strip": 8, "news": 10, "events": 8, "lights": 10}[k])
-            except Exception:
-                got[k] = {} if k == "lights" else []
-                pending.append(k)
-    ex.shutdown(wait=False)
-    strip, news, events = got["strip"], got["news"], got["events"]
-    _hero()
+    _hero()          # 장 상태는 기다릴 것이 없으니 가장 먼저
+    from .. import lazy as LZ      # 받아 둔 것은 바로, 없는 것은 도착하는 대로 (예전엔 다 올 때까지 최대 10초 동안 빈 화면이었다)
+    got, pending = LZ.gather("home", _home_jobs(tuple((d["ticker"], d.get("name") or "") for d in W.load())))
+    strip, news, events = got["strip"] or [], got["news"] or [], got["events"] or []
     try:
         from . import alerts_center as _AC
         _AC.health_banner()
@@ -522,11 +526,11 @@ def render():
         f"{'<span class=hm-badge style=background:#EF535033;color:#FF8A80>속보</span>' if n.get('breaking') else ''}"
         + (html.escape(n['title_ko']) if n.get('title_ko') else
            f"<span class='{'bf-tr' if n.get('lang') != 'ko' else ''}'>{html.escape(n.get('title') or '')}</span>") + "</div>"
-        f"<div class='m'>{html.escape(str(n.get('source', '')))}</div></a>" for n in news[:6]) or "<div class='small'>뉴스를 불러오지 못했습니다.</div>"
+        f"<div class='m'>{html.escape(str(n.get('source', '')))}</div></a>" for n in news[:6]) or f"<div class='small'>{'뉴스를 불러오는 중이에요…' if 'news' in pending else '뉴스를 불러오지 못했습니다.'}</div>"
     eh = "".join(
         f"<div class='hm-row'><span class='n'>{'📊' if e.get('kind') == 'earnings' else '🏛'} {html.escape(str(e.get('title', '')))}</span>"
         f"<span class='r'>{'오늘' if e.get('days') == 0 else 'D-' + str(e.get('days'))}</span></div>"
-        for e in events) or "<div class='small'>7일 안에 주요 일정이 없습니다.</div>"
+        for e in events) or f"<div class='small'>{'일정을 불러오는 중이에요…' if 'events' in pending else '7일 안에 주요 일정이 없습니다.'}</div>"
     wl = W.load()[:8]
     try:
         from .. import watchscores as WS

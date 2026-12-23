@@ -62,6 +62,33 @@ def _naver_day(kind: str, code: str, days: int = 420) -> pd.DataFrame:
     return out[~out.index.duplicated(keep="last")].sort_index()
 
 
+def _regular_close(df: pd.DataFrame, ticker: str) -> pd.DataFrame:
+    """2026-09-14 부터 네이버 일봉에는 저녁 8시까지의 거래가 섞임 → 규칙은 정규장(15:30) 종가 기준이므로 야후의 정규장 값으로 고침.
+    야후가 안 되면 네이버 값 그대로 (장중인 오늘도 그대로)."""
+    from . import kr_gapdn as KG
+    if df.empty or df.index[-1] < KG.REG_FROM:
+        return df
+    now = DT.now_kst()
+    hit = _REG.get(ticker)
+    if not hit or hit[0] != str(df.index[-2].date() if len(df) > 1 else ""):      # 지난 날 값은 안 바뀌므로 새 거래일이 생길 때만 다시 받음
+        y = KG._yahoo_days(ticker)  # noqa: SLF001
+        if not y:
+            return df
+        hit = _REG[ticker] = (str(df.index[-2].date() if len(df) > 1 else ""),
+                              pd.DataFrame.from_dict(y, orient="index", columns=["open", "high", "low", "close"]))
+    y = hit[1]
+    live = df.index == pd.Timestamp(now.date()) if (now.hour, now.minute) <= (15, 35) else np.zeros(len(df), bool)
+    y = y.reindex(df.index)
+    ok = (df.index >= KG.REG_FROM) & ~live & y["close"].notna().to_numpy() & ((y["open"] / df["open"] - 1).abs() <= 0.03).to_numpy()
+    df = df.astype(float).copy()
+    for c in ("high", "low", "close"):
+        df[c] = np.where(ok, y[c], df[c])
+    return df
+
+
+_REG: dict = {}      # 티커 → (마지막으로 끝난 거래일, 야후 정규장 일봉)
+
+
 def k1_features(df: pd.DataFrame, kospi: pd.Series) -> pd.DataFrame:
     """백테스트(wide_search.feats)와 같은 계산."""
     o, h, l, c, v = (df[k].to_numpy(float) for k in ("open", "high", "low", "close", "volume"))
@@ -122,6 +149,9 @@ def k1_scan() -> dict:
             if len(df) < 140:
                 return []
             f = k1_features(df, kospi)
+            near = (f["d20"] <= -2.2) & (f["mkt1"] <= K1["mkt"]) & (f["atrp"] >= 3.5) & (f.index >= pd.Timestamp("2026-09-05"))
+            if near.any():      # 저녁 거래가 섞인 기간에 신호 근처(기준 −3)까지 간 종목만 정규장 값으로 다시 (나머지는 어차피 신호 아님)
+                f = k1_features(_regular_close(df, x["ticker"]), kospi)
             hits = np.nonzero(_k1_hit(f))[0]
             out = []
             for i in hits:
@@ -158,6 +188,12 @@ def k1_scan() -> dict:
             "today": [s for s in sigs if s["date"] == asof],
             "open": [s for s in sigs if s["status"] in ("buy", "hold") and s["date"] < asof and s["taken"]],
             "recent": sorted(done, key=lambda s: s["date"], reverse=True), "summary": summary, "n_universe": len(uni), "all": sigs}
+
+
+def k1_scan_ok() -> dict:
+    """k1_scan 과 같음 · 실패했으면 빈 값 (실패한 결과를 오래 기억하지 않게)."""
+    r = k1_scan()
+    return {} if r.get("error") else r
 
 
 @DT._keep(900)  # noqa: SLF001

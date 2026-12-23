@@ -766,6 +766,10 @@ def daily(ticker: str) -> pd.DataFrame:
             rows.append({"date": pd.to_datetime(x.get("localTradedAt"), errors="coerce"), "open": _n(x.get("openPrice")),
                          "high": _n(x.get("highPrice")), "low": _n(x.get("lowPrice")), "close": _n(x.get("closePrice")),
                          "volume": _n(x.get("accumulatedTradingVolume"))})
+        for r, nxt in zip(rows[1:], (js or [])):          # 표의 종가에는 저녁(~20:00) 거래가 섞임 → 다음 날의 '전일 대비'로 거꾸로 구한 정규장 종가로 (최신 순)
+            a, b = _n(nxt.get("closePrice")), _n(nxt.get("compareToPreviousClosePrice"))
+            if a and b is not None and r["close"] and abs((a - b) / r["close"] - 1) <= 0.15:
+                r["close"] = a - b
         df = pd.DataFrame(rows).dropna(subset=["date", "close"])
         if len(df):
             return df.set_index("date").sort_index().astype(float)

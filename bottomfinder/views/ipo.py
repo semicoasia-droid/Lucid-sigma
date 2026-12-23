@@ -207,12 +207,25 @@ def _coin():
         st.caption("가지고 있는 코인이 여기 있으면 업비트 공지를 꼭 확인하세요. 빗썸은 자동 조회를 막아 두어 업비트만 보여 드려요.")
 
 
+def render_lazy():
+    """공모주 자료(38커뮤니케이션 등은 느릴 때 20초 넘음)가 아직 없으면 기다리지 않고 뒤에서 받아, 다 되면 저절로 보여 줌."""
+    from .. import lazy as LZ
+    got, pending = LZ.gather("ipo", {"d": ("ipo", lambda: I.prefetch_all() or 1, 600, 86400)}, wait=0.5)
+    if pending:
+        st.info("공모주 · 신규 상장 정보를 받는 중이에요. 다 되면 저절로 보여요. (처음 한 번만 · 최대 1분쯤)")
+    elif not got["d"]:
+        st.warning("공모주 사이트가 늦게 답하고 있어요. 잠시 뒤 다시 열어 주세요.")
+    else:
+        render()
+
+
 def render():
     st.markdown(CSS, unsafe_allow_html=True)
     st.caption("공모주는 모든 주간 증권사를 표시해요 · 내 증권사를 고르면 청약할 수 있는 곳이 파랗게 보여요")
     _settings()
-    with st.spinner("공모주 · 신규 상장 정보를 불러오는 중…"):
-        I.prefetch_all()   # 세 탭을 동시에 받아 두면 차례로 받을 때보다 훨씬 빠름
+    if __import__("bottomfinder.swr", fromlist=["x"]).age("ipo") is None:      # 미리 받아 둔 적이 없을 때만 (render_lazy 를 안 거친 경우)
+        with st.spinner("공모주 · 신규 상장 정보를 불러오는 중…"):
+            I.prefetch_all()   # 세 탭을 동시에 받아 두면 차례로 받을 때보다 훨씬 빠름
     t1, t2, t3 = st.tabs(["한국 공모주 청약", "미국 IPO", ":material/currency_bitcoin: 코인 신규 상장"])
     with t1:
         _kr()

@@ -33,6 +33,8 @@ def _ret(c: pd.Series, n: int):
 def render(analyze_fn):
     st.markdown("## :material/balance: 종목 비교")
     o = _opts()
+    for t in st.session_state.get("cmp_sel") or []:      # 검색으로 추가했거나 관심종목에서 뺀 종목도 목록에 있어야 함 (없으면 화면이 오류로 멈췄음)
+        o.setdefault(t, t)
     c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
     sel = c1.multiselect("비교할 종목 (2~4개)", list(o), default=st.session_state.get("cmp_sel", list(o)[:2]), max_selections=4,
                          format_func=lambda k: f"{o.get(k, k)} · {k}" if o.get(k, k) != k else k, key="cmp_pick", accept_new_options=True)
@@ -50,7 +52,18 @@ def render(analyze_fn):
         st.info("두 개 이상 고르세요.")
         return
     with st.spinner("분석 중…"):
-        an = {t: analyze_fn(t) for t in sel}
+        from concurrent.futures import ThreadPoolExecutor
+        from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
+        ctx = get_script_run_ctx()
+
+        def _one(t):
+            add_script_run_ctx(__import__("threading").current_thread(), ctx)
+            try:
+                return analyze_fn(t)
+            except Exception:  # noqa: BLE001 — 한 종목이 실패해도 나머지는 비교
+                return None
+        with ThreadPoolExecutor(max_workers=4) as ex:      # 종목을 동시에 (예전엔 하나씩 차례로 → 종목 수만큼 오래 걸림)
+            an = dict(zip(sel, ex.map(_one, sel)))
     an = {t: a for t, a in an.items() if a is not None}
     if len(an) < 2:
         st.error("데이터를 받지 못한 종목이 있습니다.")

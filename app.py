@@ -962,7 +962,8 @@ def page_analyze():
         st.toast(f"⭐ {a.name} 관심종목에 등록 — 실시간 모니터가 감시합니다" if on else f"{a.name} 관심종목에서 뺐습니다")
         st.rerun()
     if b2.button(":material/refresh: 새로고침", width="stretch", key="refresh_an"):
-        st.cache_data.clear()
+        for fn in (cached_analyze, quick_chart, chart_events):      # 이 화면 것만 (예전엔 모든 화면 · 모든 사람의 저장값을 지워 전부 느려졌음)
+            fn.clear()
         _READY.clear()
         for fn in (D.history, D.info, D.cnn_fear_greed, D.crypto_fear_greed, D.funding_rate):
             fn.cache_clear()
@@ -1202,8 +1203,13 @@ def render_news(a: S.Analysis):
         if not news:
             st.info("최근 뉴스가 없습니다.")
             return
-        with st.spinner("뉴스 제목을 한국어로 번역 중…"):
-            kos = TR.ko_many([n["title"] for n in news])
+        from bottomfinder import lazy as LZ
+        titles = [n["title"] for n in news]
+        tk = f"tr|{hash(tuple(titles))}"
+        got, wait_ = LZ.gather(tk, {"t": (tk, lambda: TR.ko_many(titles), 3600, 6 * 3600)}, wait=1.0, limit=20)     # 번역이 늦으면 원문부터 보여 주고 다 되면 바꿔 끼움
+        kos = got["t"] or titles
+        if wait_:
+            st.caption("제목을 한국어로 번역하는 중이에요 — 다 되면 저절로 바뀌어요.")
         import html as _h
         rows = ""
         for n, ko in zip(news, kos):
@@ -2322,6 +2328,13 @@ try:   # 서버가 켜져 있고 누가 쓰고 있는 동안 단타 추천을 �
     import importlib as _il
     _jobs = {f"picks|{_m}": ((lambda _m=_m: _il.import_module("bottomfinder.daytrade_data").day_picks(_m)), 60, 900)
              for _m in ("kr", "us", "crypto")}
+    for _k, _f in (("sent_us", cached_us_sent), ("sent_kr", cached_kr_sent), ("regime", cached_regime)):      # 모든 종목 분석이 같이 쓰는 시장 심리
+        _jobs[_k] = ((lambda _f=_f: _f() and 1), 901, 3600)
+    # 시장 지도 · 수급도 미리 (처음 누르면 10초 안팎 걸리던 화면)
+    _jobs["mcap_kr"] = ((lambda: len(_il.import_module("bottomfinder.views.mcap").dataset("kr")[0]) or None), 280, 3600)
+    _jobs["mcap_us"] = ((lambda: len(_il.import_module("bottomfinder.views.mcap").dataset("us")[0]) or None), 280, 3600)
+    _jobs["smart_data"] = ((lambda: _il.import_module("bottomfinder.views.smartmoney")._collect_new()), 300, 900)   # noqa: SLF001
+    _jobs["swing"] = ((lambda: _il.import_module("bottomfinder.multiday").k1_scan_ok()), 1200, 7200)       # 트레이딩 > 스윙 시그널
     # 공모주 · 신규 상장도 뒤에서 미리 (📅 일정 화면을 처음 열 때 기다리지 않게)
     _jobs["ipo"] = ((lambda: _il.import_module("bottomfinder.ipo_data").prefetch_all() or 1), 600, 86400)
     _jobs["health"] = ((lambda: _il.import_module("bottomfinder.health").run_all()), 600, 3600)

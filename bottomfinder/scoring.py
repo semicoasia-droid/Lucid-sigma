@@ -259,7 +259,23 @@ def valuation_block_kr(ticker: str, px: pd.DataFrame) -> Block:
 # 2. 시장 심리 · 파생 항복
 # ===========================================================================
 
+def _prefetch(*jobs) -> None:
+    """(함수, 인자...) 들을 동시에 받아 캐시에 넣어 둔다 — 아래에서 하나씩 꺼내 쓸 때 기다리지 않게."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(j):
+        try:
+            j[0](*j[1:-1], **j[-1])
+        except Exception:  # noqa: BLE001
+            pass
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        list(ex.map(one, jobs))
+
+
 def market_sentiment_block() -> Block:
+    y2 = {"period": "2y"}
+    _prefetch((D.history, "^VIX", y2), (D.history, "^VIX3M", y2), (D.history, "^VIX9D", y2), (D.history, "SPY", y2),
+              (D.cnn_fear_greed, {}), (D.fred, "BAMLH0A0HYM2", {}))
     b = Block("미국 시장 심리·파생 항복")
     caps = []
     vix, vix3m, vix9d = D.history("^VIX", period="2y"), D.history("^VIX3M", period="2y"), D.history("^VIX9D", period="2y")
@@ -342,6 +358,7 @@ def asia_sentiment_block(market: str) -> Block:
 
 def kr_sentiment_block() -> Block:
     b = Block("한국 시장 심리")
+    _prefetch((D.history, "^KS11", {"period": "2y"}), (D.history, "KRW=X", {"period": "1y"}), (K.kospi_flow, {}), (market_sentiment_block, {}))
     ks = D.history("^KS11", period="2y")
     if not ks.empty:
         c = ks["close"]
@@ -352,7 +369,7 @@ def kr_sentiment_block() -> Block:
         rank = float((rv.dropna() < rv.iloc[-1]).mean())
         b.items.append(Item("KOSPI 실현변동성 (V-KOSPI 대용)", f"{rv.iloc[-1] * 100:.1f}% (2년 상위 {(1 - rank) * 100:.0f}%)", lin1(rank, 0.5, 1.0), 15))
     fx = D.history("KRW=X", period="1y")
-    if not fx.empty:
+    if len(fx) > 60:
         ch = float(fx["close"].iloc[-1] / fx["close"].iloc[-60] - 1)
         b.items.append(Item("원/달러 60일 변화", f"{fx['close'].iloc[-1]:,.1f}원 ({_pct(ch)})", lin1(ch, 0.0, 0.06), 15,
                             "원화 급락 = 외국인 이탈·공포 (역발상)"))

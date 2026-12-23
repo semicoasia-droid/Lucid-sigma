@@ -176,4 +176,5 @@ def ko_many(texts: list[str], workers: int = 8) -> list[str]:
         with ThreadPoolExecutor(max_workers=workers) as ex:
             list(ex.map(ko, todo))
         _save(force=True)
-    return [ko(t) for t in texts]
+    # 실패한 것은 원문 그대로 (예전엔 여기서 하나씩 다시 시도해, 번역 서버가 답이 없으면 제목 수 × 몇 초씩 화면이 멈췄음)
+    return [t if not t or is_korean(t) else _mem.get(t.strip()[:1000], t) for t in texts]

@@ -106,8 +106,12 @@ def _kr():
 네이버 공식 일봉 20년 · 대형·거래 많은 {len(M.universe())}종목 · 수수료·세금 0.25% 포함.
 ※ 지금 상장된 종목으로만 시험해서 실제보다 좋게 나왔을 수 있어요. 과거 성적이 미래 수익을 보장하지 않아요.</div></div>""",
                 unsafe_allow_html=True)
-    with st.spinner("한국 종목 일봉을 살펴보는 중…"):
-        r = M.k1_scan()
+    from .. import lazy as LZ
+    got, pending = LZ.gather("swing", {"r": ("swing", M.k1_scan_ok, 1200, 7200)}, wait=1.5)      # 지난 결과는 바로 · 없으면 뒤에서 계산하고 도착하면 채움
+    if pending:
+        st.info("한국 224종목의 일봉을 살펴보는 중이에요. 다 되면 저절로 보여요. (보통 20초 안)")
+        return
+    r = got["r"] or {"error": "한국 종목 일봉을 받지 못했어요. 잠시 뒤 다시 열어 주세요."}
     if r.get("error"):
         st.warning(r["error"])
         return

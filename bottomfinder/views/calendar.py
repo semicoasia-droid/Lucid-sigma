@@ -337,10 +337,10 @@ def render():
     from . import ipo as V_IPO
     st.markdown("## :material/calendar_month: 일정 · 공모주")
     t1, t2 = st.tabs([":material/calendar_month: 경제 · 실적 일정", ":material/confirmation_number: 공모주 · 신규상장"])
-    with t2:
-        V_IPO.render()
-    with t1:
+    with t1:                       # 앞에 보이는 탭부터 (예전엔 숨은 공모주 탭을 다 받을 때까지 화면이 비어 있었음)
         _render_econ()
+    with t2:
+        V_IPO.render_lazy()
 
 
 def _render_econ():
