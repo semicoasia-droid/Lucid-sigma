@@ -129,12 +129,39 @@ def put(field: str, value) -> bool:
         return False
 
 
+SOFT_SEC = 180
+_soft_busy: set = set()
+
+
+def get_soft(field: str, default=None):
+    """보여 주기용 읽기: 3분 안에 읽은 값이 있으면 기다리지 않고 바로 쓰고, 15초가 지났으면 뒤에서 새로 읽어 둔다.
+    (화면을 옮길 때마다 저장소 응답을 0.2~1초씩 기다리던 것을 없앰. 고쳐서 저장할 값은 get 을 쓸 것)"""
+    u = W.current_user()
+    hit = _cache.get((u, field))
+    if not hit or time.time() - hit[0] >= SOFT_SEC or u == W.LOCAL:
+        return get(field, default)
+    if time.time() - hit[0] >= 15 and (u, field) not in _soft_busy:
+        _soft_busy.add((u, field))
+
+        def go():
+            try:
+                v = _read(u, field, default)
+                if _cache.get((u, field)) is hit:       # 읽는 사이에 저장된 새 값을 옛 값으로 덮지 않음
+                    _cache[(u, field)] = (time.time(), v)
+            except Exception:  # noqa: BLE001
+                pass
+            finally:
+                _soft_busy.discard((u, field))
+        threading.Thread(target=go, daemon=True).start()
+    return json.loads(json.dumps(hit[1], default=str))
+
+
 def setting(key: str, default=None):
-    return (get("settings", {}) or {}).get(key, default)
+    return (get_soft("settings", {}) or {}).get(key, default)
 
 
 def set_setting(key: str, value) -> bool:
-    s = get("settings", {}) or {}
+    s = get("settings", {}, max_age=0) or {}            # 다른 기기에서 방금 바꾼 설정을 덮지 않게 최신 값 위에 고침
     s[key] = value
     return put("settings", s)
 

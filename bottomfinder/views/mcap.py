@@ -276,7 +276,7 @@ _sector_partial: dict[str, dict] = {}
 
 def _yahoo_info_sector(t: str) -> str | None:
     try:
-        info = yf.Ticker(t.replace("-", ".") if "-" in t and not t.endswith("-USD") else t).info or {}
+        info = yf.Ticker(t.replace("-", ".") if "-" in t and not t.endswith("-USD") else D.yh(t)).info or {}
         s = info.get("sector")
         return SECTORS_KO.get(s, s) if s else None
     except Exception:
@@ -355,7 +355,7 @@ def _spark_chunk(symbols: list[str], rng: str) -> dict:
     for host in ("query1", "query2"):
         try:
             r = requests.get(f"https://{host}.finance.yahoo.com/v7/finance/spark", headers=_UA, timeout=12,
-                             params={"symbols": ",".join(symbols), "range": rng, "interval": "1d"})
+                             params={"symbols": ",".join(map(D.yh, symbols)), "range": rng, "interval": "1d"})
             if r.status_code == 200:
                 js = r.json()
                 break
@@ -377,7 +377,7 @@ def _spark_chunk(symbols: list[str], rng: str) -> dict:
             if len(c):
                 rmt = pd.to_datetime(int(m.get("regularMarketTime") or 0) + off, unit="s").normalize()
                 prev = float(c.iloc[-2]) if c.index[-1] == rmt and len(c) > 1 else float(c.iloc[-1])
-            out[res["symbol"]] = {"close": c, "price": px, "prev": prev, "hi52": m.get("fiftyTwoWeekHigh"),
+            out[D.yh_back(res["symbol"], symbols)] = {"close": c, "price": px, "prev": prev, "hi52": m.get("fiftyTwoWeekHigh"),
                                   "lo52": m.get("fiftyTwoWeekLow"), "volume": m.get("regularMarketVolume"),
                                   "name": m.get("longName") or m.get("shortName")}
         except Exception:
@@ -494,14 +494,14 @@ HIST_TTL = 1800
 
 def _download_hist(tickers: list[str]) -> dict[str, pd.DataFrame]:
     try:
-        raw = yf.download(tickers, period="1y", interval="1d", group_by="ticker", progress=False,
+        raw = yf.download([D.yh(t) for t in tickers], period="1y", interval="1d", group_by="ticker", progress=False,
                           threads=True, auto_adjust=False)
     except Exception:
         return {}
     out = {}
     for t in tickers:
         try:
-            df = raw[t] if isinstance(raw.columns, pd.MultiIndex) else raw
+            df = raw[D.yh(t)] if isinstance(raw.columns, pd.MultiIndex) else raw
             df = df[["Close", "High", "Low"]].dropna(subset=["Close"])
             if len(df) >= 5:
                 df.index = pd.to_datetime(df.index).tz_localize(None)

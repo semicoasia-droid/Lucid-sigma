@@ -147,10 +147,29 @@ def _read_sure(u: str) -> list[dict]:
     raise Unavailable(str(last))
 
 
+_soft_busy: set = set()
+
+
 def load() -> list[dict]:
     u = current_user()
     hit = _cache.get(u)
     if hit and time.time() - hit[0] < 15:
+        return [dict(d) for d in hit[1]]
+    if hit and time.time() - hit[0] < 180 and u != LOCAL and _cfg:    # 3분 안이면 바로 보여 주고 뒤에서 새로 읽음 (고칠 때는 _mutate 가 늘 최신을 읽음)
+        if u not in _soft_busy:
+            _soft_busy.add(u)
+
+            def go():
+                try:
+                    v = _read_sure(u)
+                    with _lock:
+                        if _cache.get(u) is hit:        # 그 사이 저장된 새 목록을 덮지 않음
+                            _cache[u] = (time.time(), v)
+                except Exception:  # noqa: BLE001
+                    pass
+                finally:
+                    _soft_busy.discard(u)
+            threading.Thread(target=go, daemon=True).start()
         return [dict(d) for d in hit[1]]
     try:
         items = _read_sure(u)
@@ -182,7 +201,7 @@ def trash() -> list[dict]:
     try:
         from . import userstore as U
         have = {t.upper() for t in tickers()}
-        return [d for d in (U.get("watchlist_trash", []) or []) if isinstance(d, dict) and d.get("ticker")
+        return [d for d in (U.get_soft("watchlist_trash", []) or []) if isinstance(d, dict) and d.get("ticker")
                 and d["ticker"].upper() not in have]
     except Exception:
         return []

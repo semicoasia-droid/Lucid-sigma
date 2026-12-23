@@ -29,6 +29,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from . import data as D
 from . import daytrade_data as DT
 from . import userstore as US
 
@@ -538,7 +539,7 @@ def _parse_yahoo(js) -> pd.DataFrame:
 def _yahoo_1m_days(ticker: str, d0: date, d1: date, prepost: bool) -> pd.DataFrame:
     p1 = int(datetime(d0.year, d0.month, d0.day, tzinfo=timezone.utc).timestamp()) - 86400
     p2 = int(datetime(d1.year, d1.month, d1.day, tzinfo=timezone.utc).timestamp()) + 86400
-    js = DT._json(f"{DT.YH}/v8/finance/chart/{ticker}?interval=1m&period1={p1}&period2={p2}"  # noqa: SLF001
+    js = DT._json(f"{DT.YH}/v8/finance/chart/{D.yh(ticker)}?interval=1m&period1={p1}&period2={p2}"  # noqa: SLF001
                   f"&includePrePost={'true' if prepost else 'false'}", "https://finance.yahoo.com/", 10)
     return _parse_yahoo(js)
 
@@ -552,7 +553,7 @@ def _yahoo_1m_history(ticker: str, days: int, prepost: bool) -> pd.DataFrame:
         p1 = max(now - min(days, 29) * 86400, p2 - 7 * 86400)
         if p1 >= p2:
             break
-        js = DT._json(f"{DT.YH}/v8/finance/chart/{ticker}?interval=1m&period1={p1}&period2={p2}"  # noqa: SLF001
+        js = DT._json(f"{DT.YH}/v8/finance/chart/{D.yh(ticker)}?interval=1m&period1={p1}&period2={p2}"  # noqa: SLF001
                       f"&includePrePost={'true' if prepost else 'false'}", "https://finance.yahoo.com/", 12)
         df = _parse_yahoo(js)
         if len(df):

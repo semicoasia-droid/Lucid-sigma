@@ -114,16 +114,28 @@ def coinbase_premium(coin: str = "BTC") -> float | None:
         return None
 
 
+_BN_DOWN = [0.0]
+
+
 @D.ttl_cache(15)
 def live_price(coin: str = "BTC") -> dict:
     """실시간 시세: 바이낸스 USDT, 업비트 KRW."""
+    import time
     out = {}
-    b = D._get(f"https://api.binance.com/api/v3/ticker/24hr?symbol={coin}USDT", timeout=8)
-    try:
-        j = b.json()
-        out["usd"], out["chg24h"] = float(j["lastPrice"]), float(j["priceChangePercent"])
-    except Exception:
-        pass
+    if time.time() - _BN_DOWN[0] > 600:                 # 사이트 서버(미국)에서는 바이낸스가 막힘 → 막혔으면 10분 동안 묻지 않음
+        b = D._get(f"https://api.binance.com/api/v3/ticker/24hr?symbol={coin}USDT", timeout=8)
+        try:
+            j = b.json()
+            if time.time() * 1000 - float(j.get("closeTime") or 0) < 3_600_000:     # 거래가 끝난 코인은 멈춘 옛 값을 주므로 (TON → GRAM) 버림
+                out["usd"], out["chg24h"] = float(j["lastPrice"]), float(j["priceChangePercent"])
+        except Exception:
+            if b is None:
+                _BN_DOWN[0] = time.time()
+    if not out.get("usd"):
+        from . import daygap as DG
+        q = DG.quotes([f"{coin}-USD"]).get(f"{coin}-USD")
+        if q:
+            out["usd"], out["chg24h"] = q["price"], q["chg"]
     out["krw"] = D.upbit_price(f"KRW-{coin}")
     return out
 

@@ -327,6 +327,21 @@ APP_JS = """<script>
       if (ok || Date.now() - t0 > 40000) { clearInterval(iv); try { window.top.postMessage({bf: 'ready'}, '*'); } catch (e) {} }
     }, 250);
   }
+  if (!window.__bfGuard) { window.__bfGuard = true;   // 화면이 통째로 비는 일 막기 (2026-12-24 한 번 확인 · 드묾)
+    // ① 브라우저 번역 등이 옮겨 놓은 조각을 화면 엔진(React)이 치우다 멈추지 않게
+    const rc = Node.prototype.removeChild, ib = Node.prototype.insertBefore;
+    Node.prototype.removeChild = function (c) { if (c && c.parentNode !== this) { if (c.parentNode) rc.call(c.parentNode, c); return c; } return rc.call(this, c); };
+    Node.prototype.insertBefore = function (n, r) { return ib.call(this, n, r && r.parentNode !== this ? null : (r || null)); };
+    // ② 그래도 비면 스스로 다시 열기 (1분에 한 번까지) · 까닭은 이 기기에만 남김
+    let last = '', seen = false, empty = 0;
+    window.addEventListener('error', e => { last = String(e.message || '').slice(0, 300); });
+    setInterval(() => { const r = document.getElementById('root'); if (!r) return;
+      if (r.childElementCount) { seen = true; empty = 0; return; }
+      if (!seen || ++empty < 2) return;
+      try { const t = +sessionStorage.getItem('bf_blank_t') || 0; if (Date.now() - t < 60000) return;
+        sessionStorage.setItem('bf_blank_t', Date.now()); localStorage.setItem('bf_blank_log', new Date().toISOString() + ' ' + last); } catch (e) { return; }
+      location.reload(); }, 2000);
+  }
   if (!window.__bfSwipe) { window.__bfSwipe = true;   // 전체메뉴: 왼쪽으로 밀면 닫힘
     let sx = null, sy = 0, sb = null;
     document.addEventListener('touchstart', e => { sb = e.target.closest && e.target.closest('[data-testid="stSidebar"]');

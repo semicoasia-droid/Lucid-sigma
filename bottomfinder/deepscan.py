@@ -161,7 +161,7 @@ def _download(tickers: list[str], period: str, chunk: int, quiet: bool = False) 
         if not quiet:
             _progress(f"1단계 가격 다운로드 ({period})", k, len(parts), part[0])
         try:
-            data = yf.download(part, period=period, interval="1d", group_by="ticker", progress=False, threads=DL_THREADS,
+            data = yf.download([D.yh(t) for t in part], period=period, interval="1d", group_by="ticker", progress=False, threads=DL_THREADS,
                                auto_adjust=False)
         except Exception:
             data = None
@@ -169,7 +169,7 @@ def _download(tickers: list[str], period: str, chunk: int, quiet: bool = False) 
             continue
         for t in part:
             try:
-                df = data[t] if isinstance(data.columns, pd.MultiIndex) else data
+                df = data[D.yh(t)] if isinstance(data.columns, pd.MultiIndex) else data
                 df = df.rename(columns=str.lower)[["open", "high", "low", "close", "volume"]].dropna(subset=["close"])
                 df.index = pd.to_datetime(df.index).tz_localize(None)
                 if len(df):

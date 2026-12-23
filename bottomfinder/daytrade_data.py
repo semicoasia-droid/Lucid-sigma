@@ -329,7 +329,7 @@ def resolve(sym: str) -> dict:
 # ---------------------------------------------------------------------------
 
 def _yahoo_chart(ticker: str, interval: str, rng: str, prepost: bool = False, timeout: float = 6.0) -> dict:
-    js = _json(f"{YH}/v8/finance/chart/{_q(ticker)}?interval={interval}&range={rng}"
+    js = _json(f"{YH}/v8/finance/chart/{_q(D.yh(ticker))}?interval={interval}&range={rng}"
                f"&includePrePost={'true' if prepost else 'false'}", "https://finance.yahoo.com/", timeout)
     try:
         res = js["chart"]["result"][0]
@@ -1372,7 +1372,7 @@ US_UNIVERSE = ["SPY", "QQQ", "IWM", "DIA", "SMH", "SOXL", "TQQQ", "SQQQ", "TLT",
 
 @_safe(lambda: pd.DataFrame())
 def _spark(symbols: list[str], rng: str = "1d", interval: str = "5m") -> pd.DataFrame:
-    js = _json(f"{YH}/v7/finance/spark?symbols={_q(','.join(symbols), safe=',')}&range={rng}&interval={interval}",
+    js = _json(f"{YH}/v7/finance/spark?symbols={_q(','.join(map(D.yh, symbols)), safe=',')}&range={rng}&interval={interval}",
                "https://finance.yahoo.com/", 8)
     rows = []
     for r in ((js or {}).get("spark") or {}).get("result") or []:
@@ -1382,7 +1382,7 @@ def _spark(symbols: list[str], rng: str = "1d", interval: str = "5m") -> pd.Data
             closes = [c for c in ((resp.get("indicators") or {}).get("quote") or [{}])[0].get("close") or [] if c is not None]
             px = _n(m.get("regularMarketPrice"))
             pc = _n(m.get("previousClose")) or _n(m.get("chartPreviousClose"))
-            rows.append({"ticker": r.get("symbol"), "name": m.get("shortName") or m.get("longName") or r.get("symbol"),
+            rows.append({"ticker": D.yh_back(r.get("symbol"), symbols), "name": m.get("shortName") or m.get("longName") or r.get("symbol"),
                          "price": px, "prev_close": pc, "chg": (px / pc - 1) * 100 if px and pc else None,
                          "high": _n(m.get("regularMarketDayHigh")), "low": _n(m.get("regularMarketDayLow")),
                          "volume": _n(m.get("regularMarketVolume")), "time": _n(m.get("regularMarketTime")),

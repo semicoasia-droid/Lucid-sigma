@@ -162,7 +162,7 @@ def history(ticker: str, period: str = "5y", interval: str = "1d") -> pd.DataFra
     df = None
     for attempt in range(2):
         try:
-            df = yf.Ticker(ticker).history(period=period, interval=interval, auto_adjust=False)
+            df = yf.Ticker(yh(ticker)).history(period=period, interval=interval, auto_adjust=False)
             break
         except Exception as e:  # noqa: BLE001
             if attempt == 0 and ("malformed" in str(e) or "database" in str(e).lower()):
@@ -649,12 +649,34 @@ def intraday(ticker: str, interval: str = "60m", period: str = "60d") -> pd.Data
     return history.__wrapped__(ticker, period=period, interval=interval)  # type: ignore[attr-defined]
 
 
+# 야후는 이름이 겹치는 코인에 번호를 붙인다: TON-USD 는 전혀 다른 코인(0.001달러)이고 진짜 톤코인은 2026-12 에 GRAM-USD 로 이름이 바뀜, SUI-USD 는 아예 없음.
+# 앱 안에서는 늘 짧은 이름(TON-USD)을 쓰고, 야후에 물을 때만 바꾼다. (2026-12-24 코인게코 시세와 3% 안으로 맞는 것만 넣음)
+COIN_YH = {
+    "HYPE-USD": "HYPE32196-USD", "CC-USD": "CC37263-USD", "UNI-USD": "UNI7083-USD", "USDE-USD": "USDE29470-USD", "USDS-USD": "USDS33039-USD",
+    "USDG-USD": "USDG33793-USD", "USDY-USD": "USDY29256-USD", "SUI-USD": "SUI20947-USD", "USD1-USD": "USD136148-USD", "TAO-USD": "TAO22974-USD",
+    "U-USD": "U39120-USD", "USDF-USD": "USDF35721-USD", "PEPE-USD": "PEPE24478-USD", "VVV-USD": "VVV35509-USD", "M-USD": "M35491-USD",
+    "RAIN-USD": "RAIN38341-USD", "MORPHO-USD": "MORPHO34104-USD", "SKY-USD": "SKY33038-USD", "ASTER-USD": "ASTER36341-USD",
+    "PUMP-USD": "PUMP36507-USD", "ARB-USD": "ARB11841-USD", "JUP-USD": "JUP29210-USD", "PI-USD": "PI35697-USD", "PEARL-USD": "PEARL41876-USD",
+    "LIT-USD": "LIT39125-USD", "BTW-USD": "BTW39158-USD", "TON-USD": "GRAM-USD", "POL-USD": "POL28321-USD", "MNT-USD": "MNT27075-USD",
+    "APT-USD": "APT21794-USD", "STX-USD": "STX4847-USD", "WLFI-USD": "WLFI33251-USD", "TRUMP-USD": "TRUMP35336-USD", "AERO-USD": "AERO29270-USD",
+    "IMX-USD": "IMX10603-USD", "PENGU-USD": "PENGU34466-USD", "STRK-USD": "STRK22691-USD", "GRT-USD": "GRT6719-USD", "S-USD": "S32684-USD",
+}
+_COIN_BACK = {v: k for k, v in COIN_YH.items() if any(c.isdigit() for c in v)}      # GRAM 은 스스로도 쓰는 이름이라 되돌리지 않음
+
+
+def yh(ticker: str) -> str:
+    """앱 종목 이름 → 야후에 물을 이름."""
+    return COIN_YH.get(ticker, ticker)
+
+
+def yh_back(sym: str, asked=()) -> str:
+    """야후 이름 → 앱 종목 이름 (asked = 이번에 물은 종목들: 그중에 맞는 이름이 있으면 그 이름으로)."""
+    return next((t for t in asked if yh(t) == sym), None) or _COIN_BACK.get(sym, sym)
+
+
 def is_crypto(ticker: str) -> bool:
     t = ticker.upper()
-    return t.endswith("-USD") and t.split("-")[0] in {
-        "BTC", "ETH", "SOL", "XRP", "BNB", "DOGE", "ADA", "AVAX", "LINK", "DOT", "TRX", "SUI", "TON",
-        "LTC", "BCH", "NEAR", "HBAR", "XLM", "ATOM", "ETC", "UNI", "AAVE", "SHIB", "PEPE",
-    } or t.endswith("-KRW") or (t.endswith("-USD") and any(ch.isdigit() for ch in t))
+    return t.endswith(("-USD", "-KRW"))                 # 정해 둔 24개만 코인으로 보던 것을 고침 (HYPE · TAO 등이 '미국 주식'으로 분석됨)
 
 
 def is_us(ticker: str) -> bool:

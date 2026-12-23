@@ -469,6 +469,36 @@ _rs2 = [(_T("2026-01-01 00:00"), _T("2026-01-03 00:00"), 10.0, "us", "A", False)
 _a2 = CB.account(_rs2, {"us": 1.0, "kr": 1.0})
 check("빚 없음: 돈이 다 묶여 있으면 그 신호는 못 삼", _a2["n"] == 1 and abs(_a2["tot"] - 0.10) < 1e-9, str(_a2))
 
+# ── 야후 일봉의 빠진 날 메우기 (2026-12-22 미국 전 종목 종가가 비어 와 '오늘 등락률'이 이틀치로 나온 일) ──
+print("빠진 날 메우기 · 관심종목 등수")
+from bottomfinder import daygap as DG, watchrank as WR, watchnotes as WN  # noqa: E402
+_gi = pd.to_datetime(["2026-12-17", "2026-12-18", "2026-12-21", "2026-12-23"])
+_gd = pd.DataFrame({k: [100.0, 101.0, 110.0, 104.0] for k in ("open", "high", "low", "close")} | {"volume": [1.0] * 4}, index=_gi)
+_dd0, _ff0 = DG.done_days, DG._fetch
+DG.done_days = lambda m: list(pd.to_datetime(["2026-12-18", "2026-12-21", "2026-12-22"]))
+DG._fetch = lambda t, m, days: {d: {"open": 105.0, "high": 106.0, "low": 102.0, "close": 103.0, "volume": 5.0} for d in days}
+_gr = DG.repair("TESTX", _gd)
+check("빠진 12-22 이 들어가고 순서가 맞음", [str(x.date())[8:] for x in _gr.index] == ["17", "18", "21", "22", "23"] and _gr["close"].iloc[-2] == 103.0, str(_gr))
+check("원래 있던 날은 그대로", _gr.loc["2026-12-23", "close"] == 104.0 and len(DG.repair("TESTX", _gr)) == 5)
+DG._fetch = lambda *a: (_ for _ in ()).throw(RuntimeError("x"))
+check("메우다 실패하면 받은 그대로", DG.repair("TESTY", _gd).equals(_gd))
+check("코인 · 환율은 건드리지 않음", DG.repair("BTC-USD", _gd).equals(_gd) and DG.repair("KRW=X", _gd).equals(_gd))
+DG.done_days, DG._fetch = _dd0, _ff0
+
+
+def _b(**k):
+    return {"buy": {**dict(mk="us", price=100, ema200=80, ema50=90, e50_up20=True, d20=0.5, rs6=.2, ibs=.5, near=-5, bsig=False, bs=10), **k}}
+
+
+_ws = {"P": _b(d20=-2.5, ibs=.1), "B": _b(ema200=120, near=-30, bsig=True), "W": _b(ema200=120, near=-10, bsig=True), "L": _b(), "C": _b(mk="crypto", d20=-3, ibs=0), "N": None}
+_wr = WR.rank(_ws, list(_ws))
+check("깊은 눌림 → 바닥 신호 → 약한 신호 → 나머지, 자료 없으면 등수 없음", [_wr[k] for k in "PBWN"] == [1, 2, 3, None] and WR.group(_ws["C"]) not in WR.OK, str(_wr))
+from bottomfinder import data as _D  # noqa: E402
+check("코인 야후 이름: TON · SUI 는 번호 붙은 진짜로, BTC 는 그대로, 되돌리면 같음",
+      _D.yh("SUI-USD") == "SUI20947-USD" and _D.yh_back("GRAM-USD") == "GRAM-USD" and _D.yh_back("GRAM-USD", ["TON-USD"]) == "TON-USD" and _D.yh("BTC-USD") == "BTC-USD" and all(_D.yh_back(v, [k]) == k for k, v in _D.COIN_YH.items()))
+check("-USD 는 모두 코인", _D.market_of("HYPE-USD") == "crypto" and _D.market_of("USD") == "us" and _D.market_of("BRK-B") == "us")
+check("평소의 2배 넘게 떨어지면 알림", [x[1] for x in WN.notes({"atrp": 3}, -6.1)] == ["급락"] and WN.notes({"atrp": 3}, 5.9) == [])
+
 print()
 if FAILS:
     print(f"❌ {len(FAILS)}개 실패: " + ", ".join(FAILS))

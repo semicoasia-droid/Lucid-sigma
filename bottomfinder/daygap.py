@@ -147,6 +147,7 @@ def repair_many(frames: dict[str, pd.DataFrame], workers: int = 8) -> dict[str, 
 
 def quotes(tickers) -> dict[str, dict]:
     """{티커: {"price", "prev", "chg", "time"}} — 한 번의 가벼운 요청 (정규장 현재가 · 거래소 공식 전일 종가). 못 받은 종목은 빠진다."""
+    from . import data as D
     out: dict = {}
     ts = [t for t in dict.fromkeys(tickers) if t]
 
@@ -156,9 +157,9 @@ def quotes(tickers) -> dict[str, dict]:
     for i in range(0, len(ts), 50):
         try:
             from yfinance.data import YfData
-            js = YfData().get_raw_json("https://query1.finance.yahoo.com/v7/finance/quote", params={"symbols": ",".join(ts[i:i + 50])}, timeout=8)
+            js = YfData().get_raw_json("https://query1.finance.yahoo.com/v7/finance/quote", params={"symbols": ",".join(D.yh(t) for t in ts[i:i + 50])}, timeout=8)
             for q in (js.get("quoteResponse") or {}).get("result") or []:
-                put(q.get("symbol"), q.get("regularMarketPrice"), q.get("regularMarketPreviousClose"), q.get("regularMarketTime"))
+                put(D.yh_back(q.get("symbol"), ts), q.get("regularMarketPrice"), q.get("regularMarketPreviousClose"), q.get("regularMarketTime"))
         except Exception:  # noqa: BLE001
             pass
     rest = [t for t in ts if t not in out]

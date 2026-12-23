@@ -1552,13 +1552,19 @@ def _ntfy_bar():
                    "받을 소식은 ⚙️ 설정 › 🔔 알림에서 고를 수 있어요.")
 
 
+_EARN_KEEP: dict = {}
+
+
 def _watch_earnings(tickers: tuple) -> dict:
     """관심종목의 다음 실적 발표일 {티커: {"days", ...}} — 뒤에서 받아 두고 화면은 기다리지 않는다 (한 시간마다 새로)."""
     from bottomfinder import swr as SWR
     from bottomfinder.views import financials as F
     tk = tuple(sorted(t for t in tickers if D.market_of(t) != "crypto"))
     raw = SWR.get(("watch_earn", tk), lambda: F.next_earnings_bulk(tk), 3600, 6 * 3600, block=False) if tk else {}
-    return {t: F._with_days(r) for t, r in (raw or {}).items()}   # noqa: SLF001
+    for t, r in (raw or {}).items():                    # 이번에 못 받은 종목은 전에 받은 날짜를 그대로 (지난 날짜면 _with_days 가 뺌)
+        if r:
+            _EARN_KEEP[t] = r
+    return {t: F._with_days(_EARN_KEEP.get(t)) for t in tk}   # noqa: SLF001
 
 
 def _warm_watch():
@@ -2478,7 +2484,6 @@ def _level_watch():
         print(f"[level_watch] {_e}", flush=True)
 
 
-_level_watch()
 _t_page = time.time()
 try:
     sub_nav(page)   # 묶음 안에 화면이 여럿일 때만 위에 작은 탭 (종목: 분석 · 비교 / 시장: 7개)
@@ -2488,3 +2493,4 @@ finally:   # 본문을 먼저 보여 주고 사이드바 시세 · 심리는 그
     if _SB_SLOT is not None:
         with _SB_SLOT:
             render_sidebar_rest()
+_level_watch()   # 차트 가격 알림 확인 — 저장소 · 시세를 기다리므로 본문을 보여 준 뒤에

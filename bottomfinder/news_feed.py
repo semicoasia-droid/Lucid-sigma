@@ -745,7 +745,7 @@ def _market_compute() -> list[dict]:
         if c:
             return c
         try:   # yfinance 가 막혔을 때 — Yahoo 차트 API 직접
-            r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{requests.utils.quote(tk)}",
+            r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{requests.utils.quote(D.yh(tk))}",
                              params={"range": "5d", "interval": "1d"}, headers={"User-Agent": "Mozilla/5.0"}, timeout=TIMEOUT)
             res = r.json()["chart"]["result"][0]
             c = [float(x) for x in res["indicators"]["quote"][0]["close"] if x is not None]

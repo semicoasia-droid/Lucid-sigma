@@ -52,7 +52,9 @@ def _yahoo(q: str) -> list[dict]:
     except Exception:
         quotes = []
     for x in quotes:
-        sym = x.get("symbol")
+        sym = D.yh_back(x.get("symbol"))                # 코인은 앱에서 쓰는 짧은 이름으로 (SUI20947-USD → SUI-USD)
+        if x.get("symbol") in D.COIN_YH:                # 이름만 같은 다른 코인은 뺌
+            continue
         if not sym or x.get("quoteType") == "OPTION":
             continue
         ex = x.get("exchDisp") or x.get("exchange", "")
