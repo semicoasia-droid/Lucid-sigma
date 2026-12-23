@@ -841,7 +841,8 @@ window.addEventListener('touchend', e => { if (e.touches.length) return; const S
   const far = l[0] - o[0], av = far / Math.max(1, l[1] - o[2]), go = Math.abs(far) >= W * GO.far && Math.abs(av) >= GO.avg && now - l[1] <= GO.wait && (S[S.length - 1][0] - S[S.length - 2][0]) * far > 0;
   if (!go && now - S[S.length - 1][1] > KN.wait) return;
   const v = go ? Math.sign(far) * Math.max(Math.abs(flSpeed(S)), Math.abs(av)) : flSpeed(S), w = r.to - r.from, px = w / W; if (Math.abs(v) < KN.min) return;
-  const dir = v > 0 ? -1 : 1, L = limits(w), end = dir > 0 ? L.hi - w : L.lo, ln = Math.log(KN.damp), dur = go ? Infinity : Math.log(ln / -Math.abs(v)) / ln, vc = Math.max(GO.lo, Math.min(GO.hi, Math.abs(v) * 1000 / W)) * w / 1000, v0 = Math.abs(v) * px,
+  const dir = v > 0 ? -1 : 1, L = limits(w), home = (N - 1) + RPAD(), soft = go ? home : (N - 1) + Math.max(RPAD() + 2, w * 0.5),   // 과거에서 최근으로 올 때는 최근 봉이 보이는 자리에서 섬. 거기서 또 밀면 빈 미래로 끝까지
+    end = dir > 0 ? (r.to < home ? soft : L.hi) - w : L.lo, ln = Math.log(KN.damp), dur = go ? Infinity : Math.log(ln / -Math.abs(v)) / ln, vc = Math.max(GO.lo, Math.min(GO.hi, Math.abs(v) * 1000 / W)) * w / 1000, v0 = Math.abs(v) * px,
     X = go ? t => vc * t + (v0 - vc) * 200 * (1 - Math.exp(-t / 200)) : t => v0 * (Math.pow(KN.damp, t) - 1) / ln;   // 봉
   const id = ++FL.id, t0 = performance.now(); let tp = 0, f0 = r.from;
   const step = () => { if (id !== FL.id || PDOWN) return; const t = Math.min(dur, performance.now() - t0), rem = (end - f0) * dir; if (!(rem > 0.05)) return;
@@ -985,9 +986,9 @@ legends();
     const v = JSON.parse(SS.getItem(VK) || 'null');
     if (v && Date.now() - v.at < 180000) {
       let i = D.t.findIndex(t => t >= v.t0); if (i < 0) i = 0;
-      const tr = Math.min(+v.tr || 0, RPAD() + 1), fr = i + (v.f0 || 0);   // 미래 쪽으로 너무 밀린 화면은 되살리지 않음
+      const fr = i + (v.f0 || 0), w = (N - 1) + (+v.tr || 0) - fr;
       if (v.vz > 0) { VZ = Math.max(0.25, Math.min(3, +v.vz)); VOFF = +v.vo || 0; if (vzOn()) applyVZ(); }   // 세로 확대도 그대로
-      if ((N - 1) - fr >= 15 && tr <= ((N - 1) - fr + tr) * 0.5 + RPAD()) setView({from: fr, to: (N - 1) + tr});   // 실제 캔들 15개 이상 · 빈 미래 1/4 이하일 때만
+      if (w >= 5) { const L = limits(w), f = Math.max(L.lo, Math.min(L.hi - w, fr)); setView({from: f, to: f + w}); }   // 보던 자리 · 확대 그대로, 양 끝 제한 안에서만
     }
   } catch (e) {}
   // 미는 도중에도 0.15초마다 + 차트가 바뀌기 직전에 적어 둔다 (예전엔 멈춘 뒤에만 적어서, 미는 도중 다시 그려지면 처음 자리로 돌아갔다)
@@ -998,14 +999,14 @@ legends();
   window.addEventListener('pagehide', saveV);
 })();
 // 화면 범위는 늘 '실제 마지막 캔들 + 오른쪽 여백(PC 12봉 · 휴대폰 7봉)' 기준.
-// 빈 미래 쪽은 화면의 절반 (최소 여백+2봉) 까지 자유롭게 — 더 밀면 손을 뗀 뒤 되돌림 (캔들이 왼쪽 끝에 몰리고 빈 칸만 보이는 일 방지)
+// 빈 미래 쪽은 캔들이 왼쪽에 8%(최소 5봉) 남을 때까지 자유롭게 — 더 밀면 손을 뗀 뒤 되돌림 (예전엔 절반에서 막혀 '더 안 간다'고 느껴졌다)
 // 끄는 중 · 관성으로 미끄러지는 중에는 건드리지 않고, 손을 떼고 멈춘 뒤 한 번만 부드럽게 (0.2초) 제자리로
 // (왼쪽도 같음: 첫 봉보다 앞은 화면의 10% 까지만 — 예전엔 빈 화면까지 계속 밀렸다)
 let RCLAMP = 0, RANIM = 0;
-function limits(w) { const lo = -Math.max(3, w * 0.1); return {lo: w >= N ? Math.min(lo, N + 1 + RPAD() - w - 3) : lo, hi: (N - 1) + Math.max(RPAD() + 2, w * 0.5)}; }
+function limits(w) { const lo = -Math.max(3, w * 0.1); return {lo: w >= N ? Math.min(lo, N + 1 + RPAD() - w - 3) : lo, hi: (N - 1) + Math.max(RPAD() + 2, w - Math.max(5, w * 0.08))}; }
 function clampRight() { RCLAMP = 0; if (PDOWN) return; const r = main.timeScale().getVisibleLogicalRange(); if (!r) return;
   if (!okR(main, r)) return;
-  const w = r.to - r.from, L = limits(w), d = r.to > L.hi ? r.to - L.hi : Math.min(0, r.from - L.lo);   // 마지막 캔들이 화면 가운데까지는 자유롭게
+  const w = r.to - r.from, L = limits(w), d = r.to > L.hi ? r.to - L.hi : Math.min(0, r.from - L.lo);   // 마지막 캔들이 왼쪽 끝 가까이 올 때까지는 자유롭게 (트레이딩뷰처럼)
   if (w < 10) { const nf = Math.min((r.from + r.to) / 2 - 5, N - 6); setView({from: nf, to: nf + 10}); return; }   // 너무 확대 (캔들 몇 개뿐) → 최소 10봉 · 빈 미래 5봉 이하
   if (Math.abs(d) <= 0.5) return;
   smTouch(500); const t0 = performance.now(); let done = false;
