@@ -244,11 +244,12 @@ const base = {
   grid: {vertLines: {color: '#1A1E2A'}, horzLines: {color: '#1A1E2A'}},
   crosshair: {mode: LC.CrosshairMode.Normal, vertLine: {color: '#5D6378', labelBackgroundColor: '#2A2E39'}, horzLine: {color: '#5D6378', labelBackgroundColor: '#2A2E39'}},
   rightPriceScale: {borderColor: '#2A2E39', minimumWidth: 64},
-  timeScale: {borderColor: '#2A2E39', timeVisible: D.intraday, secondsVisible: false, rightOffset: MOBILE ? 7 : 12, barSpacing: 7},
+  timeScale: {borderColor: '#2A2E39', timeVisible: D.intraday, secondsVisible: false, rightOffset: MOBILE ? 7 : 12, barSpacing: 7, minBarSpacing: 0.05},   // 0.05: 휴대폰에서도 3년 · 5년 · 전체가 다 들어가게 (기본값 0.5 면 540봉쯤에서 멈춤)
   handleScroll: {mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false},
+  kineticScroll: {touch: false, mouse: false},   // 손을 뗀 뒤 미끄러짐은 아래 fling 이 맡음 (기본 동작은 짧게 튕겨도 한 화면이나 가고 1.7초나 움직였다)
   // 휴대폰: 꾹 누르면 십자선(가격 보기) · 손을 떼면 바로 끝 → 다음에 끌면 언제나 차트 이동 (십자선 모드가 남아 끌기가 섞이지 않게)
   trackingMode: {exitMode: LC.TrackingModeExitMode ? LC.TrackingModeExitMode.OnTouchEnd : 0},
-  handleScale: {mouseWheel: true, pinch: true, axisPressedMouseMove: {time: true, price: true}, axisDoubleClickReset: true},
+  handleScale: {mouseWheel: true, pinch: false, axisPressedMouseMove: {time: true, price: true}, axisDoubleClickReset: true},
   autoSize: true, localization: {locale: 'ko-KR', ...(KOFF.length ? {timeFormatter: t => dstr(t)} : {})},
 };
 if (KOFF.length) base.timeScale.tickMarkFormatter = (t, type) => { const d = new Date(kst(t) * 1000), z = n => String(n).padStart(2, '0');   // 시간축 글자: 한국 시간
@@ -464,7 +465,24 @@ let VZ = 1, VOFF = 0;   // 세로 배율(1보다 작으면 확대) · 위아래 
 const vzOn = () => VZ !== 1 || VOFF !== 0;
 // 세로 자동 맞춤은 캔들 기준 — 신호 화살표 · 글자(마커)가 여러 개 쌓여도 위아래 여유는 조금만 (캔들이 작게 눌리지 않게)
 const capM = r => { if (r && r.margins) r.margins = {above: Math.min(r.margins.above || 0, 22), below: Math.min(r.margins.below || 0, 22)}; return r; };
-candle.applyOptions({autoscaleInfoProvider: orig => { const r = capM(orig()); if (!r || !r.priceRange || !vzOn()) return r;
+// 옆으로 미는 동안 세로 눈금이 한 번에 튀지 않게 이어 준다 (예전엔 큰 봉이 화면에서 빠지는 순간 한 장면에 20% 넘게 확대됐다)
+// 새 고점 · 저점이 들어올 때는 빨리 넓히고, 빠질 때는 천천히 좁힘. 버튼 · 처음 그리기는 바로 맞춤
+let SMT = 0, SMRAF = 0;
+const smTouch = ms => { SMT = Math.max(SMT, performance.now() + ms); };
+function smKick() { if (SMRAF) return; SMRAF = requestAnimationFrame(() => { SMRAF = 0;
+  ['right', 'vol'].forEach(k => { try { const ps = main.priceScale(k); if (ps.options().autoScale) ps.applyOptions({autoScale: true}); } catch (e) {} }); }); }
+function smoother() { let st = null;
+  return r => { if (!r || !r.priceRange) { st = null; return r; }
+    const now = performance.now(), lo = r.priceRange.minValue, hi = r.priceRange.maxValue;
+    if (!st || !VREADY || now > SMT || !(hi > lo)) { st = {lo, hi, t: now}; return r; }
+    const dt = Math.min(50, now - st.t);
+    if (dt >= 3) { const go = (a, b, wide) => a + (b - a) * (1 - Math.exp(-dt / (wide ? 60 : 180)));
+      st = {lo: go(st.lo, lo, lo < st.lo), hi: go(st.hi, hi, hi > st.hi), t: now}; }
+    if (Math.abs(st.lo - lo) + Math.abs(st.hi - hi) < (hi - lo) * 0.002) { st.lo = lo; st.hi = hi; return r; }
+    smTouch(150); smKick();
+    return {...r, priceRange: {minValue: st.lo, maxValue: st.hi}}; }; }
+const smC = smoother();
+candle.applyOptions({autoscaleInfoProvider: orig => { const r = smC(capM(orig())); if (!r || !r.priceRange || !vzOn()) return r;
   const lo = r.priceRange.minValue, hi = r.priceRange.maxValue, mid = (lo + hi) / 2 + VOFF * (hi - lo), half = (hi - lo) / 2 * VZ;
   return {priceRange: {minValue: mid - half, maxValue: mid + half}, margins: r.margins}; }});
 function applyVZ() { main.priceScale('right').applyOptions({autoScale: true}); const b = document.getElementById('bVZ'); if (b) b.textContent = vzOn() ? `↕ 원래대로 (${(1 / VZ).toFixed(1)}배)` : '↕ 자동'; }
@@ -472,7 +490,8 @@ function vzoom(f) { VZ = Math.max(0.25, Math.min(3, VZ * f)); applyVZ(); }
 function vpan(d) { VOFF += d * VZ; applyVZ(); }
 // 휴대폰 (TradingView 방식): 두 손가락 = 가로 확대·축소만 · 가격 숫자 칸을 한 손가락으로 위아래로 끌기 = 세로 확대·축소 · 두 번 톡톡 = 자동
 lsAxisTouch(mainEl, () => main, () => VZ, v => { if (v == null) { VZ = 1; VOFF = 0; } else VZ = v; applyVZ(); });
-const vol = main.addHistogramSeries({priceFormat: {type: 'volume'}, priceScaleId: 'vol', lastValueVisible: false, priceLineVisible: false});
+const smV = smoother();
+const vol = main.addHistogramSeries({priceFormat: {type: 'volume'}, priceScaleId: 'vol', lastValueVisible: false, priceLineVisible: false, autoscaleInfoProvider: orig => smV(orig())});
 // 가격 차트 안의 거래량 높이 — 거래량 위쪽 경계(⎯ 손잡이)를 위아래로 끌어 조절 (한국투자증권 앱처럼) · 두 번 톡톡 = 원래대로
 let VOLTOP = Math.min(0.95, Math.max(0.45, +PREF.volTop || 0.84));
 function applyVolTop() {
@@ -486,8 +505,8 @@ function applyVolTop() {
 applyVolTop();
 try { new ResizeObserver(() => { try { applyVolTop(); } catch (e) {} }).observe(mainEl); } catch (e) {}
 vol.setData(D.t.map((t, i) => ({time: t, value: V[i] || 0, color: C[i] >= O[i] ? 'rgba(239,83,80,.4)' : 'rgba(41,98,255,.4)'})));
-const lopt = (c, w, dash) => ({color: c, lineWidth: w, lineStyle: dash ? LC.LineStyle.Dotted : LC.LineStyle.Solid, priceLineVisible: false,
-  lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf, autoscaleInfoProvider: orig => (vzOn() ? null : capM(orig()))});
+const lopt = (c, w, dash, sm = smoother()) => ({color: c, lineWidth: w, lineStyle: dash ? LC.LineStyle.Dotted : LC.LineStyle.Solid, priceLineVisible: false,
+  lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf, autoscaleInfoProvider: orig => (vzOn() ? null : sm(capM(orig())))});
 
 // 미래 봉 시각 (일목 선행스팬을 26봉 앞으로 그리기 위해)
 const STEP = (() => { const d = []; for (let i = Math.max(1, N - 40); i < N; i++) d.push(D.t[i] - D.t[i - 1]); d.sort((a, b) => a - b); return d[d.length >> 1] || 86400; })();
@@ -785,6 +804,41 @@ const driver = () => (ACT && (PDOWN || performance.now() - ACT_T < 1500)) ? ACT 
 const okR = (ch, r) => { try { return r && r.to - r.from >= 2 && (ch === main ? ch.timeScale().width() : Object.values(panes).find(p => p.ch === ch).el.clientWidth) > 40; } catch (e) { return false; } };
 function syncFrom(src, r) { if (lock || !r || src !== driver() || !okR(src, r)) return; lock = true; charts.forEach(c => { if (c !== src) c.timeScale().setVisibleLogicalRange(r); }); lock = false; }
 main.timeScale().subscribeVisibleLogicalRangeChange(r => syncFrom(main, r));
+// 움직이는 즉시 (같은 화면 갱신 안에서) 다른 칸도 같은 자리로 — 예전엔 아래 칸이 한 박자 늦어 최대 13봉 어긋나 보였다
+// 양 끝을 넘겨 밀면 살짝만 더 가고 버팀 (예전엔 첫 봉보다 앞의 빈 화면까지 밀리고, 끝에 걸친 봉 한두 개가 화면 가득 확대됐다)
+const syncNow = () => { if (!VREADY || (RANIM && !PDOWN)) return; const s = driver(); try { let r = s.timeScale().getVisibleLogicalRange(); if (!r || !okR(s, r)) return;
+  const w = r.to - r.from, L = limits(w), give = o => w * 0.06 * (1 - Math.exp(-o / (w * 0.3)));
+  const sh = r.from < L.lo ? L.lo - give(L.lo - r.from) - r.from : r.to > L.hi ? L.hi + give(r.to - L.hi) - r.to : 0;
+  if (Math.abs(sh) < 0.01) { syncFrom(s, r); return; }
+  r = {from: r.from + sh, to: r.to + sh}; lock = true; charts.forEach(c => { try { c.timeScale().setVisibleLogicalRange(r); } catch (x) {} }); lock = false; } catch (e) {} };
+window.addEventListener('touchmove', e => { smTouch(300); if (FL.many) { pinchMove(e); return; } flMove(e); syncNow(); }, {passive: true});
+window.addEventListener('mousemove', () => { if (PDOWN) { smTouch(300); syncNow(); } });
+window.addEventListener('wheel', () => { if (performance.now() - ACT_T < 100) { smTouch(300); syncNow(); } }, {passive: true});
+// 손가락으로 튕기면 놓은 순간의 빠르기로 짧게 미끄러짐 — 닿으면 바로 멈춤 · 양 끝을 넘지 않음 · 확대(두 손가락)나 십자선 보기 뒤에는 안 움직임
+const FL = {id: 0, s: [], r0: null, many: false}, FL_TAU = 170;
+const flStop = () => { FL.id++; };
+// 두 손가락: 손가락 사이 거리만큼 그대로 확대 · 축소하고, 잡은 봉이 손가락을 따라감 (기본 동작은 벌릴 때 너무 크고 오므릴 때 너무 작아 제자리로 안 돌아왔다)
+const pinchPt = e => { const a = e.touches[0].clientX, b = e.touches[1].clientX, c = e.touches[0].clientY, d = e.touches[1].clientY, x = mainEl.getBoundingClientRect().left + (main.priceScale('left').width() || 0);
+  return {d: Math.max(24, Math.hypot(a - b, c - d)), x: (a + b) / 2 - x}; };
+function pinchStart(e) { FL.p = null; if (e.touches.length !== 2) return; const r = main.timeScale().getVisibleLogicalRange(), W = main.timeScale().width(); if (!r || W < 40) return;
+  const q = pinchPt(e), w = r.to - r.from; FL.p = {d: q.d, w, a: r.from + q.x / W * w}; }
+function pinchMove(e) { if (e.touches.length !== 2 || !FL.p || !main.options().handleScale.mouseWheel) return; const W = main.timeScale().width(), q = pinchPt(e);
+  const w = Math.max(10, Math.min(N * 1.1 + RPAD(), FL.p.w * FL.p.d / q.d)), L = limits(w); let f0 = FL.p.a - q.x / W * w; f0 = Math.max(L.lo, Math.min(L.hi - w, f0));
+  const nr = {from: f0, to: f0 + w}; lock = true; charts.forEach(c => { try { c.timeScale().setVisibleLogicalRange(nr); } catch (x) {} }); lock = false; }
+col.addEventListener('touchstart', e => { flStop(); if (e.touches.length > 1) { FL.many = true; pinchStart(e); return; } FL.many = false; const t = e.touches[0]; FL.s = [[t.clientX, performance.now()]]; FL.r0 = main.timeScale().getVisibleLogicalRange(); }, {capture: true, passive: true});
+col.addEventListener('mousedown', flStop, true); col.addEventListener('wheel', flStop, {capture: true, passive: true});
+function flMove(e) { if (e.touches.length !== 1 || !FL.s.length) return; const now = performance.now(); FL.s.push([e.touches[0].clientX, now]); while (FL.s.length > 2 && now - FL.s[0][1] > 90) FL.s.shift(); }
+window.addEventListener('touchend', e => { if (e.touches.length) return; const S = FL.s, now = performance.now(); FL.s = []; if (FL.many || S.length < 2 || !FL.r0) return;
+  const a = S[0], z = S[S.length - 1], dt = z[1] - a[1]; if (now - z[1] > 60 || dt < 8) return;
+  const r = driver().timeScale().getVisibleLogicalRange(), W = main.timeScale().width(); if (!r || W < 40 || Math.abs(r.from - FL.r0.from) < 0.5) return;
+  const v = (z[0] - a[0]) / dt, w = r.to - r.from; if (Math.abs(v) < 0.2) return;
+  let d = -Math.max(-0.8 * W, Math.min(0.8 * W, v * FL_TAU)) * w / W;   // 갈 거리(봉) — 한 화면의 80% 까지
+  const L = limits(w); if (d > 0) d = Math.max(0, Math.min(d, L.hi - r.to)); else d = Math.min(0, Math.max(d, L.lo - r.from)); if (Math.abs(d) < 0.3) return;
+  const id = ++FL.id, t0 = performance.now();
+  const step = () => { if (id !== FL.id || PDOWN) return; const t = performance.now() - t0, k = t > FL_TAU * 5 ? 1 : 1 - Math.exp(-t / FL_TAU);
+    ACT_T = performance.now(); smTouch(300); const nr = {from: r.from + d * k, to: r.to + d * k}; lock = true; charts.forEach(c => { try { c.timeScale().setVisibleLogicalRange(nr); } catch (x) {} }); lock = false;
+    if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step); }, {passive: true});
 function crossFrom(src, p) {
   const i = p && p.time != null ? IDX.get(p.time) : null;
   charts.forEach(c => { if (c === src) return; const pn = Object.values(panes).find(x => x.ch === c), tgt = c === main ? candle : pn?.first;
@@ -862,7 +916,7 @@ const RANGES = [['1일', 1], ['5일', 5], ['1개월', 31], ['3개월', 92], ['6�
 const RPAD = () => PREF.ov.ichi ? 28 : MOBILE ? 7 : 12;   // 오른쪽 빈 봉 (존 이름표 자리)
 // 화면 가로 범위는 여기 하나로만 정한다 (처음 그리기 · 기간 버튼 · 저장 화면 · 더블탭 · 끝 제한 · 크기 변경)
 let LASTV = null, RZ_T = 0;
-function setView(r) { if (!r) return; LASTV = {from: r.from, to: r.to}; charts.forEach(c => { try { c.timeScale().setVisibleLogicalRange(LASTV); } catch (e) {} }); }
+function setView(r) { if (!r) return; flStop(); LASTV = {from: r.from, to: r.to}; charts.forEach(c => { try { c.timeScale().setVisibleLogicalRange(LASTV); } catch (e) {} }); }
 function range(days) { if (!days) { setView({from: 0, to: N + RPAD()}); return; }
   const from = D.t[N - 1] - days * 86400; let i = D.t.findIndex(t => t >= from); if (i < 0) i = 0;
   setView({from: Math.max(0, i - 0.5), to: N + RPAD()}); }
@@ -936,13 +990,15 @@ legends();
 // 화면 범위는 늘 '실제 마지막 캔들 + 오른쪽 여백(PC 12봉 · 휴대폰 7봉)' 기준.
 // 빈 미래 쪽은 화면의 절반 (최소 여백+2봉) 까지 자유롭게 — 더 밀면 손을 뗀 뒤 되돌림 (캔들이 왼쪽 끝에 몰리고 빈 칸만 보이는 일 방지)
 // 끄는 중 · 관성으로 미끄러지는 중에는 건드리지 않고, 손을 떼고 멈춘 뒤 한 번만 부드럽게 (0.2초) 제자리로
+// (왼쪽도 같음: 첫 봉보다 앞은 화면의 10% 까지만 — 예전엔 빈 화면까지 계속 밀렸다)
 let RCLAMP = 0, RANIM = 0;
+function limits(w) { const lo = -Math.max(3, w * 0.1); return {lo: w >= N ? -Infinity : lo, hi: (N - 1) + Math.max(RPAD() + 2, w * 0.5)}; }
 function clampRight() { RCLAMP = 0; if (PDOWN) return; const r = main.timeScale().getVisibleLogicalRange(); if (!r) return;
   if (!okR(main, r)) return;
-  const w = r.to - r.from, lim = (N - 1) + Math.max(RPAD() + 2, w * 0.5), d = r.to - lim;   // 마지막 캔들이 화면 가운데까지는 자유롭게
+  const w = r.to - r.from, L = limits(w), d = r.to > L.hi ? r.to - L.hi : Math.min(0, r.from - L.lo);   // 마지막 캔들이 화면 가운데까지는 자유롭게
   if (w < 10) { const nf = Math.min((r.from + r.to) / 2 - 5, N - 6); setView({from: nf, to: nf + 10}); return; }   // 너무 확대 (캔들 몇 개뿐) → 최소 10봉 · 빈 미래 5봉 이하
-  if (d <= 0.5) return;
-  const t0 = performance.now(); let done = false;
+  if (Math.abs(d) <= 0.5) return;
+  smTouch(500); const t0 = performance.now(); let done = false;
   const put = e => { RANIM = 1; const nr = {from: r.from - d * e, to: r.to - d * e}; charts.forEach(c => { try { c.timeScale().setVisibleLogicalRange(nr); } catch (x) {} }); };
   const end = () => { done = true; LASTV = main.timeScale().getVisibleLogicalRange() || LASTV; setTimeout(() => { RANIM = 0; }, 50); };
   const step = () => { if (done) return; if (PDOWN) return end(); const k = Math.min(1, (performance.now() - t0) / 200); put(1 - Math.pow(1 - k, 3));

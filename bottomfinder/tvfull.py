@@ -482,7 +482,7 @@ function redraw() { drawLayer.update(); selBar(); }
 const relQ = e => { const r = mainEl.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
 const freeze = on => main.applyOptions(on ? {handleScroll: false, handleScale: false} :
   {handleScroll: {mouseWheel: true, pressedMouseMove: TOOL === 'cursor', horzTouchDrag: TOOL === 'cursor', vertTouchDrag: OVL && TOOL === 'cursor'},
-   handleScale: {mouseWheel: true, pinch: true, axisPressedMouseMove: {time: true, price: true}, axisDoubleClickReset: true}});
+   handleScale: {mouseWheel: true, pinch: false, axisPressedMouseMove: {time: true, price: true}, axisDoubleClickReset: true}});
 let OVL = false;   // 화면 가득 (차트 메뉴 안에 그대로 있을 때는 false)
 const touchMode = () => { mainEl.style.touchAction = FULL && (OVL || TOOL !== 'cursor') ? 'none' : ''; col.style.touchAction = FULL && OVL ? 'none' : ''; };   // 화면 가득일 땐 아래 칸에서도 브라우저가 끌기 · 확대를 가로채지 않게
 // ---------- 그리기: TradingView 처럼 — 도구를 고르면 점선 십자선, 클릭 → 클릭 ----------

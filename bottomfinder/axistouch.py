@@ -35,7 +35,8 @@ function lsAxisTouch(el, chartFn, getVZ, setVZ) {
     if (T.mode === 'v') { setVZ(Math.max(0.25, Math.min(3, T.vz * Math.exp((t.clientY - T.y) / 160)))); return; }
     const ch = chartFn(), r = T.r0; if (!ch || !r) return;
     let w = 0; try { w = el.clientWidth - ch.priceScale('right').width(); } catch (x) {}
-    if (w <= 0) return; const sh = -(t.clientX - T.x) * (r.to - r.from) / w;
+    if (w <= 0) return; let sh = -(t.clientX - T.x) * (r.to - r.from) / w;
+    if (typeof limits === 'function') { const L = limits(r.to - r.from); sh = Math.max(Math.min(0, L.lo - r.from), Math.min(Math.max(0, L.hi - r.to), sh)); }   // 양 끝의 빈 화면까지 밀리지 않게
     try { ch.timeScale().setVisibleLogicalRange({ from: r.from + sh, to: r.to + sh }); } catch (x) {}
   }, { capture: true, passive: false });
   const end = e => { if (T) { e.stopPropagation(); T = null; } };

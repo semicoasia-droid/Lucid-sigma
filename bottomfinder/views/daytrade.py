@@ -289,7 +289,7 @@ function draw(root) {
                 fontFamily: "'Pretendard Variable',Pretendard,-apple-system,'Segoe UI',sans-serif" },
       grid: { vertLines: { color: '#1A1E2A' }, horzLines: { color: '#1A1E2A' } },
       rightPriceScale: { borderColor: '#23283A', scaleMargins: { top: 0.08, bottom: 0.22 } },
-      timeScale: { borderColor: '#23283A', timeVisible: true, secondsVisible: false, rightOffset: 6 },
+      timeScale: { borderColor: '#23283A', timeVisible: true, secondsVisible: false, rightOffset: 6, fixLeftEdge: true },
       crosshair: { mode: 0 },
       localization: { locale: 'ko-KR', priceFormatter: p => fmtP(p, D.nd) },
     });

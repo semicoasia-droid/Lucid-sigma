@@ -209,7 +209,7 @@ const ch = LC.createChart(el, {
   grid: {vertLines: {color: '#1A1E2A'}, horzLines: {color: '#1A1E2A'}},
   crosshair: {mode: LC.CrosshairMode.Normal, vertLine: {color: '#5D6378', labelBackgroundColor: '#2A2E39'}, horzLine: {color: '#5D6378', labelBackgroundColor: '#2A2E39'}},
   rightPriceScale: Object.assign({visible: true}, scaleOpt), leftPriceScale: Object.assign({visible: HASLEFT}, scaleOpt),
-  timeScale: {borderColor: '#2A2E39', timeVisible: D.u === 1, secondsVisible: false, rightOffset: 3, minBarSpacing: 0.05},
+  timeScale: {borderColor: '#2A2E39', timeVisible: D.u === 1, secondsVisible: false, rightOffset: 3, minBarSpacing: 0.05, fixLeftEdge: true},
   handleScroll: {mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false},
   handleScale: {mouseWheel: true, pinch: true, axisPressedMouseMove: {time: true, price: true}, axisDoubleClickReset: {time: true, price: true}},
   autoSize: true, localization: {locale: 'ko-KR', dateFormat: 'yyyy-MM-dd'},
