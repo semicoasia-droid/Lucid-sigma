@@ -2,11 +2,14 @@
 
 근거: data_raw/scripts/max_gapdn.py · max_check.py — 코스피·코스닥 전 종목 2014~2026 (상장폐지 373종목 포함 · 그날 기준 → 생존 편향 없음).
       1,728가지 변형을 2014~2022 로 고르고 2023~24 로 확인 → 2025~26 시험. 이웃 변형도 모든 시기에 좋았음.
-      계좌(1종목 · 복리 · 왕복 0.25%): 2014~22 연 +83% (낙폭 36%) · 2023~24 +68% (27%) · 2025~26 +72% (29%) · 2014~2026 13년 모두 플러스.
+      [바꾸기 전 1배 규칙 때 계산한 숫자] 계좌(1종목 · 복리 · 왕복 0.25%): 2014~22 연 +83% (낙폭 36%) · 2023~24 +68% (27%) · 2025~26 +72% (29%) · 2014~2026 13년 모두 플러스.
       체결이 나빠도(매수 +0.2% · 손절 −0.5%) 연 +40~50%. 예전 규칙은 같은 조건에서 연 +1~27%.
+2026-12-23 바꿈 (data_raw/scripts/best/): ① 1배 → 1.25배 · ②-2 어제 거래대금이 평소(20일)의 1.2배 이하. 48만 8,880가지를 2022년까지로 고르고 2023~26 으로 확인.
+      같은 조건(왕복 0.25% + 매수·종가 0.1% + 손절 0.3% 나쁜 체결)에서 연 +30% → +61%, 최대 낙폭 51% → 25%. 어제 거래가 많았던 쪽은 모든 시기에 손실.
 규칙 (매일 09:00 시가에 한 번):
-  ① 시가가 어제 종가보다 평소 하루 변동폭(ATR14)의 1배 넘게 낮게 시작 (깊은 하락 출발)
+  ① 시가가 어제 종가보다 평소 하루 변동폭(ATR14)의 1.25배 넘게 낮게 시작 (깊은 하락 출발)
   ② 어제도 변동폭의 0.5배 넘게 떨어짐
+  ②-2 어제 거래대금이 최근 20일 평균의 1.2배 이하 (거래가 터지며 떨어진 종목은 더 떨어지기 쉬움)
   ③ 가격 1,000원 이상 · 최근 20일 하루 거래대금 50억 원 이상 (코스피·코스닥 전 종목, ETF 제외)
   ④ 통과 종목 중 가장 깊게 떨어져 시작한(변동폭 대비) 1종목을 시가에 매수
   ④-2 어제보다 28% 넘게 빠져 시작한 종목(하한가 근처)은 안 사고 다음 순위 (2026-12-23 · 자동매매 설정 skip_limit_down 과 같음)
@@ -23,7 +26,7 @@ import pandas as pd
 
 from . import daytrade_data as DT
 
-RULE = {"z_max": -1.0, "yz_max": -0.5, "trend": 0, "price_min": 1000, "dv_min": 5e9, "top": 1, "tgt_atr": 1.5, "stop_atr": 1.5, "rank": "z",
+RULE = {"z_max": -1.25, "rv_max": 1.2, "yz_max": -0.5, "trend": 0, "price_min": 1000, "dv_min": 5e9, "top": 1, "tgt_atr": 1.5, "stop_atr": 1.5, "rank": "z",
         "gap_min": -0.28, "universe": "all"}         # gap_min = 이보다 더 빠져 시작하면 안 삼 (하한가 근처 — 그날 못 팔 수 있음)
 LOCK = -0.285                       # 종가가 어제보다 이만큼 넘게 빠졌고 그날 저가와 같으면 = 하한가에 묶여 못 팖
 OUT = Path(__file__).resolve().parent.parent / "data" / "kr_gapdn.json"
@@ -259,8 +262,9 @@ def _feats(d: pd.DataFrame, day: pd.Timestamp) -> dict | None:
     pc = x["close"].shift(1)
     tr = pd.concat([x["high"] - x["low"], (x["high"] - pc).abs(), (x["low"] - pc).abs()], axis=1).max(axis=1)
     c = x["close"]
+    dv = x["close"] * x["volume"]
     return {"pc": float(c.iloc[-1]), "atr": float(tr.iloc[-14:].mean()), "sma": float(c.iloc[-RULE["trend"]:].mean()) if RULE["trend"] else 0.0,
-            "r1": float(c.iloc[-1] / c.iloc[-2] - 1), "dv": float((x["close"] * x["volume"]).iloc[-20:].mean())}
+            "r1": float(c.iloc[-1] / c.iloc[-2] - 1), "dv": float(dv.iloc[-20:].mean()), "rv": float(dv.iloc[-1] / max(float(dv.iloc[-20:].mean()), 1e-9))}      # rv = 어제 거래대금 ÷ 20일 평균
 
 
 def pick_day(day: pd.Timestamp, fr: dict) -> dict:
@@ -278,9 +282,11 @@ def pick_day(day: pd.Timestamp, fr: dict) -> dict:
         gap = o / f["pc"] - 1
         z, yz = gap / atrp, f["r1"] / atrp
         okk = bool(z <= RULE["z_max"] and yz <= RULE["yz_max"] and (not RULE["trend"] or f["pc"] > f["sma"]) and o >= RULE["price_min"]
-                   and f["dv"] >= RULE["dv_min"] and abs(gap) < 0.3 and gap > RULE["gap_min"])
-        cands.append({"t": t, "gap": round(gap * 100, 2), "z": round(z, 2), "yz": round(yz, 2), "atrp": round(atrp * 100, 2), "atr": f["atr"], "o": o, "ok": okk})
-    cands.sort(key=lambda x: (not x["ok"], x["z"] if RULE["rank"] == "z" else -x["atrp"]))
+                   and f["dv"] >= RULE["dv_min"] and f["rv"] <= RULE["rv_max"] and abs(gap) < 0.3 and gap > RULE["gap_min"])
+        cands.append({"t": t, "gap": round(gap * 100, 2), "z": round(z, 2), "yz": round(yz, 2), "atrp": round(atrp * 100, 2), "atr": f["atr"], "o": o, "ok": okk, "_z": z, "_a": atrp})
+    cands.sort(key=lambda x: (not x["ok"], x["_z"] if RULE["rank"] == "z" else -x["_a"]))      # 반올림 안 한 값으로 (동점 오판 방지 · 실전과 같은 순서)
+    for x in cands:
+        x.pop("_z"), x.pop("_a")
     ok_ = [x for x in cands if x["ok"]]
     if not ok_:
         return {"day": str(day.date()), "cands": cands, "picks": [], "reason": "오늘은 쉼 — 조건에 맞게 하락 출발한 종목 없음"}
@@ -381,7 +387,7 @@ def with_today(fr: dict, day: pd.Timestamp) -> dict:
         if day in d.index:
             continue
         f = _feats(d, day)
-        if f and f["atr"] > 0 and f["r1"] / (f["atr"] / f["pc"]) <= RULE["yz_max"] and f["dv"] >= RULE["dv_min"]:
+        if f and f["atr"] > 0 and f["r1"] / (f["atr"] / f["pc"]) <= RULE["yz_max"] and f["dv"] >= RULE["dv_min"] and f["rv"] <= RULE["rv_max"]:
             pre.append(t)
     if not pre:
         return fr
