@@ -93,7 +93,7 @@ def _combo():
     cards = [("연 수익률 (전체)", f"<span style='color:{_c(al['ann'])}'>{_pct(al['ann'] * 100, 0)}</span>", f"{al['d0'][:4]}~{al['d1'][:4]} · {al['n']:,}회"),
              ("최대 낙폭", f"<span style='color:{DN}'>{_pct(-al['mdd'] * 100, 0)}</span>", "고점에서 가장 많이 빠졌을 때"),
              ("2025~26 연 수익률", f"<span style='color:{_c(fin.get('ann'))}'>{_pct((fin.get('ann') or 0) * 100, 0)}</span>",
-              f"규칙 고를 때 안 본 기간 · 낙폭 {_pct(-(fin.get('mdd') or 0) * 100, 0)}"),
+              f"최근 2년 · 한국 규칙은 이 기간도 보고 확인함 · 낙폭 {_pct(-(fin.get('mdd') or 0) * 100, 0)}"),
              ("수익 난 해", f"{sum(1 for v in al['years'].values() if v > 0)}/{len(al['years'])}년",
               " · ".join(f"{y[2:]}년 {v:+.0f}%" for y, v in list(al["years"].items())[-3:]))]
     st.markdown("<div class='au-grid'>" + "".join(f"<div class='au-c'><div class='k'>{k}</div><div class='v'>{x}</div><div class='s'>{v}</div></div>"
