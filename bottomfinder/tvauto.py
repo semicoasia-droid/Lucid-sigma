@@ -140,7 +140,7 @@ function autoCalc(force) {   // force: 설정과 관계없이 모두 계산 (AI 
     const mk = (j, b, bull) => { if (j < 0 || seen.has(j)) return; seen.add(j);
       const lo = L[j], hi = H[j]; let end = -1;
       for (let m = b + 1; m < N; m++) if (bull ? C[m] < lo : C[m] > hi) { end = m; break; }
-      obs.push({j, lo, hi, bull, end}); };
+      obs.push({j, b, lo, hi, bull, end}); };
     sw.hs.forEach(sh => { let b = -1; for (let m = sh + 1; m < N; m++) if (C[m] > H[sh]) { b = m; break; } if (b < 0) return;
       let j = -1; for (let m = b - 1; m >= Math.max(0, sh - 8); m--) if (C[m] < O[m]) { j = m; break; } mk(j, b, true); });
     sw.ls.forEach(sl => { let b = -1; for (let m = sl + 1; m < N; m++) if (C[m] < L[sl]) { b = m; break; } if (b < 0) return;
@@ -148,9 +148,9 @@ function autoCalc(force) {   // force: 설정과 관계없이 모두 계산 (AI 
     const live = obs.filter(o => o.end < 0), dead = obs.filter(o => o.end >= N - 40).sort((a, b) => b.end - a.end).slice(0, 1);
     const pickOb = bull => live.filter(o => o.bull === bull && (bull ? o.hi <= px * 1.002 : o.lo >= px * 0.998)).sort((a, b) => Math.abs((a.lo + a.hi) / 2 - px) - Math.abs((b.lo + b.hi) / 2 - px)).slice(0, MOBILE ? 1 : 2);
     R.info.obs = pickOb(true).concat(pickOb(false)).concat(dead).map(o => ({lo: o.lo, hi: o.hi, bull: o.bull, broken: o.end >= 0}));
-    pickOb(true).concat(pickOb(false)).forEach(o => R.boxes.push({a: o.j, b: E, lo: o.lo, hi: o.hi, kind: 'ob',
+    pickOb(true).concat(pickOb(false)).forEach(o => R.boxes.push({a: o.j, b: bxEnd(o.j, o.b), mw: bxW('지지 OB'), lo: o.lo, hi: o.hi, kind: 'ob',
       c: o.bull ? '#2962FF' : '#FF9800', txt: o.bull ? '지지 OB' : '저항 OB'}));   // 강세 파랑 · 약세 주황 (지지·저항선과 다른 색)
-    dead.forEach(o => R.boxes.push({a: o.j, b: o.end, lo: o.lo, hi: o.hi, kind: 'ob', c: '#787B86', dead: 1, txt: o.bull ? '뚫린 지지 OB' : '뚫린 저항 OB'}));
+    dead.forEach(o => R.boxes.push({a: o.j, b: bxEnd(o.j, o.b), mw: bxW('뚫린 지지 OB'), lo: o.lo, hi: o.hi, kind: 'ob', c: '#787B86', dead: 1, txt: o.bull ? '뚫린 지지 OB' : '뚫린 저항 OB'}));
     R.cnt.ob = R.boxes.length; }
   if (on('fvg')) {
     const a0 = Math.max(2, N - (D.intraday ? 300 : 200)), minG = A * 0.15, sMin = new Array(N + 1).fill(Infinity), sMax = new Array(N + 1).fill(-Infinity), gs = [];
@@ -161,7 +161,7 @@ function autoCalc(force) {   // force: 설정과 관계없이 모두 계산 (AI 
     // 지금 가격에 가까운 빈틈부터 (휴대폰은 위·아래 하나씩)
     const take = bull => gs.filter(g => g.bull === bull).sort((a, b) => Math.abs((a.lo + a.hi) / 2 - px) - Math.abs((b.lo + b.hi) / 2 - px)).slice(0, MOBILE ? 1 : 3);
     const fv = take(true).concat(take(false));
-    fv.forEach(g => R.boxes.push({a: g.i - 1, b: E, lo: g.lo, hi: g.hi, kind: 'fvg', c: '#9C27B0', txt: `FVG ${Math.round(g.fill * 100)}% 채움`}));
+    fv.forEach(g => R.boxes.push({a: g.i - 1, b: bxEnd(g.i - 1, g.i), mw: bxW('FVG 100% 채움'), lo: g.lo, hi: g.hi, kind: 'fvg', c: '#9C27B0', txt: `FVG ${Math.round(g.fill * 100)}% 채움`}));
     R.cnt.fvg = fv.length; R.info.fvgs = fv; }
   if (on('brk') && brk.length) { const b = brk.sort((x, y) => Math.abs(px - x.lv) - Math.abs(px - y.lv))[0], pc = (px / b.lv - 1) * 100;
     if (Math.abs(pc) < 15) R.brk = {dir: b.dir, txt: `${b.dir < 0 ? '이탈' : '돌파'} ${pc > 0 ? '+' : ''}${pc.toFixed(1)}%`}; }
@@ -235,16 +235,22 @@ const aAlpha = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(
 function lgX(ts, i) { const k = Math.floor(i), fr = i - k, a = ts.logicalToCoordinate(k); if (!fr || a == null) return a; const b = ts.logicalToCoordinate(k + 1); return b == null ? a : a + (b - a) * fr; }
 // 박스 이름: 박스 안쪽 왼쪽 위 작은 글자 (TV 박스 글자처럼 · 말풍선 · 꼬리 없음 · 서로 겹치면 뒤의 것 생략)
 let BOXLAB = [], BOXLAB_PEND = false;
+// 오더블록 · FVG · 갭 = 생긴 자리에서 끝나는 닫힌 네모 (오른쪽 끝까지 늘리지 않음). 축소해서 봉이 가늘어도 이름이 들어갈 만큼은 넓게 (mw px)
+const BXC = document.createElement('canvas').getContext('2d'), BXM = {};
+function bxW(s) { if (BXM[s]) return BXM[s]; BXC.font = `600 ${MOBILE ? 10 : 10.5}px Pretendard, sans-serif`; return BXM[s] = Math.ceil(BXC.measureText(s).width) + 12; }
+const bxEnd = (a, e) => Math.max(e, a + 8);   // 최소 8봉
+const bxCap = xa => { const e = lgX(main.timeScale(), AEND()); return e == null ? Infinity : Math.max(e, xa + 14); };   // 막 생긴 것도 마지막 봉 조금 오른쪽에서 닫음
+const bxR = (xa, xb, b, mw, W) => mw ? Math.min(Math.max(xb, xa + mw), bxCap(xa)) : b > N - 1 ? W : Math.min(xb, W);   // 네모의 오른쪽 끝 (px)
 function boxLabels(ctx, sz, X, Y, list) {
   if (!BOXLAB_PEND) { BOXLAB_PEND = true; setTimeout(() => { BOXLAB = []; BOXLAB_PEND = false; }, 0); }
   bubBegin(); const fs = MOBILE ? 10 : 10.5; ctx.save(); ctx.font = `600 ${fs}px Pretendard, sans-serif`; ctx.textBaseline = 'top';
   const cur = C[N - 1]; list.slice().sort((p, q) => Math.abs((p.lo + p.hi) / 2 - cur) - Math.abs((q.lo + q.hi) / 2 - cur)).forEach(o => {
     const xa = X(o.a), y1 = Y(o.hi), y2 = Y(o.lo); if (xa == null || y1 == null || y2 == null) return;
-    const xe = o.b > N - 1 ? sz.width : X(o.b); if (xe == null || xe < 20) return;
-    const w = ctx.measureText(o.s).width, h = fs + 3, x = Math.max(4, xa + 4), inside = y2 - y1 >= h + 2, y = inside ? y1 + 2 : y1 - h - 1;
+    const xb = X(o.b); if (xb == null) return; const xe = bxR(xa, xb, o.b, o.mw, sz.width); if (xe < 20) return;
+    const w = ctx.measureText(o.s).width, h = fs + 3, x = o.mw && xa >= 0 && xe <= sz.width ? Math.max(4, Math.min(xa + 4, xe - w - 4)) : Math.max(4, xa + 4), inside = y2 - y1 >= h + 2, y = inside ? y1 + 2 : y1 - h - 1;
     if (x + w > Math.min(sz.width - 2, xe + (inside ? 0 : 60)) || y < 0 || y + h > sz.height) return;
     if (BOXLAB.some(r => x < r.x + r.w + 4 && x + w + 4 > r.x && y < r.y + r.h && y + h > r.y)) return;
-    BOXLAB.push({x, y, w, h}); ctx.fillStyle = aAlpha(o.c, .95); ctx.fillText(o.s, x, y + 1); txReg(x, y, w, h, o.s, o.c, {box: [o.a, o.b, o.lo, o.hi]}, fs); });
+    BOXLAB.push({x, y, w, h}); ctx.fillStyle = aAlpha(o.c, .95); ctx.fillText(o.s, x, y + 1); txReg(x, y, w, h, o.s, o.c, {box: [o.a, o.b, o.lo, o.hi, o.mw]}, fs); });
   ctx.restore(); }
 let BUB = [], BUB_LAST = [], BUB_PEND = false, BUB_HL = null, BUB_T0 = 0, BUB_FILL = null, TXL = [], TXL_LAST = [];
 function bubBegin() { if (BUB_PEND) return; BUB_PEND = true; setTimeout(() => { BUB_LAST = BUB; BUB = []; TXL_LAST = TXL; TXL = []; BUB_PEND = false; }, 0); }
@@ -340,7 +346,7 @@ class BubHL {
       ctx.strokeStyle = aAlpha(col, (S ? 1 : .85) * k); ctx.fillStyle = aAlpha(col, (S ? .33 : .12) * k); ctx.lineWidth = S ? 2 : 1; ctx.setLineDash(S ? [] : [4, 3]);
       const band = (x1, y1, x2, y2) => { if (!S) return; ctx.save(); ctx.setLineDash([]); ctx.lineCap = 'round'; ctx.strokeStyle = aAlpha(col, .18 * k); ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore(); ctx.lineWidth = 3; };
       const hline = (p, x0) => { const y = Y(p); if (y == null) return; const xa = x0 == null ? 0 : Math.max(0, x0); band(xa, y, sz.width, y); ctx.beginPath(); ctx.moveTo(xa, y); ctx.lineTo(sz.width, y); ctx.stroke(); };
-      if (t.box) { const [a, e, lo, hi] = t.box, x0 = X(a), x1 = X(e), y0 = Y(hi), y1 = Y(lo); if ([x0, x1, y0, y1].every(v => v != null)) { const xa = Math.max(0, Math.min(x0, x1)), xb = Math.max(a, e) > N - 1 ? sz.width : Math.min(sz.width, Math.max(x0, x1)); ctx.fillRect(xa, y0, xb - xa, y1 - y0); ctx.strokeRect(xa, y0, xb - xa, y1 - y0); } }
+      if (t.box) { const [a, e, lo, hi, mw] = t.box, x0 = X(a), x1 = X(e), y0 = Y(hi), y1 = Y(lo); if ([x0, x1, y0, y1].every(v => v != null)) { const xa = Math.max(0, Math.min(x0, x1)), xb = bxR(Math.min(x0, x1), Math.max(x0, x1), Math.max(a, e), mw, sz.width); if (xb > xa) { ctx.fillRect(xa, y0, xb - xa, y1 - y0); ctx.strokeRect(xa, y0, xb - xa, y1 - y0); } } }
       else if (t.seg) { const [a, pa, e, pb] = t.seg, p1 = [X(a), Y(pa)], p2 = [X(e), Y(pb)]; if (p1.concat(p2).every(v => v != null)) { band(...p1, ...p2); ctx.beginPath(); ctx.moveTo(...p1); ctx.lineTo(...p2); ctx.stroke(); } }
       else if (t.pts) { const P = t.pts.map(([i, v]) => [X(i), Y(v)]).filter(q => q[0] != null && q[1] != null);
         if (S && P.length > 2) { ctx.beginPath(); P.forEach((q, n) => n ? ctx.lineTo(...q) : ctx.moveTo(...q)); ctx.closePath(); ctx.fillStyle = aAlpha(col, .22 * k); ctx.fill(); }   // 패턴 점 안쪽 칠하기
@@ -370,7 +376,7 @@ const bubAt = pt => { if (!pt) return null; const all = bubAll(), lid = labAt(pt
   const ts = main.timeScale(), X = i => lgX(ts, i), Y = p => candle.priceToCoordinate(p), tol = TOUCHY ? 8 : 5; let best = null, bs = 1e12;
   const dSeg = (x1, y1, x2, y2) => { const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((pt.x - x1) * dx + (pt.y - y1) * dy) / l)) : 0; return Math.hypot(pt.x - x1 - t * dx, pt.y - y1 - t * dy); };
   all.forEach(r => { const t = r.b.tg || {}; let sc = null;
-    if (t.box) { const [a, e, lo, hi] = t.box, x0 = X(a), x1 = X(e), y0 = Y(hi), y1 = Y(lo); if ([x0, x1, y0, y1].every(v => v != null) && pt.x >= Math.min(x0, x1) && pt.x <= Math.max(x0, x1) && pt.y >= y0 && pt.y <= y1) sc = Math.abs(x1 - x0) * Math.abs(y1 - y0); }
+    if (t.box) { const [a, e, lo, hi, mw] = t.box, x0 = X(a), xe = X(e), x1 = mw && x0 != null && xe != null ? bxR(x0, xe, e, mw, 0) : xe, y0 = Y(hi), y1 = Y(lo); if ([x0, x1, y0, y1].every(v => v != null) && pt.x >= Math.min(x0, x1) && pt.x <= Math.max(x0, x1) && pt.y >= y0 && pt.y <= y1) sc = Math.abs(x1 - x0) * Math.abs(y1 - y0); }
     else if (t.seg) { const [a, pa, e, pb] = t.seg, x0 = X(a), y0 = Y(pa), x1 = X(e), y1 = Y(pb); if ([x0, y0, x1, y1].every(v => v != null)) { const d = dSeg(x0, y0, x1, y1); if (d <= tol) sc = d; } }
     else if (t.hl != null || r.b.mode === 'r') { const y = Y(t.hl ?? r.b.p); if (y != null && Math.abs(pt.y - y) <= tol) sc = Math.abs(pt.y - y); }
     if (sc != null && sc < bs) { bs = sc; best = r.id; } });
@@ -397,7 +403,7 @@ class AutoLayer {
         if (pts.every(q => q[1] != null)) { ctx.fillStyle = aAlpha(c.c, 0.04); ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill(); } } }
       // 존 박스: 테두리 없는 옅은 채움 (OB 12% · FVG 8%) · 빗금은 뚫린 것만
       R.boxes.forEach(b => { const xa = X(b.a), xb0 = X(b.b), y1 = Y(b.hi), y2 = Y(b.lo); if (xa == null || xb0 == null || y1 == null || y2 == null) return;
-        const xb = b.b > N - 1 ? sz.width : Math.min(xb0, sz.width), x0 = Math.max(xa, -2); if (xb <= x0) return; const h = Math.max(2, y2 - y1);   // 살아 있는 OB · FVG 는 오른쪽 끝까지
+        const xb = bxR(xa, xb0, b.b, b.mw, sz.width), x0 = Math.max(xa, -2); if (xb <= x0 || x0 > sz.width) return; const h = Math.max(2, y2 - y1);
         ctx.fillStyle = aAlpha(b.c, b.dead ? 0.06 : b.kind === 'fvg' ? 0.08 : 0.11); ctx.fillRect(x0, y1, xb - x0, h);
         if (b.dead) { ctx.fillStyle = aPat(ctx, aAlpha(b.c, 0.3)); ctx.fillRect(x0, y1, xb - x0, h); }
         ctx.strokeStyle = aAlpha(b.c, b.dead ? 0.4 : 0.6); ctx.lineWidth = 1; ctx.strokeRect(Math.round(x0) + .5, Math.round(y1) + .5, Math.round(xb - x0) - 1, Math.max(1, Math.round(h) - 1)); }); }); }
@@ -421,7 +427,7 @@ class AutoLayer {
         // 말풍선 대신 선 왼쪽 끝 위에 작은 글자만 (상자 · 점 없음)
         ctx.font = '600 10.5px Pretendard, sans-serif'; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left'; ctx.fillStyle = col; const lt = `${q.r} (${f(q.p)})`; ctx.fillText(lt, Math.max(2, Math.min(xa + 2, sz.width - ctx.measureText(lt).width - 4)), y - 2); ctx.textBaseline = 'alphabetic'; });
       R.lines.forEach(l => { ctx.globalAlpha = l.al || 1; seg(l.a, l.pa, l.b, l.pb, l.c, l.w, l.dash, l.ext); ctx.globalAlpha = 1; });
-      if (!LN) boxLabels(ctx, sz, X, Y, R.boxes.filter(b => !/100% 채움/.test(b.txt)).map(b => ({a: b.a, b: b.b, lo: b.lo, hi: b.hi, c: b.c, s: b.txt})));   // 박스 이름: 안쪽 왼쪽 위
+      if (!LN) boxLabels(ctx, sz, X, Y, R.boxes.filter(b => !/100% 채움/.test(b.txt)).map(b => ({a: b.a, b: b.b, mw: b.mw, lo: b.lo, hi: b.hi, c: b.c, s: b.txt})));   // 박스 이름: 안쪽 왼쪽 위
       // AI 패턴: 보라 선으로 점을 잇고 · 넥라인 · 목표는 점선 (진행 중 1개만 · 자세히 보기면 전부)
       (R.pats || []).slice(0, AFULL() ? 3 : 1).forEach(p => { const col = '#9C27B0', lab = '#CE93D8';
         if (LN && p.pts.length > 1) { ctx.strokeStyle = aAlpha(col, 0.95); ctx.lineWidth = 1.5; ctx.beginPath(); let st = false;

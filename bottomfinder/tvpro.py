@@ -391,7 +391,8 @@ Object.assign(IND, {
       const bg = [], fg = [];
       sel.forEach(o => { const brk = o.st === 'brk', c = brk ? prCol(inst, 2, '#787B86') : o.bull ? prCol(inst, 0, '#2962FF') : prCol(inst, 1, '#FF9800');
         const role = brk ? (o.bull ? '브레이커 (이제 저항)' : '브레이커 (이제 지지)') : `${o.bull ? '강세' : '약세'} OB`;
-        bg.push({box: [o.i - .4, E, o.lo, o.hi], c, al: brk ? .06 : o.st === 'fresh' ? .12 : .08, hatch: brk ? 1 : 0, lab: `${role} ${o.sc}점 · ${o.st === 'fresh' ? '미완화' : o.st === 'mit' ? '완화' : '뚫림'}`}); });
+        const lab = `${role} ${o.sc}점 · ${o.st === 'fresh' ? '미완화' : o.st === 'mit' ? '완화' : '뚫림'}`;
+        bg.push({box: [o.i - .4, bxEnd(o.i, o.end), o.lo, o.hi, bxW(lab)], c, al: brk ? .06 : o.st === 'fresh' ? .12 : .08, hatch: brk ? 1 : 0, lab}); });
       return {bg, fg}; }},
   vprof: {nm: '거래량 프로필 (POC · VAH · VAL)', pro: 1, al: 'volume profile vpvr fixed range session poc vah val value area 거래량 프로필 매물대 가치 영역', cat: 'vol', ov: 1, vis: 1,
     ps: [['mode', '범위 (1 보이는 화면 · 2 최근 n봉 · 3 구간별)', 1], ['n', '최근 몇 봉 (2번)', 200], ['rows', '가격 칸 수', 24], ['va', '가치 영역 %', 70]], cs: ['#FFEB3B', '#787B86', '#787B86'],
@@ -447,8 +448,8 @@ Object.assign(IND, {
       [[1, '▲ 위로 갭', up], [-1, '▼ 아래로 갭', dn]].forEach(([d, nm, c]) => { const [cnt, fl, sb] = st[d];
         rows.push([nm, cnt ? `${cnt}번 · ${n}봉 안 메움 ${Math.round(fl / cnt * 100)}%` : '없음', fl ? `평균 ${(sb / fl).toFixed(1)}봉` : '', c]); });
       open.slice(-(MOBILE ? 3 : 5)).forEach(o => { const c = o.d > 0 ? up : dn, lo = Math.min(o.lvl, O[o.i]), hi = Math.max(o.lvl, O[o.i]);
-        bg.push({box: [o.i - .5, E, lo, hi], c, al: .12, line: 1});
-        fg.push({pill: {i: o.i, p: o.d > 0 ? lo : hi, dy: o.d > 0 ? 1 : -1, txt: `안 메운 갭 ${o.g > 0 ? '+' : ''}${o.g.toFixed(1)}%`, c, al: 'c', tg: {box: [o.i - .5, E, lo, hi]}}}); });
+        const bx = [o.i - .5, bxEnd(o.i, o.i), lo, hi, 60]; bg.push({box: bx, c, al: .12, line: 1});
+        fg.push({pill: {i: o.i, p: o.d > 0 ? lo : hi, dy: o.d > 0 ? 1 : -1, txt: `안 메운 갭 ${o.g > 0 ? '+' : ''}${o.g.toFixed(1)}%`, c, al: 'c', tg: {box: bx}}}); });
       const gN = st[1][0] + st[-1][0], gF = st[1][1] + st[-1][1];
       return {bg, fg, table: {title: `갭 메움 통계 · 갭 ${p.th}% 이상 · 참고용`, rows, pos: 'bl', short: '갭 메움', chip: gN ? `${Math.round(gF / gN * 100)}%` : '없음'}}; }},
 });
@@ -519,8 +520,8 @@ class ProLayer {
     tg.useMediaCoordinateSpace(({context: ctx, mediaSize: sz}) => { const ts = main.timeScale(), X = i => lgX(ts, i), Y = p => candle.priceToCoordinate(p);
       ctx.save();
       if (back) { its.forEach(R => (R.bg || []).forEach(o => {
-          if (o.box) { const [a, b, lo, hi] = o.box, xa = X(a), xb = X(b), y1 = Y(hi), y2 = Y(lo); if ([xa, xb, y1, y2].some(v => v == null)) return;
-            const live = !o.noext && Math.max(a, b) > N - 1, x0 = Math.max(-2, Math.min(xa, xb)), x1 = live ? sz.width : Math.min(sz.width, Math.max(xa, xb)); if (x1 <= x0) return;   // 살아 있는 존은 오른쪽 끝까지
+          if (o.box) { const [a, b, lo, hi, mw] = o.box, xa = X(a), xb = X(b), y1 = Y(hi), y2 = Y(lo); if ([xa, xb, y1, y2].some(v => v == null)) return;
+            const live = !o.noext && Math.max(a, b) > N - 1, x0 = Math.max(-2, Math.min(xa, xb)), x1 = mw ? bxR(xa, xb, b, mw, sz.width) : live ? sz.width : Math.min(sz.width, Math.max(xa, xb)); if (x1 <= x0) return;   // 지지·저항 존은 오른쪽 끝까지 · 오더블록 · 갭(mw 있음)은 닫힌 네모
             ctx.fillStyle = aAlpha(o.c, o.al || .1); ctx.fillRect(x0, y1, x1 - x0, Math.max(1, y2 - y1));
             if (o.hatch) { ctx.fillStyle = aPat(ctx, aAlpha(o.c, .3)); ctx.fillRect(x0, y1, x1 - x0, Math.max(1, y2 - y1)); }   // 빗금 = 뚫린(무효) 존만
             if (!o.noext && !o.noline) { ctx.strokeStyle = aAlpha(o.c, o.hatch ? .4 : .6); ctx.lineWidth = 1; ctx.strokeRect(Math.round(x0) + .5, Math.round(y1) + .5, Math.round(x1 - x0) - 1, Math.max(1, Math.round(y2 - y1) - 1)); }   // 1px 같은 색 테두리
@@ -533,7 +534,7 @@ class ProLayer {
           ctx.strokeStyle = o.c; ctx.lineWidth = o.w || 1; ctx.setLineDash(o.dash || []); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]); }));
         ctx.restore(); return; }
       const tags = [], tables = [], notes = [], BL = [];
-      const LB = []; its.forEach(R => (R.bg || []).forEach(o => { if (o.box && o.lab) LB.push({a: o.box[0], b: o.box[1], lo: o.box[2], hi: o.box[3], c: o.c, s: o.lab}); }));
+      const LB = []; its.forEach(R => (R.bg || []).forEach(o => { if (o.box && o.lab) LB.push({a: o.box[0], b: o.box[1], mw: o.box[4], lo: o.box[2], hi: o.box[3], c: o.c, s: o.lab}); }));
       if (LB.length) boxLabels(ctx, sz, X, Y, LB);   // 존 이름: 박스 안 왼쪽 위
       its.forEach(R => { (R.fg || []).forEach(o => {
         if (o.seg) return;
