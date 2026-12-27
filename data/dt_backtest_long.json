@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-25T23:23:03+00:00",
+ "generated": "2026-12-27T02:01:54+00:00",
  "markets": {
   "kr": {
    "period": "과거 1년",
@@ -206,21 +206,21 @@
    "note": "2025-12-11 ~ 2026-12-24 · 182거래일 · 기간을 4등분하면 4/4구간 수익",
    "overall": {
     "all": {
-     "days": 124,
-     "day_win": 0.444,
-     "day_avg_pct": -0.181,
+     "days": 125,
+     "day_win": 0.448,
+     "day_avg_pct": -0.177,
      "day_best": 2.64,
      "day_worst": -4.28,
-     "n": 469,
-     "signals": 903,
-     "win": 0.546,
-     "avg_r": -0.081,
+     "n": 470,
+     "signals": 904,
+     "win": 0.547,
+     "avg_r": -0.08,
      "pf": 0.73,
      "t2": 0.0,
      "stop": 0.151,
-     "nofill": 0.481,
+     "nofill": 0.48,
      "maxdd": 39.72,
-     "total_r": -38.08
+     "total_r": -37.79
     },
     "is": {
      "days": 80,
@@ -240,21 +240,21 @@
      "total_r": -21.18
     },
     "oos": {
-     "days": 44,
-     "day_win": 0.568,
-     "day_avg_pct": -0.004,
+     "days": 45,
+     "day_win": 0.578,
+     "day_avg_pct": 0.005,
      "day_best": 1.21,
      "day_worst": -1.78,
-     "n": 201,
-     "signals": 337,
-     "win": 0.537,
-     "avg_r": -0.084,
-     "pf": 0.73,
+     "n": 202,
+     "signals": 338,
+     "win": 0.54,
+     "avg_r": -0.082,
+     "pf": 0.74,
      "t2": 0.0,
-     "stop": 0.184,
-     "nofill": 0.404,
+     "stop": 0.183,
+     "nofill": 0.402,
      "maxdd": 19.0,
-     "total_r": -16.9
+     "total_r": -16.61
     }
    },
    "sure": {
